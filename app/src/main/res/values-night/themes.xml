@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Custom Splash Screen Theme for Dark Mode (Force white background) -->
+    <style name="Theme.Otho.Starting" parent="Theme.SplashScreen">
+        <!-- Window background for Android 11 (API 30) and lower in Dark Mode -->
+        <item name="android:windowBackground">@drawable/splash_background</item>
+
+        <!-- Core SplashScreen attributes for Android 12+ -->
+        <item name="windowSplashScreenBackground">#FFFFFF</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>
+        <item name="windowSplashScreenIconBackgroundColor">#FFFFFF</item>
+        <item name="postSplashScreenTheme">@style/Theme.Otho</item>
+    </style>
+</resources>

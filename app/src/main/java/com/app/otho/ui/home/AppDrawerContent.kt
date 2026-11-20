@@ -1,0 +1,398 @@
+package com.app.otho.ui.home
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.app.otho.R
+import com.app.otho.model.ChatItem
+import com.app.otho.ui.recents.ChatMenuItem
+import com.app.otho.ui.theme.OthoTheme
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun AppDrawerContent(
+    modifier: Modifier = Modifier,
+    userName: String = "Klebson",
+    userEmail: String = "klebson@email.com",
+    isDarkTheme: Boolean = false,
+    chatHistory: SnapshotStateList<ChatItem>,
+    onProfileClick: () -> Unit = {},
+    onLibraryClick: () -> Unit = {},
+    onSeeAllChatsClick: () -> Unit = {},
+    onChatItemClick: (String) -> Unit = {}
+) {
+    var selectedChat by remember { mutableStateOf<ChatItem?>(null) }
+    var showActionDialog by remember { mutableStateOf(false) }
+    var showRenameDialog by remember { mutableStateOf(false) }
+    var newChatName by remember { mutableStateOf("") }
+
+    val sortedChats = chatHistory.sortedByDescending { it.isPinned }
+
+    val bgColor = if (isDarkTheme) Color(0xFF0F0F10) else Color(0xFFFFFFFF)
+    val cardColor = if (isDarkTheme) Color(0xFF1B1B1E) else Color(0xFFF3F4F6)
+    val textColor = if (isDarkTheme) Color.White else Color(0xFF111827)
+    val subTextColor = if (isDarkTheme) Color(0xFF9CA3AF) else Color(0xFF6B7280)
+
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .fillMaxWidth()
+            .background(bgColor)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp, vertical = 24.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // User Profile Section
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onProfileClick() },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_user_avatar),
+                            contentDescription = "User Avatar",
+                            modifier = Modifier.size(52.dp)
+                        )
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Column {
+                            Text(
+                                text = userName,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = textColor
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = userEmail,
+                                fontSize = 14.sp,
+                                color = subTextColor
+                            )
+                        }
+                    }
+
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_chevron_right),
+                        contentDescription = null,
+                        tint = textColor,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                // Biblioteca Card
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(72.dp)
+                        .clickable { onLibraryClick() },
+                    shape = RoundedCornerShape(16.dp),
+                    color = cardColor,
+                    border = if (isDarkTheme) null else BorderStroke(1.dp, Color(0xFFE5E7EB))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isDarkTheme) Color.Transparent else Color(0xFF1B1B1E)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_library_icon),
+                                contentDescription = "Biblioteca",
+                                modifier = Modifier.size(56.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Text(
+                            text = "Biblioteca",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = textColor
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                if (chatHistory.isNotEmpty()) {
+                    // Chats Section
+                    Text(
+                        text = "Chats",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = subTextColor,
+                        modifier = Modifier.padding(bottom = 12.dp)
+                    )
+
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(sortedChats, key = { it.id }) { chatItem ->
+                            val isSelected = selectedChat == chatItem
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(
+                                        if (isSelected) (if (isDarkTheme) Color(0xFF1E1E22) else Color(0xFFE5E7EB)) else Color.Transparent,
+                                        RoundedCornerShape(12.dp)
+                                    )
+                                    .combinedClickable(
+                                        onClick = { onChatItemClick(chatItem.title) },
+                                        onLongClick = {
+                                            selectedChat = chatItem
+                                            newChatName = chatItem.title
+                                            showActionDialog = true
+                                        }
+                                    )
+                                    .padding(vertical = 8.dp, horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_chat_bubble),
+                                        contentDescription = null,
+                                        tint = textColor,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(16.dp))
+                                    Text(
+                                        text = chatItem.title,
+                                        fontSize = 15.sp,
+                                        color = textColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                if (chatItem.isPinned) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_pin),
+                                        contentDescription = "Fixado",
+                                        tint = Color(0xFF22C55E),
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Button: Ver todos
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .clickable { onSeeAllChatsClick() },
+                        shape = RoundedCornerShape(14.dp),
+                        color = cardColor
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Ver todos",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = textColor
+                            )
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_chevron_right),
+                                contentDescription = null,
+                                tint = textColor,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Action Popup Menu overlay inside Box
+        if (showActionDialog && selectedChat != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.5f))
+                    .clickable {
+                        showActionDialog = false
+                        selectedChat = null
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .width(260.dp)
+                        .clickable(enabled = false) { },
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (isDarkTheme) Color(0xFF1C1C1E) else Color(0xFFFFFFFF),
+                    shadowElevation = 8.dp
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp)
+                    ) {
+                        ChatMenuItem(
+                            iconRes = R.drawable.ic_pin,
+                            title = if (selectedChat?.isPinned == true) "Desafixar" else "Fixar",
+                            textColor = textColor,
+                            onClick = {
+                                selectedChat?.let { chat ->
+                                    chat.isPinned = !chat.isPinned
+                                }
+                                showActionDialog = false
+                                selectedChat = null
+                            }
+                        )
+                        HorizontalDivider(color = if (isDarkTheme) Color(0xFF27272A) else Color(0xFFE5E7EB), thickness = 1.dp)
+                        ChatMenuItem(
+                            iconRes = R.drawable.ic_edit,
+                            title = "Renomear",
+                            textColor = textColor,
+                            onClick = {
+                                showActionDialog = false
+                                showRenameDialog = true
+                            }
+                        )
+                        HorizontalDivider(color = if (isDarkTheme) Color(0xFF27272A) else Color(0xFFE5E7EB), thickness = 1.dp)
+                        ChatMenuItem(
+                            iconRes = R.drawable.ic_delete,
+                            title = "Excluir",
+                            textColor = Color(0xFFEF4444),
+                            onClick = {
+                                chatHistory.remove(selectedChat)
+                                showActionDialog = false
+                                selectedChat = null
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Rename Dialog overlay inside Box
+        if (showRenameDialog && selectedChat != null) {
+            AlertDialog(
+                onDismissRequest = {
+                    showRenameDialog = false
+                    selectedChat = null
+                },
+                containerColor = if (isDarkTheme) Color(0xFF1E1E22) else Color(0xFFFFFFFF),
+                titleContentColor = textColor,
+                title = { Text(text = "Renomear conversa") },
+                text = {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isDarkTheme) Color(0xFF141416) else Color(0xFFF3F4F6)
+                    ) {
+                        Box(modifier = Modifier.padding(12.dp)) {
+                            BasicTextField(
+                                value = newChatName,
+                                onValueChange = { newChatName = it },
+                                textStyle = TextStyle(fontSize = 16.sp, color = textColor),
+                                cursorBrush = SolidColor(textColor),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            if (newChatName.isNotBlank() && selectedChat != null) {
+                                selectedChat?.title = newChatName
+                            }
+                            showRenameDialog = false
+                            selectedChat = null
+                        }
+                    ) {
+                        Text(text = "Salvar", color = Color(0xFF22C55E))
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            showRenameDialog = false
+                            selectedChat = null
+                        }
+                    ) {
+                        Text(text = "Cancelar", color = Color(0xFF9CA3AF))
+                    }
+                }
+            )
+        }
+    }
+}

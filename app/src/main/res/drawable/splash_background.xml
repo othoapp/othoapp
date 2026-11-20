@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Solid white background for Android 11 and lower -->
+    <item>
+        <color android:color="#FFFFFF" />
+    </item>
+    <!-- Centered correct icon logo_bordas_brancas_removidas at 160dp -->
+    <item
+        android:width="160dp"
+        android:height="160dp"
+        android:gravity="center">
+        <bitmap
+            android:src="@drawable/logo_bordas_brancas_removidas"
+            android:gravity="center"
+            android:antialias="true"
+            android:filter="true" />
+    </item>
+</layer-list>
