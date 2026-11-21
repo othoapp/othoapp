@@ -40,20 +40,20 @@ export class ChatService {
     }
 
     // Validação da chave Gemini para chat de texto
-    if (!apiKey || apiKey.trim() === '' || apiKey === 'YOUR_GEMINI_API_KEY') {
+    if (!apiKey || apiKey.trim() === '' || apiKey === 'YOUR_GEMINI_API_KEY' || apiKey.includes('sua_chave')) {
       this.logger.error('GEMINI_API_KEY não configurada no arquivo .env do backend.');
       return {
-        reply: 'A chave da API Gemini não está configurada no servidor backend. Adicione GEMINI_API_KEY no arquivo .env do backend para conversas de texto.',
+        reply: 'A chave da API Gemini não está configurada corretamente no servidor backend. Adicione uma GEMINI_API_KEY válida do Google AI Studio no arquivo .env ou no painel do Render.',
         timestamp: new Date().toISOString(),
       };
     }
 
     // Fluxo normal de mensagem de texto / chat Gemini
     const modelsToTry = [
-      'gemini-2.5-flash-lite',
       'gemini-2.0-flash',
       'gemini-1.5-flash',
-      'gemini-flash-latest',
+      'gemini-1.5-pro',
+      'gemini-2.0-flash-lite',
     ];
 
     let lastError: any = null;
@@ -277,23 +277,23 @@ export class ChatService {
 
   private formatErrorMessage(error: any): string {
     if (!error) {
-      return 'Não foi possível obter resposta da IA neste momento. Tente novamente.';
+      return 'Não foi possível obter resposta da IA Otho neste momento. Tente novamente em instantes.';
     }
 
-    const status = error.status || error.code;
-    const msg = error.message || '';
+    const status = error.status || error.code || '';
+    const msg = error.message || String(error);
 
     this.logger.error('Erro detalhado Gemini API:', { status, msg, error });
 
     if (status === 401 || status === 403 || msg.includes('API_KEY_INVALID') || msg.includes('API key not valid') || msg.includes('unauthorized')) {
-      return 'Chave de API Gemini inválida ou sem permissões. Verifique as credenciais no servidor backend.';
+      return 'A chave GEMINI_API_KEY no servidor backend é inválida ou expirou. Atualize a chave no painel do Render com uma chave do Google AI Studio.';
     }
 
     if (status === 429 || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('quota')) {
-      return 'O limite de cota da API Gemini foi atingido. Aguarde alguns instantes e tente novamente.';
+      return 'O limite de requisições por minuto da API Gemini foi atingido. Aguarde alguns segundos e tente novamente.';
     }
 
-    return 'Não foi possível se comunicar com a IA Otho no momento. Verifique a chave de API e a conexão com o servidor backend.';
+    return `Falha ao se comunicar com a IA Gemini (${status || 'Erro'}): ${msg.substring(0, 150)}. Verifique a chave GEMINI_API_KEY no servidor.`;
   }
 }
 
