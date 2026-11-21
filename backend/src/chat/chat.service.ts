@@ -27,14 +27,9 @@ export class ChatService {
     const isImageRequest = this.isImageIntent(message || '', imageBase64);
 
     if (isImageRequest) {
-      this.logger.log(`Detectada solicitação de geração de imagem via Cloudflare Workers AI: "${message}"`);
-      const imageResult = await this.handleCloudflareImageGeneration(message || '');
-      if (imageResult) {
-        return imageResult;
-      }
-
+      this.logger.log(`Detectada solicitação de imagem. Aguardando novo provedor de imagens.`);
       return {
-        reply: 'Não foi possível gerar a imagem via Cloudflare Workers AI. Verifique se as variáveis ACCOUNT_ID_CLOUDFLARE e API_TOKEN_CLOUDFLARE estão configuradas corretamente no arquivo .env do backend.',
+        reply: 'A integração com o Cloudflare foi removida. O novo provedor de imagens está sendo configurado e em breve estará disponível!',
         timestamp: new Date().toISOString(),
       };
     }
@@ -128,124 +123,6 @@ export class ChatService {
     return keywords.some(kw => lower.includes(kw));
   }
 
-  private async handleCloudflareImageGeneration(prompt: string): Promise<ChatResponseData | null> {
-    const accountId = (process.env.ACCOUNT_ID_CLOUDFLARE || process.env.CLOUDFLARE_ACCOUNT_ID || '').trim();
-    const apiToken = (process.env.API_TOKEN_CLOUDFLARE || process.env.CLOUDFLARE_API_TOKEN || '').trim();
-
-    const isPlaceholder = (val: string) => !val || val.includes('insira') || val.includes('seu_') || val.includes('YOUR_') || val.length < 5;
-
-    if (isPlaceholder(accountId) || isPlaceholder(apiToken)) {
-      this.logger.error('ACCOUNT_ID_CLOUDFLARE ou API_TOKEN_CLOUDFLARE não estão configurados com valores reais.');
-      return {
-        reply: 'Não foi possível gerar a imagem: As variáveis ACCOUNT_ID_CLOUDFLARE ou API_TOKEN_CLOUDFLARE ainda contêm valores de exemplo. Adicione as chaves reais da Cloudflare no arquivo .env ou no painel do Render.',
-        timestamp: new Date().toISOString(),
-      };
-    }
-
-    const cleanPrompt = prompt.trim() || 'High quality realistic detailed photograph';
-
-    // Lista de modelos de geração de imagem do Cloudflare Workers AI
-    const cloudflareModels = [
-      '@cf/black-forest-labs/flux-1-schnell',
-      '@cf/stabilityai/stable-diffusion-xl-base-1.0',
-      '@cf/bytedance/stable-diffusion-xl-lightning',
-      '@cf/runwayml/stable-diffusion-v1-5',
-    ];
-
-    let lastErrorDetail = '';
-
-    for (const modelName of cloudflareModels) {
-      try {
-        const startTime = Date.now();
-        this.logger.log(`Iniciando geração de imagem no Cloudflare Workers AI com modelo: ${modelName}`);
-        const result = await this.callCloudflareWorkersAiApi(accountId, apiToken, modelName, cleanPrompt);
-        if (result) {
-          const duration = Date.now() - startTime;
-          this.logger.log(`Imagem gerada com sucesso via Cloudflare Workers AI (${modelName}) em ${duration}ms`);
-          const fullDataUri = `data:${result.mimeType};base64,${result.imageBase64}`;
-          return {
-            reply: cleanPrompt ? `Aqui está a imagem gerada para: "${cleanPrompt}"` : 'Aqui está a imagem gerada pelo Otho com Cloudflare Workers AI:',
-            imageUrl: fullDataUri,
-            imageBase64: result.imageBase64,
-            type: 'image',
-            timestamp: new Date().toISOString(),
-          };
-        }
-      } catch (err: any) {
-        lastErrorDetail = err.message || String(err);
-        this.logger.warn(`Cloudflare Workers AI modelo ${modelName} falhou: ${lastErrorDetail}`);
-      }
-    }
-
-    return {
-      reply: `Falha na geração de imagem via Cloudflare Workers AI (${lastErrorDetail || 'Erro desconhecido'}). Verifique se o API Token possui a permissão 'Workers AI (Read/Execute)' e se o Account ID está correto no painel da Cloudflare.`,
-      timestamp: new Date().toISOString(),
-    };
-  }
-
-  private async callCloudflareWorkersAiApi(
-    accountId: string,
-    apiToken: string,
-    modelName: string,
-    prompt: string,
-  ): Promise<{ imageBase64: string; mimeType: string } | null> {
-    const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${modelName}`;
-
-    // Payload limpo e otimizado dependendo do modelo
-    const bodyPayload: any = { prompt: prompt };
-    if (modelName.includes('flux') || modelName.includes('lightning')) {
-      bodyPayload.num_steps = 4;
-    } else if (modelName.includes('stable-diffusion')) {
-      bodyPayload.num_steps = 20;
-    }
-
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${apiToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(bodyPayload),
-      signal: AbortSignal.timeout(60000),
-    });
-
-    if (!response.ok) {
-      const errText = await response.text();
-      throw new Error(`HTTP ${response.status} de ${modelName}: ${errText.substring(0, 200)}`);
-    }
-
-    const contentType = response.headers.get('content-type') || '';
-
-    if (contentType.includes('application/json')) {
-      const json = await response.json();
-      if (json?.result?.image) {
-        return {
-          imageBase64: json.result.image,
-          mimeType: 'image/png',
-        };
-      }
-    } else {
-      const arrayBuffer = await response.arrayBuffer();
-      const buffer = Buffer.from(arrayBuffer);
-      if (buffer.length > 0) {
-        const mimeType = contentType.startsWith('image/') ? contentType : 'image/png';
-        return {
-          imageBase64: buffer.toString('base64'),
-          mimeType: mimeType,
-        };
-      }
-    }
-
-    return null;
-  }
-
-  private cleanBase64String(rawBase64: string): string {
-    if (rawBase64.includes(',')) {
-      return rawBase64.split(',')[1];
-    }
-    return rawBase64.trim();
-  }
-
   private async callGeminiRestApi(model: string, prompt: string, apiKey: string): Promise<string | null> {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
     const response = await fetch(url, {
@@ -296,4 +173,3 @@ export class ChatService {
     return `Falha ao se comunicar com a IA Gemini (${status || 'Erro'}): ${msg.substring(0, 150)}. Verifique a chave GEMINI_API_KEY no servidor.`;
   }
 }
-
