@@ -51,9 +51,29 @@ export class ChatService {
     ];
 
     let lastError: any = null;
-    const genAI = new GoogleGenerativeAI(apiKey);
 
-    // 1. Tentar via SDK oficial
+    // 1. Tentar via chamadas REST diretas (suporte a Bearer tokens AQ. e API Keys AIzaSy)
+    for (const modelName of modelsToTry) {
+      const startTime = Date.now();
+      try {
+        const restReply = await this.callGeminiRestApi(modelName, message, apiKey);
+        if (restReply) {
+          const duration = Date.now() - startTime;
+          this.logger.log(`Sucesso via REST (${modelName}) em ${duration}ms`);
+          return {
+            reply: restReply.trim(),
+            type: 'text',
+            timestamp: new Date().toISOString(),
+          };
+        }
+      } catch (error: any) {
+        lastError = error;
+        this.logger.warn(`REST Gemini falhou com modelo ${modelName}: ${error.message || error}`);
+      }
+    }
+
+    // 2. Fallback via SDK oficial
+    const genAI = new GoogleGenerativeAI(apiKey);
     for (const modelName of modelsToTry) {
       const startTime = Date.now();
       try {
@@ -73,27 +93,7 @@ export class ChatService {
         }
       } catch (error: any) {
         lastError = error;
-        this.logger.error(`SDK Gemini falhou com modelo ${modelName}:`, { message: error.message, status: error.status, body: error.response?.data || error.toString() });
-      }
-    }
-
-    // 2. Fallback via chamadas REST diretas
-    for (const modelName of modelsToTry) {
-      const startTime = Date.now();
-      try {
-        const restReply = await this.callGeminiRestApi(modelName, message, apiKey);
-        if (restReply) {
-          const duration = Date.now() - startTime;
-          this.logger.log(`Sucesso via REST (${modelName}) em ${duration}ms`);
-          return {
-            reply: restReply.trim(),
-            type: 'text',
-            timestamp: new Date().toISOString(),
-          };
-        }
-      } catch (error: any) {
-        lastError = error;
-        this.logger.warn(`REST Gemini falhou com modelo ${modelName}: ${error.message || error}`);
+        this.logger.error(`SDK Gemini falhou com modelo ${modelName}:`, { message: error.message, status: error.status });
       }
     }
 
@@ -123,12 +123,21 @@ export class ChatService {
   }
 
   private async callGeminiRestApi(model: string, prompt: string, apiKey: string): Promise<string | null> {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+    const isBearer = apiKey.startsWith('AQ.') || apiKey.startsWith('ya29.') || apiKey.startsWith('ey') || apiKey.length > 50;
+    const url = isBearer
+      ? `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`
+      : `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+
+    const headers: any = {
+      'Content-Type': 'application/json',
+    };
+    if (isBearer) {
+      headers['Authorization'] = `Bearer ${apiKey}`;
+    }
+
     const response = await fetch(url, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: headers,
       body: JSON.stringify({
         contents: [
           {
@@ -136,7 +145,7 @@ export class ChatService {
           },
         ],
       }),
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(20000),
     });
 
     if (!response.ok) {
