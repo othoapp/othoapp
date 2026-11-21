@@ -129,23 +129,30 @@ export class ChatService {
   }
 
   private async handleCloudflareImageGeneration(prompt: string): Promise<ChatResponseData | null> {
-    const accountId = process.env.ACCOUNT_ID_CLOUDFLARE || process.env.CLOUDFLARE_ACCOUNT_ID;
-    const apiToken = process.env.API_TOKEN_CLOUDFLARE || process.env.CLOUDFLARE_API_TOKEN;
+    const accountId = (process.env.ACCOUNT_ID_CLOUDFLARE || process.env.CLOUDFLARE_ACCOUNT_ID || '').trim();
+    const apiToken = (process.env.API_TOKEN_CLOUDFLARE || process.env.CLOUDFLARE_API_TOKEN || '').trim();
 
-    if (!accountId || !apiToken || accountId.trim() === '' || apiToken.trim() === '') {
-      this.logger.error('ACCOUNT_ID_CLOUDFLARE ou API_TOKEN_CLOUDFLARE não configurados no arquivo .env.');
-      return null;
+    const isPlaceholder = (val: string) => !val || val.includes('insira') || val.includes('seu_') || val.includes('YOUR_') || val.length < 5;
+
+    if (isPlaceholder(accountId) || isPlaceholder(apiToken)) {
+      this.logger.error('ACCOUNT_ID_CLOUDFLARE ou API_TOKEN_CLOUDFLARE não estão configurados com valores reais.');
+      return {
+        reply: 'Não foi possível gerar a imagem: As variáveis ACCOUNT_ID_CLOUDFLARE ou API_TOKEN_CLOUDFLARE ainda contêm valores de exemplo. Adicione as chaves reais da Cloudflare no arquivo .env ou no painel do Render.',
+        timestamp: new Date().toISOString(),
+      };
     }
 
     const cleanPrompt = prompt.trim() || 'High quality realistic detailed photograph';
 
-    // Lista de modelos de geração de imagem do Cloudflare Workers AI (do mais avançado FLUX para fallbacks)
+    // Lista de modelos de geração de imagem do Cloudflare Workers AI
     const cloudflareModels = [
       '@cf/black-forest-labs/flux-1-schnell',
       '@cf/stabilityai/stable-diffusion-xl-base-1.0',
       '@cf/bytedance/stable-diffusion-xl-lightning',
       '@cf/runwayml/stable-diffusion-v1-5',
     ];
+
+    let lastErrorDetail = '';
 
     for (const modelName of cloudflareModels) {
       try {
@@ -165,11 +172,15 @@ export class ChatService {
           };
         }
       } catch (err: any) {
-        this.logger.warn(`Cloudflare Workers AI modelo ${modelName} falhou: ${err.message || err}`);
+        lastErrorDetail = err.message || String(err);
+        this.logger.warn(`Cloudflare Workers AI modelo ${modelName} falhou: ${lastErrorDetail}`);
       }
     }
 
-    return null;
+    return {
+      reply: `Falha na geração de imagem via Cloudflare Workers AI (${lastErrorDetail || 'Erro desconhecido'}). Verifique se o API Token possui a permissão 'Workers AI (Read/Execute)' e se o Account ID está correto no painel da Cloudflare.`,
+      timestamp: new Date().toISOString(),
+    };
   }
 
   private async callCloudflareWorkersAiApi(
@@ -180,11 +191,13 @@ export class ChatService {
   ): Promise<{ imageBase64: string; mimeType: string } | null> {
     const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${modelName}`;
 
-    const bodyPayload: any = {
-      prompt: prompt,
-      num_steps: modelName.includes('flux') || modelName.includes('lightning') ? 4 : 20,
-      guidance: 7.5,
-    };
+    // Payload limpo e otimizado dependendo do modelo
+    const bodyPayload: any = { prompt: prompt };
+    if (modelName.includes('flux') || modelName.includes('lightning')) {
+      bodyPayload.num_steps = 4;
+    } else if (modelName.includes('stable-diffusion')) {
+      bodyPayload.num_steps = 20;
+    }
 
     const response = await fetch(url, {
       method: 'POST',
@@ -198,7 +211,7 @@ export class ChatService {
 
     if (!response.ok) {
       const errText = await response.text();
-      throw new Error(`HTTP ${response.status} de ${modelName}: ${errText}`);
+      throw new Error(`HTTP ${response.status} de ${modelName}: ${errText.substring(0, 200)}`);
     }
 
     const contentType = response.headers.get('content-type') || '';
