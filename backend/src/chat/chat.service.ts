@@ -73,7 +73,7 @@ export class ChatService {
         }
       } catch (error: any) {
         lastError = error;
-        this.logger.warn(`SDK Gemini falhou com modelo ${modelName}: ${error.message || error}`);
+        this.logger.error(`SDK Gemini falhou com modelo ${modelName}:`, { message: error.message, status: error.status, body: error.response?.data || error.toString() });
       }
     }
 
