@@ -23,57 +23,38 @@ export class ChatService {
       };
     }
 
-    // Verificar se o pedido é para gerar ou editar imagem
+    // Verificar se o pedido é para gerar imagem
     const isImageRequest = this.isImageIntent(message || '', imageBase64);
 
     if (isImageRequest) {
-      this.logger.log(`Detectada solicitação de imagem. Aguardando novo provedor de imagens.`);
+      this.logger.log(`Detectada solicitação de imagem. O Cloudflare Workers AI foi desativado conforme solicitado.`);
       return {
-        reply: 'A integração com o Cloudflare foi removida. O novo provedor de imagens está sendo configurado e em breve estará disponível!',
+        reply: 'A geração de imagens via Cloudflare foi removida. Em breve um novo provedor de imagens será integrado!',
         timestamp: new Date().toISOString(),
       };
     }
 
     // Validação da chave Gemini para chat de texto
-    if (!apiKey || apiKey.trim() === '' || apiKey === 'YOUR_GEMINI_API_KEY' || apiKey.includes('sua_chave')) {
+    if (!apiKey || apiKey.trim() === '' || apiKey === 'YOUR_GEMINI_API_KEY') {
       this.logger.error('GEMINI_API_KEY não configurada no arquivo .env do backend.');
       return {
-        reply: 'A chave da API Gemini não está configurada corretamente no servidor backend. Adicione uma GEMINI_API_KEY válida do Google AI Studio no arquivo .env ou no painel do Render.',
+        reply: 'A chave da API Gemini não está configurada no servidor backend. Adicione GEMINI_API_KEY no arquivo .env do backend.',
         timestamp: new Date().toISOString(),
       };
     }
 
-    // Fluxo normal de mensagem de texto / chat Gemini
+    // Fluxo original via SDK oficial do Google Gemini
     const modelsToTry = [
+      'gemini-2.5-flash-lite',
+      'gemini-2.0-flash',
       'gemini-1.5-flash',
-      'gemini-1.5-pro',
+      'gemini-flash-latest',
       'gemini-pro',
     ];
 
     let lastError: any = null;
-
-    // 1. Tentar via chamadas REST diretas (suporte a Bearer tokens AQ. e API Keys AIzaSy)
-    for (const modelName of modelsToTry) {
-      const startTime = Date.now();
-      try {
-        const restReply = await this.callGeminiRestApi(modelName, message, apiKey);
-        if (restReply) {
-          const duration = Date.now() - startTime;
-          this.logger.log(`Sucesso via REST (${modelName}) em ${duration}ms`);
-          return {
-            reply: restReply.trim(),
-            type: 'text',
-            timestamp: new Date().toISOString(),
-          };
-        }
-      } catch (error: any) {
-        lastError = error;
-        this.logger.warn(`REST Gemini falhou com modelo ${modelName}: ${error.message || error}`);
-      }
-    }
-
-    // 2. Fallback via SDK oficial
     const genAI = new GoogleGenerativeAI(apiKey);
+
     for (const modelName of modelsToTry) {
       const startTime = Date.now();
       try {
@@ -93,7 +74,7 @@ export class ChatService {
         }
       } catch (error: any) {
         lastError = error;
-        this.logger.error(`SDK Gemini falhou com modelo ${modelName}:`, { message: error.message, status: error.status });
+        this.logger.warn(`SDK Gemini falhou com modelo ${modelName}: ${error.message || error}`);
       }
     }
 
@@ -122,62 +103,24 @@ export class ChatService {
     return keywords.some(kw => lower.includes(kw));
   }
 
-  private async callGeminiRestApi(model: string, prompt: string, apiKey: string): Promise<string | null> {
-    const isBearer = apiKey.startsWith('AQ.') || apiKey.startsWith('ya29.') || apiKey.startsWith('ey') || apiKey.length > 50;
-    const url = isBearer
-      ? `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`
-      : `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
-
-    const headers: any = {
-      'Content-Type': 'application/json',
-    };
-    if (isBearer) {
-      headers['Authorization'] = `Bearer ${apiKey}`;
-    }
-
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: headers,
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [{ text: prompt }],
-          },
-        ],
-      }),
-      signal: AbortSignal.timeout(20000),
-    });
-
-    if (!response.ok) {
-      const errText = await response.text();
-      throw new Error(`HTTP ${response.status}: ${errText}`);
-    }
-
-    const data = await response.json();
-    if (data && data.candidates && data.candidates[0]?.content?.parts?.[0]?.text) {
-      return data.candidates[0].content.parts[0].text;
-    }
-    return null;
-  }
-
   private formatErrorMessage(error: any): string {
     if (!error) {
-      return 'Não foi possível obter resposta da IA Otho neste momento. Tente novamente em instantes.';
+      return 'Não foi possível obter resposta da IA neste momento. Tente novamente.';
     }
 
-    const status = error.status || error.code || '';
-    const msg = error.message || String(error);
+    const status = error.status || error.code;
+    const msg = error.message || '';
 
     this.logger.error('Erro detalhado Gemini API:', { status, msg, error });
 
     if (status === 401 || status === 403 || msg.includes('API_KEY_INVALID') || msg.includes('API key not valid') || msg.includes('unauthorized')) {
-      return 'A chave GEMINI_API_KEY no servidor backend é inválida ou expirou. Atualize a chave no painel do Render com uma chave do Google AI Studio.';
+      return 'Chave de API Gemini inválida ou sem permissões. Verifique as credenciais no servidor backend.';
     }
 
     if (status === 429 || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('quota')) {
-      return 'O limite de requisições por minuto da API Gemini foi atingido. Aguarde alguns segundos e tente novamente.';
+      return 'O limite de cota da API Gemini foi atingido. Aguarde alguns instantes e tente novamente.';
     }
 
-    return `Falha ao se comunicar com a IA Gemini (${status || 'Erro'}): ${msg.substring(0, 150)}. Verifique a chave GEMINI_API_KEY no servidor.`;
+    return 'Não foi possível se comunicar com a IA Otho no momento. Verifique a chave de API e a conexão com o servidor backend.';
   }
 }
