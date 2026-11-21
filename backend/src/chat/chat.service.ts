@@ -47,8 +47,8 @@ export class ChatService {
     const modelsToTry = [
       'gemini-1.5-flash',
       'gemini-1.5-pro',
+      'gemini-2.0-flash',
       'gemini-2.0-flash-exp',
-      'gemini-flash',
     ];
 
     let lastError: any = null;
