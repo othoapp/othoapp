@@ -158,8 +158,8 @@ class MainActivity : ComponentActivity() {
                             onChatItemClick = { _ ->
                                 currentScreen = AppScreen.HOME
                             },
-                            onSendMessage = { message ->
-                                ChatApiClient.sendMessage(message)
+                            onSendMessage = { message, imageBase64 ->
+                                ChatApiClient.sendChatMessage(message, imageBase64)
                             }
                         )
                     }

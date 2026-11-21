@@ -7,8 +7,11 @@ export class ChatController {
 
   @Post('message')
   @HttpCode(HttpStatus.OK)
-  async sendMessage(@Body('message') message: string) {
-    return await this.chatService.handleMessage(message);
+  async sendMessage(
+    @Body('message') message: string,
+    @Body('imageBase64') imageBase64?: string,
+  ) {
+    return await this.chatService.handleMessage(message, imageBase64);
   }
 
   @Get('status')

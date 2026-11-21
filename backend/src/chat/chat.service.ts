@@ -1,41 +1,65 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 
+export interface ChatResponseData {
+  reply: string;
+  imageUrl?: string;
+  imageBase64?: string;
+  type?: 'text' | 'image';
+  timestamp: string;
+}
+
 @Injectable()
 export class ChatService {
   private readonly logger = new Logger(ChatService.name);
 
-  async handleMessage(message: string): Promise<{ reply: string; timestamp: string }> {
+  async handleMessage(message: string, imageBase64?: string): Promise<ChatResponseData> {
     const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY;
 
-    if (!apiKey || apiKey.trim() === '' || apiKey === 'YOUR_GEMINI_API_KEY') {
-      this.logger.error('GEMINI_API_KEY não configurada no arquivo .env do backend.');
-      return {
-        reply: 'A chave da API Gemini não está configurada no servidor backend. Adicione GEMINI_API_KEY no arquivo .env do backend.',
-        timestamp: new Date().toISOString(),
-      };
-    }
-
-    if (!message || message.trim() === '') {
+    if ((!message || message.trim() === '') && !imageBase64) {
       return {
         reply: 'Por favor, envie uma mensagem válida.',
         timestamp: new Date().toISOString(),
       };
     }
 
-    // Modelos ultra-rápidos recomendados (Flash-Lite geram respostas em < 1 segundo)
+    // Verificar se o pedido é para gerar ou editar imagem
+    const isImageRequest = this.isImageIntent(message || '', imageBase64);
+
+    if (isImageRequest) {
+      this.logger.log(`Detectada solicitação de geração de imagem via Cloudflare Workers AI: "${message}"`);
+      const imageResult = await this.handleCloudflareImageGeneration(message || '');
+      if (imageResult) {
+        return imageResult;
+      }
+
+      return {
+        reply: 'Não foi possível gerar a imagem via Cloudflare Workers AI. Verifique se as variáveis ACCOUNT_ID_CLOUDFLARE e API_TOKEN_CLOUDFLARE estão configuradas corretamente no arquivo .env do backend.',
+        timestamp: new Date().toISOString(),
+      };
+    }
+
+    // Validação da chave Gemini para chat de texto
+    if (!apiKey || apiKey.trim() === '' || apiKey === 'YOUR_GEMINI_API_KEY') {
+      this.logger.error('GEMINI_API_KEY não configurada no arquivo .env do backend.');
+      return {
+        reply: 'A chave da API Gemini não está configurada no servidor backend. Adicione GEMINI_API_KEY no arquivo .env do backend para conversas de texto.',
+        timestamp: new Date().toISOString(),
+      };
+    }
+
+    // Fluxo normal de mensagem de texto / chat Gemini
     const modelsToTry = [
-      'gemini-3.5-flash-lite',
-      'gemini-3.1-flash-lite',
+      'gemini-2.5-flash-lite',
+      'gemini-2.0-flash',
+      'gemini-1.5-flash',
       'gemini-flash-latest',
-      'gemini-3.5-flash',
-      'gemini-3.7-flash',
     ];
 
     let lastError: any = null;
     const genAI = new GoogleGenerativeAI(apiKey);
 
-    // 1. Tentar via SDK oficial (ultra-rápido)
+    // 1. Tentar via SDK oficial
     for (const modelName of modelsToTry) {
       const startTime = Date.now();
       try {
@@ -49,6 +73,7 @@ export class ChatService {
           this.logger.log(`Sucesso via SDK (${modelName}) em ${duration}ms`);
           return {
             reply: replyText.trim(),
+            type: 'text',
             timestamp: new Date().toISOString(),
           };
         }
@@ -68,6 +93,7 @@ export class ChatService {
           this.logger.log(`Sucesso via REST (${modelName}) em ${duration}ms`);
           return {
             reply: restReply.trim(),
+            type: 'text',
             timestamp: new Date().toISOString(),
           };
         }
@@ -81,6 +107,130 @@ export class ChatService {
       reply: this.formatErrorMessage(lastError),
       timestamp: new Date().toISOString(),
     };
+  }
+
+  private isImageIntent(message: string, imageBase64?: string): boolean {
+    if (imageBase64 && imageBase64.trim().length > 0) {
+      return true;
+    }
+    const lower = message.toLowerCase();
+    const keywords = [
+      'crie uma imagem', 'gere uma imagem', 'cria uma imagem', 'gera uma imagem',
+      'desenhe', 'desenha', 'faça um desenho', 'faça uma foto', 'crie um desenho',
+      'crie uma arte', 'crie um logo', 'crie uma ilustração', 'gerar imagem',
+      'criar imagem', 'generate image', 'draw', 'create image', 'make a picture',
+      'foto de', 'imagem de', 'desenho de', 'ilustração de', 'mude a cor',
+      'remova o objeto', 'edite a imagem', 'altere o estilo', 'altere a imagem',
+      'adicione na imagem', 'mude o fundo', 'remova da imagem', 'imagem', 'desenho',
+      'paisagem', 'foto', 'arte', 'logo', 'carro', 'ilustracao', 'ilustração',
+      'opção a', 'opção b', 'opção c', 'opção d', 'opcao a', 'opcao b', 'opcao c', 'opcao d'
+    ];
+    return keywords.some(kw => lower.includes(kw));
+  }
+
+  private async handleCloudflareImageGeneration(prompt: string): Promise<ChatResponseData | null> {
+    const accountId = process.env.ACCOUNT_ID_CLOUDFLARE || process.env.CLOUDFLARE_ACCOUNT_ID;
+    const apiToken = process.env.API_TOKEN_CLOUDFLARE || process.env.CLOUDFLARE_API_TOKEN;
+
+    if (!accountId || !apiToken || accountId.trim() === '' || apiToken.trim() === '') {
+      this.logger.error('ACCOUNT_ID_CLOUDFLARE ou API_TOKEN_CLOUDFLARE não configurados no arquivo .env.');
+      return null;
+    }
+
+    const cleanPrompt = prompt.trim() || 'High quality realistic detailed photograph';
+
+    // Lista de modelos de geração de imagem do Cloudflare Workers AI (do mais avançado FLUX para fallbacks)
+    const cloudflareModels = [
+      '@cf/black-forest-labs/flux-1-schnell',
+      '@cf/stabilityai/stable-diffusion-xl-base-1.0',
+      '@cf/bytedance/stable-diffusion-xl-lightning',
+      '@cf/runwayml/stable-diffusion-v1-5',
+    ];
+
+    for (const modelName of cloudflareModels) {
+      try {
+        const startTime = Date.now();
+        this.logger.log(`Iniciando geração de imagem no Cloudflare Workers AI com modelo: ${modelName}`);
+        const result = await this.callCloudflareWorkersAiApi(accountId, apiToken, modelName, cleanPrompt);
+        if (result) {
+          const duration = Date.now() - startTime;
+          this.logger.log(`Imagem gerada com sucesso via Cloudflare Workers AI (${modelName}) em ${duration}ms`);
+          const fullDataUri = `data:${result.mimeType};base64,${result.imageBase64}`;
+          return {
+            reply: cleanPrompt ? `Aqui está a imagem gerada para: "${cleanPrompt}"` : 'Aqui está a imagem gerada pelo Otho com Cloudflare Workers AI:',
+            imageUrl: fullDataUri,
+            imageBase64: result.imageBase64,
+            type: 'image',
+            timestamp: new Date().toISOString(),
+          };
+        }
+      } catch (err: any) {
+        this.logger.warn(`Cloudflare Workers AI modelo ${modelName} falhou: ${err.message || err}`);
+      }
+    }
+
+    return null;
+  }
+
+  private async callCloudflareWorkersAiApi(
+    accountId: string,
+    apiToken: string,
+    modelName: string,
+    prompt: string,
+  ): Promise<{ imageBase64: string; mimeType: string } | null> {
+    const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${modelName}`;
+
+    const bodyPayload: any = {
+      prompt: prompt,
+      num_steps: modelName.includes('flux') || modelName.includes('lightning') ? 4 : 20,
+      guidance: 7.5,
+    };
+
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${apiToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(bodyPayload),
+      signal: AbortSignal.timeout(60000),
+    });
+
+    if (!response.ok) {
+      const errText = await response.text();
+      throw new Error(`HTTP ${response.status} de ${modelName}: ${errText}`);
+    }
+
+    const contentType = response.headers.get('content-type') || '';
+
+    if (contentType.includes('application/json')) {
+      const json = await response.json();
+      if (json?.result?.image) {
+        return {
+          imageBase64: json.result.image,
+          mimeType: 'image/png',
+        };
+      }
+    } else {
+      const arrayBuffer = await response.arrayBuffer();
+      const buffer = Buffer.from(arrayBuffer);
+      if (buffer.length > 0) {
+        const mimeType = contentType.startsWith('image/') ? contentType : 'image/png';
+        return {
+          imageBase64: buffer.toString('base64'),
+          mimeType: mimeType,
+        };
+      }
+    }
+
+    return null;
+  }
+
+  private cleanBase64String(rawBase64: string): string {
+    if (rawBase64.includes(',')) {
+      return rawBase64.split(',')[1];
+    }
+    return rawBase64.trim();
   }
 
   private async callGeminiRestApi(model: string, prompt: string, apiKey: string): Promise<string | null> {
@@ -97,7 +247,7 @@ export class ChatService {
           },
         ],
       }),
-      signal: AbortSignal.timeout(10000), // Timeout de 10s por tentativa REST
+      signal: AbortSignal.timeout(15000),
     });
 
     if (!response.ok) {
@@ -133,3 +283,4 @@ export class ChatService {
     return 'Não foi possível se comunicar com a IA Otho no momento. Verifique a chave de API e a conexão com o servidor backend.';
   }
 }
+

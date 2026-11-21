@@ -1,8 +1,17 @@
 package com.app.otho.ui.home
 
 import android.app.Activity
+import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.speech.RecognizerIntent
+import android.util.Base64
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -49,29 +58,106 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
-import com.app.otho.model.ChatItem
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.app.otho.R
+import com.app.otho.model.ChatItem
+import com.app.otho.network.ChatResponse
 import com.app.otho.ui.theme.OthoTheme
+import com.mikepenz.markdown.m3.Markdown
 import kotlinx.coroutines.launch
+import java.io.ByteArrayOutputStream
 
 data class ChatMessage(
     val text: String,
-    val isUser: Boolean
+    val isUser: Boolean,
+    val imageUrl: String? = null,
+    val imageBase64: String? = null
 )
+
+private fun saveImageToGallery(context: Context, imageSource: String) {
+    try {
+        val bitmap: Bitmap? = if (imageSource.startsWith("data:image")) {
+            val base64Data = imageSource.substringAfter(",")
+            val bytes = Base64.decode(base64Data, Base64.DEFAULT)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        } else if (imageSource.length > 200 && !imageSource.startsWith("http")) {
+            val bytes = Base64.decode(imageSource, Base64.DEFAULT)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        } else {
+            null
+        }
+
+        if (bitmap == null) {
+            Toast.makeText(context, "Não foi possível processar a imagem para salvar.", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val filename = "Otho_AI_${System.currentTimeMillis()}.jpg"
+        val contentValues = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
+            put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Otho")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+        }
+
+        val resolver = context.contentResolver
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, contentValues)
+
+        if (uri != null) {
+            resolver.openOutputStream(uri).use { out ->
+                if (out != null) {
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 100, out)
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                contentValues.clear()
+                contentValues.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                resolver.update(uri, contentValues, null, null)
+            }
+            Toast.makeText(context, "Imagem salva na Galeria com sucesso!", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(context, "Falha ao salvar a imagem.", Toast.LENGTH_SHORT).show()
+        }
+    } catch (e: Exception) {
+        Toast.makeText(context, "Erro ao salvar imagem: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+    }
+}
+
+private fun bitmapToBase64(bitmap: Bitmap): String {
+    val outputStream = ByteArrayOutputStream()
+    bitmap.compress(Bitmap.CompressFormat.JPEG, 90, outputStream)
+    val byteArray = outputStream.toByteArray()
+    return Base64.encodeToString(byteArray, Base64.DEFAULT)
+}
+
+private fun uriToBase64(context: Context, uri: Uri): String? {
+    return try {
+        val inputStream = context.contentResolver.openInputStream(uri) ?: return null
+        val bytes = inputStream.readBytes()
+        inputStream.close()
+        Base64.encodeToString(bytes, Base64.DEFAULT)
+    } catch (_: Exception) {
+        null
+    }
+}
 
 @Composable
 fun MainHomeScreen(
@@ -85,7 +171,7 @@ fun MainHomeScreen(
     onSeeAllChatsClick: () -> Unit = {},
     onNewChatClick: () -> Unit = {},
     onChatItemClick: (String) -> Unit = {},
-    onSendMessage: suspend (String) -> String = { "Resposta simulada" }
+    onSendMessage: suspend (String, String?) -> ChatResponse = { _, _ -> ChatResponse(reply = "Resposta simulada") }
 ) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -94,6 +180,8 @@ fun MainHomeScreen(
     var messageText by remember { mutableStateOf("") }
     var showAttachmentDialog by remember { mutableStateOf(false) }
     var pendingAttachmentName by remember { mutableStateOf<String?>(null) }
+    var pendingAttachmentBase64 by remember { mutableStateOf<String?>(null) }
+    var editingImageBase64 by remember { mutableStateOf<String?>(null) }
     var isRecording by remember { mutableStateOf(false) }
     var messages by remember { mutableStateOf(listOf<ChatMessage>()) }
     var isLoading by remember { mutableStateOf(false) }
@@ -138,6 +226,7 @@ fun MainHomeScreen(
         showAttachmentDialog = false
         if (bitmap != null) {
             pendingAttachmentName = "Foto da Câmera"
+            pendingAttachmentBase64 = bitmapToBase64(bitmap)
         }
     }
 
@@ -147,6 +236,7 @@ fun MainHomeScreen(
         showAttachmentDialog = false
         if (uri != null) {
             pendingAttachmentName = "Imagem da Galeria"
+            pendingAttachmentBase64 = uriToBase64(context, uri)
         }
     }
 
@@ -156,6 +246,7 @@ fun MainHomeScreen(
         showAttachmentDialog = false
         if (uri != null) {
             pendingAttachmentName = "Arquivo ou Documento"
+            pendingAttachmentBase64 = uriToBase64(context, uri)
         }
     }
 
@@ -296,43 +387,169 @@ fun MainHomeScreen(
                                             shape = RoundedCornerShape(18.dp),
                                             color = if (msg.isUser) userBubbleColor else aiBubbleColor,
                                             modifier = Modifier
-                                                .widthIn(max = 280.dp)
+                                                .widthIn(max = 290.dp)
                                                 .clickable {
-                                                    clipboardManager.setText(AnnotatedString(msg.text))
-                                                    Toast.makeText(context, "Texto copiado para a área de transferência", Toast.LENGTH_SHORT).show()
+                                                    if (msg.text.isNotBlank()) {
+                                                        clipboardManager.setText(AnnotatedString(msg.text))
+                                                        Toast.makeText(context, "Texto copiado para a área de transferência", Toast.LENGTH_SHORT).show()
+                                                    }
                                                 }
                                         ) {
-                                            Text(
-                                                text = msg.text,
-                                                fontSize = 15.sp,
-                                                color = if (msg.isUser) Color.White else textColor,
-                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-                                            )
+                                            if (msg.isUser) {
+                                                Text(
+                                                    text = msg.text,
+                                                    fontSize = 15.sp,
+                                                    color = Color.White,
+                                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                                                )
+                                            } else {
+                                                Column(modifier = Modifier.padding(12.dp)) {
+                                                    val hasImage = !msg.imageUrl.isNullOrBlank() || !msg.imageBase64.isNullOrBlank()
+                                                    if (hasImage) {
+                                                        val imgModel = msg.imageUrl ?: msg.imageBase64
+                                                        AsyncImage(
+                                                            model = imgModel,
+                                                            contentDescription = "Imagem gerada pela IA Otho",
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .heightIn(max = 280.dp)
+                                                                .clip(RoundedCornerShape(12.dp)),
+                                                            contentScale = ContentScale.Crop
+                                                        )
+                                                        Spacer(modifier = Modifier.height(8.dp))
+                                                    }
+                                                    if (msg.text.isNotBlank()) {
+                                                        Markdown(content = msg.text)
+                                                    }
+                                                }
+                                            }
                                         }
 
                                         if (!msg.isUser) {
                                             Row(
-                                                modifier = Modifier
-                                                    .padding(top = 4.dp, start = 4.dp)
-                                                    .clickable {
-                                                        clipboardManager.setText(AnnotatedString(msg.text))
-                                                        Toast.makeText(context, "Resposta copiada!", Toast.LENGTH_SHORT).show()
-                                                    },
+                                                modifier = Modifier.padding(top = 4.dp, start = 4.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Icon(
-                                                    painter = painterResource(id = R.drawable.ic_copy),
-                                                    contentDescription = "Copiar resposta",
-                                                    tint = subTextColor,
-                                                    modifier = Modifier.size(15.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text(
-                                                    text = "Copiar",
-                                                    fontSize = 12.sp,
-                                                    color = subTextColor,
-                                                    fontWeight = FontWeight.Medium
-                                                )
+                                                // Botão Copiar
+                                                Row(
+                                                    modifier = Modifier
+                                                        .clickable {
+                                                            if (msg.text.isNotBlank()) {
+                                                                clipboardManager.setText(AnnotatedString(msg.text))
+                                                                Toast.makeText(context, "Resposta copiada!", Toast.LENGTH_SHORT).show()
+                                                            }
+                                                        }
+                                                        .padding(end = 12.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Icon(
+                                                        painter = painterResource(id = R.drawable.ic_copy),
+                                                        contentDescription = "Copiar resposta",
+                                                        tint = subTextColor,
+                                                        modifier = Modifier.size(15.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text(
+                                                        text = "Copiar",
+                                                        fontSize = 12.sp,
+                                                        color = subTextColor,
+                                                        fontWeight = FontWeight.Medium
+                                                    )
+                                                }
+
+                                                val hasImage = !msg.imageUrl.isNullOrBlank() || !msg.imageBase64.isNullOrBlank()
+                                                if (hasImage) {
+                                                    // Botão Baixar
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .clickable {
+                                                                saveImageToGallery(context, msg.imageUrl ?: msg.imageBase64!!)
+                                                            }
+                                                            .padding(end = 12.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Icon(
+                                                            painter = painterResource(id = R.drawable.ic_download),
+                                                            contentDescription = "Baixar imagem",
+                                                            tint = subTextColor,
+                                                            modifier = Modifier.size(15.dp)
+                                                        )
+                                                        Spacer(modifier = Modifier.width(4.dp))
+                                                        Text(
+                                                            text = "Baixar",
+                                                            fontSize = 12.sp,
+                                                            color = subTextColor,
+                                                            fontWeight = FontWeight.Medium
+                                                        )
+                                                    }
+
+                                                    // Botão Editar
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .clickable {
+                                                                editingImageBase64 = msg.imageBase64 ?: msg.imageUrl
+                                                                Toast.makeText(context, "Imagem selecionada para edição. Digite as alterações desejadas.", Toast.LENGTH_SHORT).show()
+                                                            }
+                                                            .padding(end = 12.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Icon(
+                                                            painter = painterResource(id = R.drawable.ic_edit),
+                                                            contentDescription = "Editar imagem",
+                                                            tint = subTextColor,
+                                                            modifier = Modifier.size(15.dp)
+                                                        )
+                                                        Spacer(modifier = Modifier.width(4.dp))
+                                                        Text(
+                                                            text = "Editar",
+                                                            fontSize = 12.sp,
+                                                            color = subTextColor,
+                                                            fontWeight = FontWeight.Medium
+                                                        )
+                                                    }
+
+                                                    // Botão Gerar Novamente
+                                                    Row(
+                                                        modifier = Modifier.clickable {
+                                                            val lastUserMsg = messages.lastOrNull { it.isUser }?.text ?: "Crie uma imagem"
+                                                            messages = messages + ChatMessage(text = lastUserMsg, isUser = true)
+                                                            isLoading = true
+                                                            scope.launch {
+                                                                try {
+                                                                    val resp = onSendMessage(lastUserMsg, null)
+                                                                    messages = messages + ChatMessage(
+                                                                        text = resp.reply ?: "",
+                                                                        isUser = false,
+                                                                        imageUrl = resp.imageUrl,
+                                                                        imageBase64 = resp.imageBase64
+                                                                    )
+                                                                } catch (e: Exception) {
+                                                                    messages = messages + ChatMessage(
+                                                                        text = "Erro ao recriar imagem: ${e.localizedMessage}",
+                                                                        isUser = false
+                                                                    )
+                                                                } finally {
+                                                                    isLoading = false
+                                                                }
+                                                            }
+                                                        },
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Icon(
+                                                            painter = painterResource(id = R.drawable.ic_ai_stars),
+                                                            contentDescription = "Gerar novamente",
+                                                            tint = subTextColor,
+                                                            modifier = Modifier.size(15.dp)
+                                                        )
+                                                        Spacer(modifier = Modifier.width(4.dp))
+                                                        Text(
+                                                            text = "Gerar novamente",
+                                                            fontSize = 12.sp,
+                                                            color = subTextColor,
+                                                            fontWeight = FontWeight.Medium
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -350,7 +567,7 @@ fun MainHomeScreen(
                                             modifier = Modifier.widthIn(max = 280.dp)
                                         ) {
                                             Text(
-                                                text = "Otho está digitando...",
+                                                text = "Otho está criando...",
                                                 fontSize = 15.sp,
                                                 fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
                                                 color = subTextColor,
@@ -401,6 +618,48 @@ fun MainHomeScreen(
                         }
                     }
 
+                    if (editingImageBase64 != null) {
+                        Surface(
+                            modifier = Modifier
+                                .padding(bottom = 8.dp, start = 4.dp, end = 4.dp)
+                                .height(40.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color(0xFF3B82F6).copy(alpha = 0.2f),
+                            border = BorderStroke(1.dp, Color(0xFF3B82F6))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_edit),
+                                    contentDescription = null,
+                                    tint = Color(0xFF3B82F6),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Editando imagem selecionada (descreva as alterações)",
+                                    fontSize = 13.sp,
+                                    color = textColor,
+                                    maxLines = 1,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = { editingImageBase64 = null },
+                                    modifier = Modifier.size(24.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_delete),
+                                        contentDescription = "Cancelar edição",
+                                        tint = subTextColor,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     if (pendingAttachmentName != null) {
                         Surface(
                             modifier = Modifier
@@ -424,11 +683,15 @@ fun MainHomeScreen(
                                     text = pendingAttachmentName ?: "",
                                     fontSize = 13.sp,
                                     color = textColor,
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    modifier = Modifier.weight(1f)
                                 )
-                                Spacer(modifier = Modifier.width(12.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
                                 IconButton(
-                                    onClick = { pendingAttachmentName = null },
+                                    onClick = {
+                                        pendingAttachmentName = null
+                                        pendingAttachmentBase64 = null
+                                    },
                                     modifier = Modifier.size(24.dp)
                                 ) {
                                     Icon(
@@ -477,7 +740,7 @@ fun MainHomeScreen(
                             ) {
                                 if (messageText.isEmpty()) {
                                     Text(
-                                        text = "Digite uma mensagem...",
+                                        text = "Digite uma mensagem ou peça uma imagem...",
                                         fontSize = 16.sp,
                                         color = if (isDarkTheme) Color(0xFF8E8E93) else Color(0xFF9CA3AF)
                                     )
@@ -509,22 +772,57 @@ fun MainHomeScreen(
                                             append(messageText.trim())
                                         }.trim()
 
+                                        val imageBase64ToSend = editingImageBase64 ?: pendingAttachmentBase64 ?: run {
+                                            // Se o texto parecer uma edição de imagem, utiliza automaticamente a última imagem da conversa
+                                            val lower = textToSend.lowercase()
+                                            val isEditingIntent = listOf("mude", "altere", "remova", "adicione", "coloque", "edite", "estilo", "fundo").any { lower.contains(it) }
+                                            if (isEditingIntent) {
+                                                messages.lastOrNull { !it.isUser && (!it.imageUrl.isNullOrBlank() || !it.imageBase64.isNullOrBlank()) }?.let { it.imageBase64 ?: it.imageUrl }
+                                            } else {
+                                                null
+                                            }
+                                        }
+
                                         messageText = ""
                                         pendingAttachmentName = null
+                                        pendingAttachmentBase64 = null
+                                        editingImageBase64 = null
+
                                         messages = messages + ChatMessage(text = textToSend, isUser = true)
                                         isLoading = true
+
                                         scope.launch {
-                                            try {
-                                                val reply = onSendMessage(textToSend)
-                                                messages = messages + ChatMessage(text = reply, isUser = false)
-                                            } catch (e: Exception) {
+                                            var response: ChatResponse? = null
+                                            var attempts = 0
+                                            val maxAttempts = 3
+                                            var lastErr: String? = null
+
+                                            while (attempts < maxAttempts && (response == null || (response.reply.isNullOrBlank() && response.imageUrl.isNullOrBlank() && response.imageBase64.isNullOrBlank()))) {
+                                                attempts++
+                                                try {
+                                                    response = onSendMessage(textToSend, imageBase64ToSend)
+                                                } catch (e: Exception) {
+                                                    lastErr = e.localizedMessage
+                                                    if (attempts < maxAttempts) {
+                                                        kotlinx.coroutines.delay(2000)
+                                                    }
+                                                }
+                                            }
+
+                                            if (response != null && (!response.reply.isNullOrBlank() || !response.imageUrl.isNullOrBlank() || !response.imageBase64.isNullOrBlank())) {
                                                 messages = messages + ChatMessage(
-                                                    text = "Não foi possível enviar a mensagem. (${e.localizedMessage ?: "Erro de conexão"})",
+                                                    text = response.reply ?: "",
+                                                    isUser = false,
+                                                    imageUrl = response.imageUrl,
+                                                    imageBase64 = response.imageBase64
+                                                )
+                                            } else {
+                                                messages = messages + ChatMessage(
+                                                    text = "Não foi possível processar seu pedido no momento. ${lastErr ?: "Verifique a conexão e tente novamente."}",
                                                     isUser = false
                                                 )
-                                            } finally {
-                                                isLoading = false
                                             }
+                                            isLoading = false
                                         }
                                     } else if (!hasContent && !isLoading) {
                                         val permissionCheck = androidx.core.content.ContextCompat.checkSelfPermission(
