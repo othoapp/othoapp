@@ -72,7 +72,7 @@ fun AuthScreen(
             ) {
                 // Brand Logo
                 Image(
-                    painter = painterResource(id = R.drawable.otho_app_icon),
+                    painter = painterResource(id = R.drawable.file_logo_otho),
                     contentDescription = stringResource(id = R.string.app_name),
                     modifier = Modifier
                         .height(84.dp)
