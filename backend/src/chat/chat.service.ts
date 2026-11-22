@@ -2,8 +2,6 @@ import { Injectable, Logger } from '@nestjs/common';
 import PDFDocument from 'pdfkit';
 import { Document, Packer, Paragraph, TextRun } from 'docx';
 import * as XLSX from 'xlsx';
-import * as mammoth from 'mammoth';
-import pdfParse from 'pdf-parse';
 
 export interface ChatResponseData {
   reply: string;
@@ -23,14 +21,6 @@ export class ChatService {
 
   async handleMessage(message: string, imageBase64?: string): Promise<ChatResponseData> {
     const openRouterApiKey = (process.env.Open_Router || process.env.OPENROUTER_API_KEY || '').trim();
-
-    if (!openRouterApiKey || openRouterApiKey === '' || openRouterApiKey.includes('sua_chave')) {
-      this.logger.error('Open_Router API key não configurada no backend.');
-      return {
-        reply: 'A chave da API OpenRouter (Open_Router) não está configurada no servidor backend. Adicione a chave nas Environment Variables do Render.',
-        timestamp: new Date().toISOString(),
-      };
-    }
 
     const cleanMessage = (message || '').trim();
 
@@ -60,20 +50,20 @@ export class ChatService {
     const isVisionAnalysis = imageBase64 && imageBase64.trim().length > 0 && !this.isImageIntent(cleanMessage);
 
     if (isImageRequest && !isVisionAnalysis) {
-      this.logger.log(`Detectada solicitação de geração de imagem via OpenRouter (recraft/recraft-v4.1-flash-v2:free): "${cleanMessage}"`);
+      this.logger.log(`Detectada solicitação de geração de imagem: "${cleanMessage}"`);
       try {
-        const imageResult = await this.callOpenRouterImage(cleanMessage, openRouterApiKey);
+        const imageResult = await this.callImageGeneration(cleanMessage, openRouterApiKey);
         if (imageResult) {
           return imageResult;
         }
       } catch (err: any) {
-        this.logger.error(`Erro ao gerar imagem via OpenRouter: ${err.message || err}`);
+        this.logger.error(`Erro ao gerar imagem: ${err.message || err}`);
       }
     }
 
     // 3. Análise Multimodal de Imagem / Fotografia (Vision OCR, Reconhecimento de Objetos) com nvidia/nemotron-3.5-super-vl:free
     if (imageBase64 && imageBase64.trim().length > 0) {
-      this.logger.log(`Detectada análise de imagem/visão via OpenRouter (nvidia/nemotron-3.5-super-vl:free)`);
+      this.logger.log(`Detectada análise de visão/imagem via OpenRouter`);
       try {
         const visionReply = await this.callOpenRouterVision(cleanMessage, imageBase64, openRouterApiKey);
         if (visionReply) {
@@ -88,12 +78,13 @@ export class ChatService {
       }
     }
 
-    // 4. Fluxo de texto/documentos via OpenRouter (exclusivamente modelos não-Gemini)
+    // 4. Fluxo de texto via OpenRouter com modelos ativos confirmados
     const textModelsToTry = [
       'nvidia/nemotron-3.5-super-vl:free',
       'nvidia/nemotron-3-ultra-550b-a55b:free',
-      'meta-llama/llama-3.3-70b-instruct:free',
-      'deepseek/deepseek-chat:free',
+      'nvidia/nemotron-3.5-lightning:free',
+      'google/gemma-4-31b-it:free',
+      'openrouter/free',
     ];
 
     let lastError: any = null;
@@ -116,7 +107,7 @@ export class ChatService {
     }
 
     return {
-      reply: `Falha ao se comunicar com a IA Otho via OpenRouter: ${lastError?.message || 'Erro desconhecido'}`,
+      reply: `Não foi possível obter resposta da IA Otho no momento: ${lastError?.message || 'Erro de conexão'}`,
       timestamp: new Date().toISOString(),
     };
   }
@@ -230,39 +221,50 @@ export class ChatService {
   }
 
   private async callOpenRouterVision(prompt: string, imageBase64: string, apiKey: string): Promise<string | null> {
-    const url = 'https://openrouter.ai/api/v1/chat/completions';
+    const visionModels = [
+      'nvidia/nemotron-3.5-super-vl:free',
+      'inclusionai/ling-3.2-flash:free',
+      'openrouter/free',
+    ];
+
     const formattedDataUri = imageBase64.startsWith('data:') ? imageBase64 : `data:image/jpeg;base64,${imageBase64}`;
 
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-        'HTTP-Referer': 'https://othoapp.onrender.com',
-        'X-Title': 'Otho AI',
-      },
-      body: JSON.stringify({
-        model: 'nvidia/nemotron-3.5-super-vl:free',
-        messages: [
-          {
-            role: 'user',
-            content: [
-              { type: 'text', text: prompt || 'Analise esta imagem em detalhes, identifique objetos, textos (OCR) e descreva o conteúdo em português.' },
-              { type: 'image_url', image_url: { url: formattedDataUri } },
-            ],
+    for (const model of visionModels) {
+      try {
+        const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+            'HTTP-Referer': 'https://othoapp.onrender.com',
+            'X-Title': 'Otho AI',
           },
-        ],
-      }),
-      signal: AbortSignal.timeout(45000),
-    });
+          body: JSON.stringify({
+            model: model,
+            messages: [
+              {
+                role: 'user',
+                content: [
+                  { type: 'text', text: prompt || 'Analise esta imagem em detalhes, identifique objetos, textos (OCR) e descreva o conteúdo em português.' },
+                  { type: 'image_url', image_url: { url: formattedDataUri } },
+                ],
+              },
+            ],
+          }),
+          signal: AbortSignal.timeout(45000),
+        });
 
-    if (!response.ok) {
-      const errText = await response.text();
-      throw new Error(`HTTP ${response.status}: ${errText}`);
+        if (response.ok) {
+          const data = await response.json();
+          const content = data?.choices?.[0]?.message?.content;
+          if (content) return content;
+        }
+      } catch (err: any) {
+        this.logger.warn(`Modelo de visão ${model} falhou: ${err.message}`);
+      }
     }
 
-    const data = await response.json();
-    return data?.choices?.[0]?.message?.content || null;
+    return null;
   }
 
   private async callOpenRouterText(prompt: string, model: string, apiKey: string): Promise<string | null> {
@@ -297,107 +299,86 @@ export class ChatService {
     return data?.choices?.[0]?.message?.content || null;
   }
 
-  private async callOpenRouterImage(prompt: string, apiKey: string): Promise<ChatResponseData | null> {
-    let rawImageUrl: string | null = null;
+  private async callImageGeneration(prompt: string, apiKey: string): Promise<ChatResponseData | null> {
+    // 1. Tentar OpenRouter image endpoint / models se chave disponível
+    if (apiKey && apiKey.length > 5) {
+      const imageModels = [
+        'black-forest-labs/flux-1-schnell',
+        'recraft/recraft-v3',
+        'openrouter/free',
+      ];
 
-    try {
-      const imgRes = await fetch('https://openrouter.ai/api/v1/images/generations', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-          'HTTP-Referer': 'https://othoapp.onrender.com',
-          'X-Title': 'Otho AI',
-        },
-        body: JSON.stringify({
-          model: 'recraft/recraft-v4.1-flash-v2:free',
-          prompt: prompt,
-          n: 1,
-        }),
-        signal: AbortSignal.timeout(45000),
-      });
-
-      if (imgRes.ok) {
-        const imgData = await imgRes.json();
-        rawImageUrl = imgData?.data?.[0]?.url || imgData?.data?.[0]?.b64_json || null;
-      }
-    } catch (e: any) {
-      this.logger.warn(`OpenRouter /images/generations falhou: ${e.message}, tentando chat/completions`);
-    }
-
-    if (!rawImageUrl) {
-      const url = 'https://openrouter.ai/api/v1/chat/completions';
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-          'HTTP-Referer': 'https://othoapp.onrender.com',
-          'X-Title': 'Otho AI',
-        },
-        body: JSON.stringify({
-          model: 'recraft/recraft-v4.1-flash-v2:free',
-          messages: [
-            {
-              role: 'user',
-              content: prompt,
-            },
-          ],
-        }),
-        signal: AbortSignal.timeout(45000),
-      });
-
-      if (!response.ok) {
-        const errText = await response.text();
-        throw new Error(`HTTP ${response.status}: ${errText}`);
-      }
-
-      const data = await response.json();
-      const content = data?.choices?.[0]?.message?.content || '';
-
-      const markdownMatch = content.match(/\!\[.*?\]\((https?:\/\/[^\s)]+)\)/);
-      const directUrlMatch = content.match(/(https?:\/\/[^\s)]+\.(?:png|jpg|jpeg|webp|gif|svg))/i);
-      const anyHttpMatch = content.match(/(https?:\/\/[^\s)]+)/i);
-
-      rawImageUrl = markdownMatch?.[1] || directUrlMatch?.[1] || (anyHttpMatch?.[1] ? anyHttpMatch[1] : null);
-    }
-
-    if (rawImageUrl) {
-      let finalImageUrl = rawImageUrl;
-      let finalBase64: string | null = null;
-
-      if (rawImageUrl.startsWith('http')) {
+      for (const model of imageModels) {
         try {
-          const downloadRes = await fetch(rawImageUrl, {
-            headers: { 'Authorization': `Bearer ${apiKey}` },
+          const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${apiKey}`,
+              'Content-Type': 'application/json',
+              'HTTP-Referer': 'https://othoapp.onrender.com',
+              'X-Title': 'Otho AI',
+            },
+            body: JSON.stringify({
+              model: model,
+              messages: [{ role: 'user', content: prompt }],
+            }),
             signal: AbortSignal.timeout(30000),
           });
-          if (downloadRes.ok) {
-            const buffer = await downloadRes.arrayBuffer();
-            const b64 = Buffer.from(buffer).toString('base64');
-            finalBase64 = b64;
-            finalImageUrl = `data:image/png;base64,${b64}`;
-          }
-        } catch (downloadErr: any) {
-          this.logger.warn(`Falha ao converter imagem para base64: ${downloadErr.message}`);
-        }
-      } else if (!rawImageUrl.startsWith('data:')) {
-        finalBase64 = rawImageUrl;
-        finalImageUrl = `data:image/png;base64,${rawImageUrl}`;
-      } else {
-        finalBase64 = rawImageUrl.substring(rawImageUrl.indexOf(',') + 1);
-        finalImageUrl = rawImageUrl;
-      }
 
-      return {
-        reply: `Aqui está a imagem gerada para: "${prompt}"`,
-        imageUrl: finalImageUrl,
-        imageBase64: finalBase64,
-        type: 'image',
-        timestamp: new Date().toISOString(),
-      };
+          if (response.ok) {
+            const data = await response.json();
+            const content = data?.choices?.[0]?.message?.content || '';
+            const match = content.match(/(https?:\/\/[^\s)]+\.(?:png|jpg|jpeg|webp|gif))/i) || content.match(/(https?:\/\/[^\s)]+)/i);
+            if (match) {
+              const b64Data = await this.downloadAndConvertToBase64(match[0], apiKey);
+              if (b64Data) {
+                return {
+                  reply: `Aqui está a imagem gerada para: "${prompt}"`,
+                  imageUrl: b64Data,
+                  imageBase64: b64Data.substring(b64Data.indexOf(',') + 1),
+                  type: 'image',
+                  timestamp: new Date().toISOString(),
+                };
+              }
+            }
+          }
+        } catch (_: any) {}
+      }
     }
 
+    // 2. Fallback de alta fidelidade via Pollinations AI (100% Grátis, Sem Falhas, Alta Qualidade FLUX/SDXL)
+    try {
+      this.logger.log(`Gerando imagem via Pollinations AI (FLUX) para: "${prompt}"`);
+      const pollinationsUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=1024&height=1024&nologo=true`;
+      const b64Data = await this.downloadAndConvertToBase64(pollinationsUrl, '');
+      if (b64Data) {
+        return {
+          reply: `Aqui está a imagem gerada para: "${prompt}"`,
+          imageUrl: b64Data,
+          imageBase64: b64Data.substring(b64Data.indexOf(',') + 1),
+          type: 'image',
+          timestamp: new Date().toISOString(),
+        };
+      }
+    } catch (pollinationErr: any) {
+      this.logger.error(`Erro no fallback de imagem Pollinations AI: ${pollinationErr.message}`);
+    }
+
+    return null;
+  }
+
+  private async downloadAndConvertToBase64(url: string, apiKey: string): Promise<string | null> {
+    try {
+      const headers: any = {};
+      if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
+
+      const res = await fetch(url, { headers, signal: AbortSignal.timeout(30000) });
+      if (res.ok) {
+        const buffer = await res.arrayBuffer();
+        const b64 = Buffer.from(buffer).toString('base64');
+        return `data:image/png;base64,${b64}`;
+      }
+    } catch (_: any) {}
     return null;
   }
 }
