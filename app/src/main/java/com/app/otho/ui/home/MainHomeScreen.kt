@@ -81,22 +81,14 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.app.otho.R
 import com.app.otho.model.ChatItem
+import com.app.otho.model.ChatMessage
 import com.app.otho.network.ChatResponse
 import com.app.otho.ui.theme.OthoTheme
 import com.mikepenz.markdown.m3.Markdown
 import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
 
-data class ChatMessage(
-    val text: String,
-    val isUser: Boolean,
-    val imageUrl: String? = null,
-    val imageBase64: String? = null,
-    val fileUrl: String? = null,
-    val fileName: String? = null,
-    val fileType: String? = null,
-    val fileSize: String? = null
-)
+
 
 private fun saveFileToDownloads(context: Context, fileSource: String, fileName: String) {
     try {
@@ -233,6 +225,7 @@ fun MainHomeScreen(
     userEmail: String = "klebson@email.com",
     isDarkTheme: Boolean = false,
     textSize: String = "Regular",
+    initialMessages: List<ChatMessage> = emptyList(),
     chatHistory: SnapshotStateList<ChatItem> = remember { mutableStateListOf() },
     onProfileClick: () -> Unit = {},
     onLibraryClick: () -> Unit = {},
@@ -257,7 +250,7 @@ fun MainHomeScreen(
     var pendingAttachmentBase64 by remember { mutableStateOf<String?>(null) }
     var editingImageBase64 by remember { mutableStateOf<String?>(null) }
     var isRecording by remember { mutableStateOf(false) }
-    var messages by remember { mutableStateOf(listOf<ChatMessage>()) }
+    var messages by remember { mutableStateOf(initialMessages) }
     var isLoading by remember { mutableStateOf(false) }
     var loadingText by remember { mutableStateOf("Otho está digitando...") }
     val listState = rememberLazyListState()

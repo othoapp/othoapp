@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import com.app.otho.model.ChatItem
+import com.app.otho.model.ChatMessage
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
@@ -67,6 +68,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             var isDarkTheme by remember { mutableStateOf(false) }
             var selectedTextSize by remember { mutableStateOf("Regular") }
+            var activeChatMessages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
             var currentScreen by remember { mutableStateOf(AppScreen.AUTH_WELCOME) }
             var currentEmail by remember { mutableStateOf("") }
             var currentUserName by remember { mutableStateOf("") }
@@ -148,6 +150,7 @@ class MainActivity : ComponentActivity() {
                         MainHomeScreen(
                             isDarkTheme = isDarkTheme,
                             textSize = selectedTextSize,
+                            initialMessages = activeChatMessages,
                             userName = currentUserName.substringBefore(" "),
                             userEmail = if (currentEmail.isNotEmpty()) currentEmail else "klebson@email.com",
                             chatHistory = chatHistory,
@@ -155,9 +158,14 @@ class MainActivity : ComponentActivity() {
                             onLibraryClick = { currentScreen = AppScreen.LIBRARY },
                             onSeeAllChatsClick = { currentScreen = AppScreen.RECENTES },
                             onNewChatClick = {
+                                activeChatMessages = emptyList()
                                 chatHistory.add(0, ChatItem(System.currentTimeMillis().toString(), "Nova conversa"))
                             },
-                            onChatItemClick = { _ ->
+                            onChatItemClick = { chatTitle ->
+                                activeChatMessages = listOf(
+                                    ChatMessage(text = chatTitle, isUser = true),
+                                    ChatMessage(text = "Conversa carregada: \"$chatTitle\". Como posso ajudar você a continuar?", isUser = false)
+                                )
                                 currentScreen = AppScreen.HOME
                             },
                             onSendMessage = { message, imageBase64 ->
@@ -254,7 +262,11 @@ class MainActivity : ComponentActivity() {
                             isDarkTheme = isDarkTheme,
                             chatHistory = chatHistory,
                             onBackClick = { currentScreen = AppScreen.HOME },
-                            onChatClick = { _ ->
+                            onChatClick = { chatTitle ->
+                                activeChatMessages = listOf(
+                                    ChatMessage(text = chatTitle, isUser = true),
+                                    ChatMessage(text = "Conversa carregada: \"$chatTitle\". Como posso ajudar você a continuar?", isUser = false)
+                                )
                                 currentScreen = AppScreen.HOME
                             }
                         )
