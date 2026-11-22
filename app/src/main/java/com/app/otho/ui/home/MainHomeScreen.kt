@@ -319,7 +319,7 @@ fun MainHomeScreen(
                     .fillMaxSize()
                     .imePadding()
             ) {
-                // Top Bar (Solid header covering status bar completely, no transparent status bar area)
+                // Top Bar (Solid header covering status bar, compact padding below icons)
                 val topBarBgColor = if (isDarkTheme) Color.Black else Color.White
                 Surface(
                     modifier = Modifier
@@ -333,7 +333,7 @@ fun MainHomeScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .statusBarsPadding()
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                            .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 2.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -357,7 +357,7 @@ fun MainHomeScreen(
                     }
                 }
 
-                // Center Content: Greeting or Message List (starts well below header to avoid cutting user message)
+                // Center Content: Greeting or Message List (starts closer below compact header)
                 Box(
                     modifier = Modifier
                         .fillMaxSize(),
@@ -366,7 +366,7 @@ fun MainHomeScreen(
                     if (messages.isEmpty()) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(top = 112.dp, start = 20.dp, end = 20.dp)
+                            modifier = Modifier.padding(top = 72.dp, start = 20.dp, end = 20.dp)
                         ) {
                             Text(
                                 text = "Olá, $userName!",
@@ -390,7 +390,7 @@ fun MainHomeScreen(
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(top = 112.dp, bottom = 90.dp, start = 20.dp, end = 20.dp),
+                            contentPadding = PaddingValues(top = 72.dp, bottom = 90.dp, start = 20.dp, end = 20.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             items(messages) { msg ->
@@ -585,12 +585,12 @@ fun MainHomeScreen(
                     }
                 }
 
-                // Bottom Chat Input Bar (Aligned to Bottom, tracks keyboard automatically)
+                // Bottom Chat Input Bar (Bounded width and elevated bottom margin)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = 4.dp)
+                        .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
                 ) {
                     if (isRecording) {
                         Surface(
