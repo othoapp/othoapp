@@ -319,34 +319,41 @@ fun MainHomeScreen(
                     .fillMaxSize()
                     .imePadding()
             ) {
-                // Top Bar Icons (Transparent background, sits below status bar, no solid background block)
-                Row(
+                // Top Bar (Fixed header with solid white/dark background, sits below status bar)
+                val topBarBgColor = if (isDarkTheme) Color.Black else Color.White
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.TopCenter)
                         .zIndex(1f)
-                        .statusBarsPadding()
-                        .background(Color.Transparent)
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .statusBarsPadding(),
+                    color = topBarBgColor,
+                    shadowElevation = 2.dp
                 ) {
-                    IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_menu_drawer),
-                            contentDescription = "Menu",
-                            tint = iconColor,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_menu_drawer),
+                                contentDescription = "Menu",
+                                tint = iconColor,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
 
-                    IconButton(onClick = { messages = emptyList(); onNewChatClick() }) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_new_chat),
-                            contentDescription = "Novo Chat",
-                            tint = iconColor,
-                            modifier = Modifier.size(24.dp)
-                        )
+                        IconButton(onClick = { messages = emptyList(); onNewChatClick() }) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_new_chat),
+                                contentDescription = "Novo Chat",
+                                tint = iconColor,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
                     }
                 }
 
@@ -359,7 +366,7 @@ fun MainHomeScreen(
                     if (messages.isEmpty()) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(horizontal = 20.dp)
+                            modifier = Modifier.padding(top = 84.dp, start = 20.dp, end = 20.dp)
                         ) {
                             Text(
                                 text = "Olá, $userName!",
@@ -383,7 +390,7 @@ fun MainHomeScreen(
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(top = 90.dp, bottom = 90.dp, start = 20.dp, end = 20.dp),
+                            contentPadding = PaddingValues(top = 84.dp, bottom = 90.dp, start = 20.dp, end = 20.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             items(messages) { msg ->
