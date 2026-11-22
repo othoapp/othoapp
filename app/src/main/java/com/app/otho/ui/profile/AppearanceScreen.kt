@@ -21,10 +21,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -40,11 +36,11 @@ import com.app.otho.ui.theme.OthoTheme
 fun AppearanceScreen(
     modifier: Modifier = Modifier,
     isDarkTheme: Boolean = false,
+    selectedTextSize: String = "Regular",
     onThemeChange: (Boolean) -> Unit = {},
+    onTextSizeChange: (String) -> Unit = {},
     onBackClick: () -> Unit = {}
 ) {
-    var selectedTextSize by remember { mutableStateOf("Regular") }
-
     val bgColor = if (isDarkTheme) Color.Black else Color(0xFFF9FAFB)
     val cardColor = if (isDarkTheme) Color(0xFF141416) else Color.White
     val textColor = if (isDarkTheme) Color.White else Color(0xFF111827)
@@ -151,21 +147,21 @@ fun AppearanceScreen(
                         selected = selectedTextSize == "Pequeno",
                         textColor = textColor,
                         unselectedColor = subTextColor,
-                        onClick = { selectedTextSize = "Pequeno" }
+                        onClick = { onTextSizeChange("Pequeno") }
                     )
                     RadioOptionItem(
                         text = "Regular",
                         selected = selectedTextSize == "Regular",
                         textColor = textColor,
                         unselectedColor = subTextColor,
-                        onClick = { selectedTextSize = "Regular" }
+                        onClick = { onTextSizeChange("Regular") }
                     )
                     RadioOptionItem(
                         text = "Grande",
                         selected = selectedTextSize == "Grande",
                         textColor = textColor,
                         unselectedColor = subTextColor,
-                        onClick = { selectedTextSize = "Grande" }
+                        onClick = { onTextSizeChange("Grande") }
                     )
                 }
             }

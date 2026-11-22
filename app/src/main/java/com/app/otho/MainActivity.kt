@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             var isDarkTheme by remember { mutableStateOf(false) }
+            var selectedTextSize by remember { mutableStateOf("Regular") }
             var currentScreen by remember { mutableStateOf(AppScreen.AUTH_WELCOME) }
             var currentEmail by remember { mutableStateOf("") }
             var currentUserName by remember { mutableStateOf("") }
@@ -146,6 +147,7 @@ class MainActivity : ComponentActivity() {
                     AppScreen.HOME -> {
                         MainHomeScreen(
                             isDarkTheme = isDarkTheme,
+                            textSize = selectedTextSize,
                             userName = currentUserName.substringBefore(" "),
                             userEmail = if (currentEmail.isNotEmpty()) currentEmail else "klebson@email.com",
                             chatHistory = chatHistory,
@@ -197,7 +199,9 @@ class MainActivity : ComponentActivity() {
                     AppScreen.APPEARANCE -> {
                         AppearanceScreen(
                             isDarkTheme = isDarkTheme,
+                            selectedTextSize = selectedTextSize,
                             onThemeChange = { isDarkTheme = it },
+                            onTextSizeChange = { selectedTextSize = it },
                             onBackClick = { currentScreen = AppScreen.PROFILE }
                         )
                     }

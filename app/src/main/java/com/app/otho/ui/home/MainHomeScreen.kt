@@ -232,6 +232,7 @@ fun MainHomeScreen(
     userName: String = "Klebson",
     userEmail: String = "klebson@email.com",
     isDarkTheme: Boolean = false,
+    textSize: String = "Regular",
     chatHistory: SnapshotStateList<ChatItem> = remember { mutableStateListOf() },
     onProfileClick: () -> Unit = {},
     onLibraryClick: () -> Unit = {},
@@ -244,6 +245,12 @@ fun MainHomeScreen(
     val scope = rememberCoroutineScope()
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
+
+    val fontScale = when (textSize) {
+        "Pequeno" -> 0.85f
+        "Grande" -> 1.15f
+        else -> 1.0f
+    }
     var messageText by remember { mutableStateOf("") }
     var showAttachmentDialog by remember { mutableStateOf(false) }
     var pendingAttachmentName by remember { mutableStateOf<String?>(null) }
@@ -446,7 +453,7 @@ fun MainHomeScreen(
                         ) {
                             Text(
                                 text = "Olá, $userName!",
-                                fontSize = 28.sp,
+                                fontSize = (28 * fontScale).sp,
                                 fontWeight = FontWeight.Bold,
                                 color = textColor,
                                 textAlign = TextAlign.Center
@@ -456,7 +463,7 @@ fun MainHomeScreen(
 
                             Text(
                                 text = "Como posso ajudar você hoje?",
-                                fontSize = 18.sp,
+                                fontSize = (18 * fontScale).sp,
                                 fontWeight = FontWeight.Normal,
                                 color = subTextColor,
                                 textAlign = TextAlign.Center
@@ -491,7 +498,7 @@ fun MainHomeScreen(
                                         ) {
                                             Text(
                                                 text = msg.text,
-                                                fontSize = 15.sp,
+                                                fontSize = (15 * fontScale).sp,
                                                 color = Color.White,
                                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                                             )
@@ -1016,7 +1023,7 @@ fun MainHomeScreen(
                                 if (messageText.isEmpty()) {
                                     Text(
                                         text = "Pergunte ao Otho",
-                                        fontSize = 16.sp,
+                                        fontSize = (16 * fontScale).sp,
                                         color = if (isDarkTheme) Color(0xFF8E8E93) else Color(0xFF9CA3AF)
                                     )
                                 }
@@ -1024,7 +1031,7 @@ fun MainHomeScreen(
                                     value = messageText,
                                     onValueChange = { messageText = it },
                                     textStyle = TextStyle(
-                                        fontSize = 16.sp,
+                                        fontSize = (16 * fontScale).sp,
                                         color = textColor
                                     ),
                                     cursorBrush = SolidColor(textColor),
