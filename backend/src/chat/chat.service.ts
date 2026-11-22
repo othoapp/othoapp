@@ -36,7 +36,7 @@ export class ChatService {
     if (isImageRequest) {
       this.logger.log(`Detectada solicitação de imagem via OpenRouter (recraft/recraft-v4.1-flash-v2:free): "${message}"`);
       try {
-        const imageResult = await this.callOpenRouterImage(message || '');
+        const imageResult = await this.callOpenRouterImage(message || '', openRouterApiKey);
         if (imageResult) {
           return imageResult;
         }
@@ -49,27 +49,34 @@ export class ChatService {
       };
     }
 
-    // Fluxo de texto via OpenRouter (nvidia/nemotron-3-ultra-550b-a55b:free)
-    this.logger.log(`Enviando mensagem de texto para OpenRouter (nvidia/nemotron-3-ultra-550b-a55b:free)`);
-    try {
-      const textReply = await this.callOpenRouterText(message);
-      if (textReply) {
-        return {
-          reply: textReply.trim(),
-          type: 'text',
-          timestamp: new Date().toISOString(),
-        };
+    // Fluxo de texto via OpenRouter com múltiplos modelos de fallback para garantir 100% de estabilidade
+    const textModelsToTry = [
+      'nvidia/nemotron-3-ultra-550b-a55b:free',
+      'google/gemini-2.0-flash-exp:free',
+      'meta-llama/llama-3.3-70b-instruct:free',
+    ];
+
+    let lastError: any = null;
+
+    for (const modelName of textModelsToTry) {
+      this.logger.log(`Enviando mensagem de texto para OpenRouter (${modelName})`);
+      try {
+        const textReply = await this.callOpenRouterText(message, modelName, openRouterApiKey);
+        if (textReply) {
+          return {
+            reply: textReply.trim(),
+            type: 'text',
+            timestamp: new Date().toISOString(),
+          };
+        }
+      } catch (error: any) {
+        lastError = error;
+        this.logger.warn(`OpenRouter modelo ${modelName} falhou: ${error.message || error}`);
       }
-    } catch (error: any) {
-      this.logger.error(`Erro ao comunicar com OpenRouter (Text): ${error.message || error}`);
-      return {
-        reply: `Falha ao se comunicar com a IA via OpenRouter: ${error.message || 'Erro desconhecido'}`,
-        timestamp: new Date().toISOString(),
-      };
     }
 
     return {
-      reply: 'Não foi possível obter resposta da IA Otho no momento.',
+      reply: `Falha ao se comunicar com a IA via OpenRouter: ${lastError?.message || 'Erro desconhecido'}`,
       timestamp: new Date().toISOString(),
     };
   }
@@ -93,8 +100,7 @@ export class ChatService {
     return keywords.some(kw => lower.includes(kw));
   }
 
-  private async callOpenRouterText(prompt: string): Promise<string | null> {
-    const apiKey = (process.env.Open_Router || process.env.OPENROUTER_API_KEY || '').trim();
+  private async callOpenRouterText(prompt: string, model: string, apiKey: string): Promise<string | null> {
     const url = 'https://openrouter.ai/api/v1/chat/completions';
 
     const response = await fetch(url, {
@@ -106,7 +112,7 @@ export class ChatService {
         'X-Title': 'Otho AI',
       },
       body: JSON.stringify({
-        model: 'nvidia/nemotron-3-ultra-550b-a55b:free',
+        model: model,
         messages: [
           {
             role: 'user',
@@ -126,10 +132,10 @@ export class ChatService {
     return data?.choices?.[0]?.message?.content || null;
   }
 
-  private async callOpenRouterImage(prompt: string): Promise<ChatResponseData | null> {
-    const apiKey = (process.env.Open_Router || process.env.OPENROUTER_API_KEY || '').trim();
+  private async callOpenRouterImage(prompt: string, apiKey: string): Promise<ChatResponseData | null> {
+    let rawImageUrl: string | null = null;
 
-    // 1. Tentar endpoint /api/v1/images/generations (OpenAI compatible)
+    // 1. Tentar endpoint /api/v1/images/generations
     try {
       const imgRes = await fetch('https://openrouter.ai/api/v1/images/generations', {
         method: 'POST',
@@ -149,71 +155,81 @@ export class ChatService {
 
       if (imgRes.ok) {
         const imgData = await imgRes.json();
-        const imageUrl = imgData?.data?.[0]?.url || imgData?.data?.[0]?.b64_json;
-        if (imageUrl) {
-          const finalUrl = imageUrl.startsWith('data:') || imageUrl.startsWith('http') ? imageUrl : `data:image/png;base64,${imageUrl}`;
-          return {
-            reply: `Aqui está a imagem gerada para: "${prompt}"`,
-            imageUrl: finalUrl,
-            imageBase64: imageUrl.startsWith('data:') ? imageUrl.substring(imageUrl.indexOf(',') + 1) : null,
-            type: 'image',
-            timestamp: new Date().toISOString(),
-          };
-        }
+        rawImageUrl = imgData?.data?.[0]?.url || imgData?.data?.[0]?.b64_json || null;
       }
     } catch (e: any) {
       this.logger.warn(`OpenRouter /images/generations falhou: ${e.message}, tentando chat/completions`);
     }
 
-    // 2. Fallback via /api/v1/chat/completions
-    const url = 'https://openrouter.ai/api/v1/chat/completions';
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-        'HTTP-Referer': 'https://othoapp.onrender.com',
-        'X-Title': 'Otho AI',
-      },
-      body: JSON.stringify({
-        model: 'recraft/recraft-v4.1-flash-v2:free',
-        messages: [
-          {
-            role: 'user',
-            content: prompt,
-          },
-        ],
-      }),
-      signal: AbortSignal.timeout(45000),
-    });
+    // 2. Fallback via /api/v1/chat/completions se necessário
+    if (!rawImageUrl) {
+      const url = 'https://openrouter.ai/api/v1/chat/completions';
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+          'HTTP-Referer': 'https://othoapp.onrender.com',
+          'X-Title': 'Otho AI',
+        },
+        body: JSON.stringify({
+          model: 'recraft/recraft-v4.1-flash-v2:free',
+          messages: [
+            {
+              role: 'user',
+              content: prompt,
+            },
+          ],
+        }),
+        signal: AbortSignal.timeout(45000),
+      });
 
-    if (!response.ok) {
-      const errText = await response.text();
-      throw new Error(`HTTP ${response.status}: ${errText}`);
+      if (!response.ok) {
+        const errText = await response.text();
+        throw new Error(`HTTP ${response.status}: ${errText}`);
+      }
+
+      const data = await response.json();
+      const content = data?.choices?.[0]?.message?.content || '';
+
+      const markdownMatch = content.match(/\!\[.*?\]\((https?:\/\/[^\s)]+)\)/);
+      const directUrlMatch = content.match(/(https?:\/\/[^\s)]+\.(?:png|jpg|jpeg|webp|gif|svg))/i);
+      const anyHttpMatch = content.match(/(https?:\/\/[^\s)]+)/i);
+
+      rawImageUrl = markdownMatch?.[1] || directUrlMatch?.[1] || (anyHttpMatch?.[1] ? anyHttpMatch[1] : null);
     }
 
-    const data = await response.json();
-    const content = data?.choices?.[0]?.message?.content || '';
+    if (rawImageUrl) {
+      let finalImageUrl = rawImageUrl;
+      let finalBase64: string | null = null;
 
-    const markdownMatch = content.match(/\!\[.*?\]\((https?:\/\/[^\s)]+)\)/);
-    const directUrlMatch = content.match(/(https?:\/\/[^\s)]+\.(?:png|jpg|jpeg|webp|gif|svg))/i);
-    const anyHttpMatch = content.match(/(https?:\/\/[^\s)]+)/i);
+      // Baixar imagem no backend e converter para Base64 Data URI para exibição offline-ready no app Android
+      if (rawImageUrl.startsWith('http')) {
+        try {
+          const downloadRes = await fetch(rawImageUrl, {
+            headers: { 'Authorization': `Bearer ${apiKey}` },
+            signal: AbortSignal.timeout(30000),
+          });
+          if (downloadRes.ok) {
+            const buffer = await downloadRes.arrayBuffer();
+            const b64 = Buffer.from(buffer).toString('base64');
+            finalBase64 = b64;
+            finalImageUrl = `data:image/png;base64,${b64}`;
+          }
+        } catch (downloadErr: any) {
+          this.logger.warn(`Falha ao converter imagem para base64, usando URL direta: ${downloadErr.message}`);
+        }
+      }
 
-    const imageUrl = markdownMatch?.[1] || directUrlMatch?.[1] || (anyHttpMatch?.[1] ? anyHttpMatch[1] : null);
-
-    if (imageUrl) {
       return {
         reply: `Aqui está a imagem gerada para: "${prompt}"`,
-        imageUrl: imageUrl,
+        imageUrl: finalImageUrl,
+        imageBase64: finalBase64,
         type: 'image',
         timestamp: new Date().toISOString(),
       };
     }
 
-    return {
-      reply: content.trim() || 'Imagem gerada com sucesso.',
-      type: 'text',
-      timestamp: new Date().toISOString(),
-    };
+    return null;
   }
 }
