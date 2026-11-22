@@ -320,7 +320,7 @@ fun MainHomeScreen(
                     .imePadding()
             ) {
                 // Top Bar Icons (Translucent header ~85% opacity, sits below status bar)
-                val topBarBgColor = if (isDarkTheme) Color.Black.copy(alpha = 0.85f) else Color(0xFFF9FAFB).copy(alpha = 0.85f)
+                val topBarBgColor = if (isDarkTheme) Color.Black.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.85f)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
