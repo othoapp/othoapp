@@ -74,7 +74,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.app.otho.R
 import com.app.otho.model.ChatItem
 import com.app.otho.network.ChatResponse
@@ -411,17 +411,26 @@ fun MainHomeScreen(
                                                 Column(modifier = Modifier.padding(12.dp)) {
                                                     val hasImage = !msg.imageUrl.isNullOrBlank() || !msg.imageBase64.isNullOrBlank()
                                                     if (hasImage) {
-                                                        val imgModel = msg.imageUrl ?: msg.imageBase64
-                                                        AsyncImage(
-                                                            model = imgModel,
-                                                            contentDescription = "Imagem gerada pela IA Otho",
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .heightIn(max = 280.dp)
-                                                                .clip(RoundedCornerShape(12.dp)),
-                                                            contentScale = ContentScale.Crop
-                                                        )
-                                                        Spacer(modifier = Modifier.height(8.dp))
+                                                        val rawModel = msg.imageUrl ?: msg.imageBase64
+                                                        val imgModel = remember(rawModel) {
+                                                            when {
+                                                                rawModel.isNullOrBlank() -> null
+                                                                rawModel.startsWith("http") || rawModel.startsWith("data:") -> rawModel
+                                                                else -> "data:image/png;base64,$rawModel"
+                                                            }
+                                                        }
+                                                        if (imgModel != null) {
+                                                            AsyncImage(
+                                                                model = imgModel,
+                                                                contentDescription = "Imagem gerada pela IA Otho",
+                                                                modifier = Modifier
+                                                                    .fillMaxWidth()
+                                                                    .heightIn(max = 280.dp)
+                                                                    .clip(RoundedCornerShape(12.dp)),
+                                                                contentScale = ContentScale.Crop
+                                                            )
+                                                            Spacer(modifier = Modifier.height(8.dp))
+                                                        }
                                                     }
                                                     if (msg.text.isNotBlank()) {
                                                         Markdown(content = msg.text)
@@ -488,30 +497,7 @@ fun MainHomeScreen(
                                                         )
                                                     }
 
-                                                    // Botão Editar
-                                                    Row(
-                                                        modifier = Modifier
-                                                            .clickable {
-                                                                editingImageBase64 = msg.imageBase64 ?: msg.imageUrl
-                                                                Toast.makeText(context, "Imagem selecionada para edição. Digite as alterações desejadas.", Toast.LENGTH_SHORT).show()
-                                                            }
-                                                            .padding(end = 12.dp),
-                                                        verticalAlignment = Alignment.CenterVertically
-                                                    ) {
-                                                        Icon(
-                                                            painter = painterResource(id = R.drawable.ic_edit),
-                                                            contentDescription = "Editar imagem",
-                                                            tint = subTextColor,
-                                                            modifier = Modifier.size(15.dp)
-                                                        )
-                                                        Spacer(modifier = Modifier.width(4.dp))
-                                                        Text(
-                                                            text = "Editar",
-                                                            fontSize = 12.sp,
-                                                            color = subTextColor,
-                                                            fontWeight = FontWeight.Medium
-                                                        )
-                                                    }
+
 
                                                     // Botão Gerar Novamente
                                                     Row(
