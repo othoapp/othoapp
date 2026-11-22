@@ -1,5 +1,4 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { GoogleGenAI } from '@google/genai';
 
 export interface ChatResponseData {
   reply: string;
@@ -14,12 +13,12 @@ export class ChatService {
   private readonly logger = new Logger(ChatService.name);
 
   async handleMessage(message: string, imageBase64?: string): Promise<ChatResponseData> {
-    const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+    const openRouterApiKey = (process.env.Open_Router || process.env.OPENROUTER_API_KEY || '').trim();
 
-    if (!apiKey || apiKey === '' || apiKey === 'YOUR_GEMINI_API_KEY') {
-      this.logger.error('GEMINI_API_KEY não configurada no arquivo .env do backend.');
+    if (!openRouterApiKey || openRouterApiKey === '' || openRouterApiKey.includes('sua_chave')) {
+      this.logger.error('Open_Router API key não configurada no backend.');
       return {
-        reply: 'A chave da API Gemini não está configurada no servidor backend. Adicione GEMINI_API_KEY no arquivo .env ou no painel do Render.',
+        reply: 'A chave da API OpenRouter (Open_Router) não está configurada no servidor backend. Adicione a chave nas Environment Variables do Render.',
         timestamp: new Date().toISOString(),
       };
     }
@@ -35,73 +34,42 @@ export class ChatService {
     const isImageRequest = this.isImageIntent(message || '', imageBase64);
 
     if (isImageRequest) {
-      this.logger.log(`Detectada solicitação de imagem. A integração com Cloudflare foi removida.`);
+      this.logger.log(`Detectada solicitação de imagem via OpenRouter (recraft/recraft-v4.1-flash-v2:free): "${message}"`);
+      try {
+        const imageResult = await this.callOpenRouterImage(message || '');
+        if (imageResult) {
+          return imageResult;
+        }
+      } catch (err: any) {
+        this.logger.error(`Erro ao gerar imagem via OpenRouter: ${err.message || err}`);
+      }
       return {
-        reply: 'A geração de imagens via Cloudflare foi removida. Em breve um novo provedor de imagens será integrado!',
+        reply: 'Não foi possível gerar a imagem através do modelo Recraft no OpenRouter neste momento.',
         timestamp: new Date().toISOString(),
       };
     }
 
-    // Modelo utilizado com @google/genai
-    const modelsToTry = [
-      'gemini-2.0-flash',
-    ];
-
-    let lastError: any = null;
-
-    // 1. Tentar via novo SDK @google/genai
+    // Fluxo de texto via OpenRouter (nvidia/nemotron-3-ultra-550b-a55b:free)
+    this.logger.log(`Enviando mensagem de texto para OpenRouter (nvidia/nemotron-3-ultra-550b-a55b:free)`);
     try {
-      const ai = new GoogleGenAI({ apiKey });
-      for (const modelName of modelsToTry) {
-        const startTime = Date.now();
-        try {
-          const response = await ai.models.generateContent({
-            model: modelName,
-            contents: message,
-          });
-
-          const replyText = response.text;
-          if (replyText) {
-            const duration = Date.now() - startTime;
-            this.logger.log(`Sucesso via SDK @google/genai (${modelName}) em ${duration}ms`);
-            return {
-              reply: replyText.trim(),
-              type: 'text',
-              timestamp: new Date().toISOString(),
-            };
-          }
-        } catch (error: any) {
-          lastError = error;
-          this.logger.warn(`SDK @google/genai falhou com modelo ${modelName} - Status: ${error.status || 'unknown'}, Mensagem: ${error.message || error}`);
-        }
+      const textReply = await this.callOpenRouterText(message);
+      if (textReply) {
+        return {
+          reply: textReply.trim(),
+          type: 'text',
+          timestamp: new Date().toISOString(),
+        };
       }
-    } catch (sdkInitError: any) {
-      lastError = sdkInitError;
-      this.logger.error(`Erro ao inicializar SDK @google/genai: ${sdkInitError.message || sdkInitError}`);
-    }
-
-    // 2. Fallback via chamadas REST enviando x-goog-api-key no header (sem colocar na URL)
-    for (const modelName of modelsToTry) {
-      const startTime = Date.now();
-      try {
-        const restReply = await this.callGeminiRestApi(modelName, message, apiKey);
-        if (restReply) {
-          const duration = Date.now() - startTime;
-          this.logger.log(`Sucesso via REST com x-goog-api-key (${modelName}) em ${duration}ms`);
-          return {
-            reply: restReply.trim(),
-            type: 'text',
-            timestamp: new Date().toISOString(),
-          };
-        }
-      } catch (error: any) {
-        lastError = error;
-        this.logger.warn(`REST Gemini falhou com modelo ${modelName} - Status: ${error.status || 'unknown'}, Mensagem: ${error.message || error}`);
-      }
+    } catch (error: any) {
+      this.logger.error(`Erro ao comunicar com OpenRouter (Text): ${error.message || error}`);
+      return {
+        reply: `Falha ao se comunicar com a IA via OpenRouter: ${error.message || 'Erro desconhecido'}`,
+        timestamp: new Date().toISOString(),
+      };
     }
 
     return {
-      reply: this.formatErrorMessage(lastError),
+      reply: 'Não foi possível obter resposta da IA Otho no momento.',
       timestamp: new Date().toISOString(),
     };
   }
@@ -125,56 +93,88 @@ export class ChatService {
     return keywords.some(kw => lower.includes(kw));
   }
 
-  private async callGeminiRestApi(model: string, prompt: string, apiKey: string): Promise<string | null> {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+  private async callOpenRouterText(prompt: string): Promise<string | null> {
+    const apiKey = (process.env.Open_Router || process.env.OPENROUTER_API_KEY || '').trim();
+    const url = 'https://openrouter.ai/api/v1/chat/completions';
 
     const response = await fetch(url, {
       method: 'POST',
       headers: {
+        'Authorization': `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
-        'x-goog-api-key': apiKey,
+        'HTTP-Referer': 'https://othoapp.onrender.com',
+        'X-Title': 'Otho AI',
       },
       body: JSON.stringify({
-        contents: [
+        model: 'nvidia/nemotron-3-ultra-550b-a55b:free',
+        messages: [
           {
-            parts: [{ text: prompt }],
+            role: 'user',
+            content: prompt,
           },
         ],
       }),
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(30000),
     });
 
     if (!response.ok) {
       const errText = await response.text();
-      this.logger.error(`API Gemini REST Erro - Status: ${response.status}, Resposta: ${errText.substring(0, 200)}`);
       throw new Error(`HTTP ${response.status}: ${errText}`);
     }
 
     const data = await response.json();
-    if (data && data.candidates && data.candidates[0]?.content?.parts?.[0]?.text) {
-      return data.candidates[0].content.parts[0].text;
-    }
-    return null;
+    return data?.choices?.[0]?.message?.content || null;
   }
 
-  private formatErrorMessage(error: any): string {
-    if (!error) {
-      return 'Não foi possível obter resposta da IA Otho neste momento. Tente novamente em instantes.';
+  private async callOpenRouterImage(prompt: string): Promise<ChatResponseData | null> {
+    const apiKey = (process.env.Open_Router || process.env.OPENROUTER_API_KEY || '').trim();
+    const url = 'https://openrouter.ai/api/v1/chat/completions';
+
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        'HTTP-Referer': 'https://othoapp.onrender.com',
+        'X-Title': 'Otho AI',
+      },
+      body: JSON.stringify({
+        model: 'recraft/recraft-v4.1-flash-v2:free',
+        messages: [
+          {
+            role: 'user',
+            content: prompt,
+          },
+        ],
+      }),
+      signal: AbortSignal.timeout(45000),
+    });
+
+    if (!response.ok) {
+      const errText = await response.text();
+      throw new Error(`HTTP ${response.status}: ${errText}`);
     }
 
-    const status = error.status || error.code || 'unknown';
-    const msg = error.message || String(error);
+    const data = await response.json();
+    const content = data?.choices?.[0]?.message?.content || '';
 
-    this.logger.error(`Erro detalhado Gemini API - Status: ${status}, Mensagem: ${msg}`);
+    // Extrair URL de imagem do conteúdo (seja markdown ![alt](url) ou URL direta)
+    const urlMatch = content.match(/(https?:\/\/[^\s)]+\.(?:png|jpg|jpeg|webp|gif))/i) || content.match(/(https?:\/\/[^\s)]+)/i);
+    const imageUrl = urlMatch ? urlMatch[0] : null;
 
-    if (status === 401 || status === 403 || msg.includes('API_KEY_INVALID') || msg.includes('API key not valid') || msg.includes('unauthorized')) {
-      return 'A chave GEMINI_API_KEY no servidor backend é inválida ou expirou. Atualize a chave no painel do Render.';
+    if (imageUrl) {
+      return {
+        reply: `Aqui está a imagem gerada para: "${prompt}"`,
+        imageUrl: imageUrl,
+        type: 'image',
+        timestamp: new Date().toISOString(),
+      };
     }
 
-    if (status === 429 || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('quota')) {
-      return 'O limite de requisições por minuto da API Gemini foi atingido. Aguarde alguns segundos e tente novamente.';
-    }
-
-    return `Falha ao se comunicar com a IA Gemini (Status ${status}): ${msg.substring(0, 120)}. Verifique a chave GEMINI_API_KEY no servidor.`;
+    return {
+      reply: content.trim() || 'Imagem gerada com sucesso.',
+      type: 'text',
+      timestamp: new Date().toISOString(),
+    };
   }
 }
