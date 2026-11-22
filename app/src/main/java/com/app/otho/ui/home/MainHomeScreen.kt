@@ -226,12 +226,13 @@ fun MainHomeScreen(
     isDarkTheme: Boolean = false,
     textSize: String = "Regular",
     initialMessages: List<ChatMessage> = emptyList(),
+    onMessagesChange: (List<ChatMessage>) -> Unit = {},
     chatHistory: SnapshotStateList<ChatItem> = remember { mutableStateListOf() },
     onProfileClick: () -> Unit = {},
     onLibraryClick: () -> Unit = {},
     onSeeAllChatsClick: () -> Unit = {},
     onNewChatClick: () -> Unit = {},
-    onChatItemClick: (String) -> Unit = {},
+    onChatItemClick: (ChatItem) -> Unit = {},
     onSendMessage: suspend (String, String?) -> ChatResponse = { _, _ -> ChatResponse(reply = "Resposta simulada") }
 ) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -251,6 +252,9 @@ fun MainHomeScreen(
     var editingImageBase64 by remember { mutableStateOf<String?>(null) }
     var isRecording by remember { mutableStateOf(false) }
     var messages by remember { mutableStateOf(initialMessages) }
+    LaunchedEffect(messages) {
+        onMessagesChange(messages)
+    }
     var isLoading by remember { mutableStateOf(false) }
     var loadingText by remember { mutableStateOf("Otho está digitando...") }
     val listState = rememberLazyListState()
@@ -361,13 +365,9 @@ fun MainHomeScreen(
                         scope.launch { drawerState.close() }
                         onSeeAllChatsClick()
                     },
-                    onChatItemClick = { chatTitle ->
+                    onChatItemClick = { chatItem ->
                         scope.launch { drawerState.close() }
-                        messages = listOf(
-                            ChatMessage(text = chatTitle, isUser = true),
-                            ChatMessage(text = "Conversa carregada: \"$chatTitle\". Como posso ajudar você a continuar?", isUser = false)
-                        )
-                        onChatItemClick(chatTitle)
+                        onChatItemClick(chatItem)
                     }
                 )
             }

@@ -54,7 +54,7 @@ fun RecentesScreen(
     isDarkTheme: Boolean = false,
     chatHistory: SnapshotStateList<ChatItem>,
     onBackClick: () -> Unit = {},
-    onChatClick: (String) -> Unit = {}
+    onChatClick: (ChatItem) -> Unit = {}
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedChat by remember { mutableStateOf<ChatItem?>(null) }
@@ -166,7 +166,7 @@ fun RecentesScreen(
                                 RoundedCornerShape(12.dp)
                             )
                             .combinedClickable(
-                                onClick = { onChatClick(chatItem.title) },
+                                onClick = { onChatClick(chatItem) },
                                 onLongClick = {
                                     selectedChat = chatItem
                                     newChatName = chatItem.title

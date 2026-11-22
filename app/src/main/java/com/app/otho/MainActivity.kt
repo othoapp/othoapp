@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -68,6 +69,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             var isDarkTheme by remember { mutableStateOf(false) }
             var selectedTextSize by remember { mutableStateOf("Regular") }
+            var activeChatId by remember { mutableStateOf("1") }
+            val chatMessagesMap = remember { mutableStateMapOf<String, List<ChatMessage>>() }
             var activeChatMessages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
             var currentScreen by remember { mutableStateOf(AppScreen.AUTH_WELCOME) }
             var currentEmail by remember { mutableStateOf("") }
@@ -151,6 +154,9 @@ class MainActivity : ComponentActivity() {
                             isDarkTheme = isDarkTheme,
                             textSize = selectedTextSize,
                             initialMessages = activeChatMessages,
+                            onMessagesChange = { newMessages ->
+                                chatMessagesMap[activeChatId] = newMessages
+                            },
                             userName = currentUserName.substringBefore(" "),
                             userEmail = if (currentEmail.isNotEmpty()) currentEmail else "klebson@email.com",
                             chatHistory = chatHistory,
@@ -158,14 +164,14 @@ class MainActivity : ComponentActivity() {
                             onLibraryClick = { currentScreen = AppScreen.LIBRARY },
                             onSeeAllChatsClick = { currentScreen = AppScreen.RECENTES },
                             onNewChatClick = {
+                                val newId = System.currentTimeMillis().toString()
+                                chatHistory.add(0, ChatItem(newId, "Nova conversa"))
+                                activeChatId = newId
                                 activeChatMessages = emptyList()
-                                chatHistory.add(0, ChatItem(System.currentTimeMillis().toString(), "Nova conversa"))
                             },
-                            onChatItemClick = { chatTitle ->
-                                activeChatMessages = listOf(
-                                    ChatMessage(text = chatTitle, isUser = true),
-                                    ChatMessage(text = "Conversa carregada: \"$chatTitle\". Como posso ajudar você a continuar?", isUser = false)
-                                )
+                            onChatItemClick = { chatItem ->
+                                activeChatId = chatItem.id
+                                activeChatMessages = chatMessagesMap[chatItem.id] ?: emptyList()
                                 currentScreen = AppScreen.HOME
                             },
                             onSendMessage = { message, imageBase64 ->
@@ -262,11 +268,9 @@ class MainActivity : ComponentActivity() {
                             isDarkTheme = isDarkTheme,
                             chatHistory = chatHistory,
                             onBackClick = { currentScreen = AppScreen.HOME },
-                            onChatClick = { chatTitle ->
-                                activeChatMessages = listOf(
-                                    ChatMessage(text = chatTitle, isUser = true),
-                                    ChatMessage(text = "Conversa carregada: \"$chatTitle\". Como posso ajudar você a continuar?", isUser = false)
-                                )
+                            onChatClick = { chatItem ->
+                                activeChatId = chatItem.id
+                                activeChatMessages = chatMessagesMap[chatItem.id] ?: emptyList()
                                 currentScreen = AppScreen.HOME
                             }
                         )

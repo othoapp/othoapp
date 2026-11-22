@@ -62,7 +62,7 @@ fun AppDrawerContent(
     onProfileClick: () -> Unit = {},
     onLibraryClick: () -> Unit = {},
     onSeeAllChatsClick: () -> Unit = {},
-    onChatItemClick: (String) -> Unit = {}
+    onChatItemClick: (ChatItem) -> Unit = {}
 ) {
     var selectedChat by remember { mutableStateOf<ChatItem?>(null) }
     var showActionDialog by remember { mutableStateOf(false) }
@@ -199,7 +199,7 @@ fun AppDrawerContent(
                                         RoundedCornerShape(12.dp)
                                     )
                                     .combinedClickable(
-                                        onClick = { onChatItemClick(chatItem.title) },
+                                        onClick = { onChatItemClick(chatItem) },
                                         onLongClick = {
                                             selectedChat = chatItem
                                             newChatName = chatItem.title
