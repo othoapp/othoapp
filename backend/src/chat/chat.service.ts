@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import PDFDocument from 'pdfkit';
 import { Document, Packer, Paragraph, TextRun } from 'docx';
 import * as XLSX from 'xlsx';
+import { DatabaseService } from '../database/database.service';
 
 export interface ChatResponseData {
   reply: string;
@@ -18,6 +19,8 @@ export interface ChatResponseData {
 @Injectable()
 export class ChatService {
   private readonly logger = new Logger(ChatService.name);
+
+  constructor(private readonly databaseService: DatabaseService) {}
 
   async handleMessage(message: string, imageBase64?: string): Promise<ChatResponseData> {
     const openRouterApiKey = (process.env.Open_Router || process.env.OPENROUTER_API_KEY || '').trim();
@@ -39,15 +42,14 @@ export class ChatService {
       };
     }
 
+    let responseData: ChatResponseData | null = null;
+
     // 1. Verificar se é pedido de criação de documento (PDF, DOCX, XLSX, TXT)
     const docTypeRequested = this.detectDocumentCreationType(cleanMessage);
     if (docTypeRequested) {
       this.logger.log(`Detectada solicitação de criação de documento (${docTypeRequested}): "${cleanMessage}"`);
       try {
-        const generatedDoc = await this.handleDocumentCreation(cleanMessage, docTypeRequested, openRouterApiKey);
-        if (generatedDoc) {
-          return generatedDoc;
-        }
+        responseData = await this.handleDocumentCreation(cleanMessage, docTypeRequested, openRouterApiKey);
       } catch (err: any) {
         this.logger.error(`Erro ao criar documento: ${err.message || err}`);
       }
@@ -57,29 +59,28 @@ export class ChatService {
     const isImageRequest = this.isImageIntent(cleanMessage, imageBase64);
     const isVisionAnalysis = imageBase64 && imageBase64.trim().length > 0 && !this.isImageIntent(cleanMessage);
 
-    if (isImageRequest && !isVisionAnalysis) {
+    if (!responseData && isImageRequest && !isVisionAnalysis) {
       this.logger.log(`Gerando imagem via recraft/recraft-v4.1-flash-v2:free: "${cleanMessage}"`);
       try {
-        const imageResult = await this.callOpenRouterImage(cleanMessage, openRouterApiKey);
-        if (imageResult) {
-          return imageResult;
-        }
+        responseData = await this.callOpenRouterImage(cleanMessage, openRouterApiKey);
       } catch (err: any) {
         this.logger.error(`Erro ao gerar imagem via recraft: ${err.message || err}`);
       }
-      return {
-        reply: 'Não foi possível gerar a imagem através do modelo recraft no OpenRouter neste momento.',
-        timestamp: new Date().toISOString(),
-      };
+      if (!responseData) {
+        responseData = {
+          reply: 'Não foi possível gerar a imagem através do modelo recraft no OpenRouter neste momento.',
+          timestamp: new Date().toISOString(),
+        };
+      }
     }
 
     // 3. Análise Multimodal de Visão/Imagem com nvidia/nemotron-3.5-super-vl:free
-    if (imageBase64 && imageBase64.trim().length > 0) {
+    if (!responseData && imageBase64 && imageBase64.trim().length > 0) {
       this.logger.log(`Análise de imagem via nvidia/nemotron-3.5-super-vl:free`);
       try {
         const visionReply = await this.callOpenRouterVision(cleanMessage, imageBase64, openRouterApiKey);
         if (visionReply) {
-          return {
+          responseData = {
             reply: visionReply.trim(),
             type: 'text',
             timestamp: new Date().toISOString(),
@@ -90,44 +91,62 @@ export class ChatService {
       }
     }
 
-    // 4. Fluxo de Texto (Nvidia Nemotron e OpenRouter free router)
-    const textModelsToTry = [
-      'nvidia/nemotron-3.5-super-vl:free',
-      'nvidia/nemotron-3-ultra-550b-a55b:free',
-      'openrouter/free',
-    ];
+    // 4. Fluxo de Texto (Nvidia Nemotron)
+    if (!responseData) {
+      const textModelsToTry = [
+        'nvidia/nemotron-3.5-super-vl:free',
+        'nvidia/nemotron-3-ultra-550b-a55b:free',
+      ];
 
-    let lastError: any = null;
+      let lastError: any = null;
 
-    for (const modelName of textModelsToTry) {
-      this.logger.log(`Enviando mensagem de texto para OpenRouter (${modelName})`);
-      try {
-        const textReply = await this.callOpenRouterText(cleanMessage, modelName, openRouterApiKey);
-        if (textReply) {
-          return {
-            reply: textReply.trim(),
-            type: 'text',
-            timestamp: new Date().toISOString(),
-          };
+      for (const modelName of textModelsToTry) {
+        this.logger.log(`Enviando mensagem de texto para OpenRouter (${modelName})`);
+        try {
+          const textReply = await this.callOpenRouterText(cleanMessage, modelName, openRouterApiKey);
+          if (textReply) {
+            responseData = {
+              reply: textReply.trim(),
+              type: 'text',
+              timestamp: new Date().toISOString(),
+            };
+            break;
+          }
+        } catch (error: any) {
+          lastError = error;
+          this.logger.warn(`Modelo ${modelName} falhou: ${error.message || error}`);
         }
-      } catch (error: any) {
-        lastError = error;
-        this.logger.warn(`Modelo ${modelName} falhou: ${error.message || error}`);
+      }
+
+      if (!responseData) {
+        responseData = {
+          reply: `Não foi possível obter resposta da IA Otho: ${lastError?.message || 'Erro de conexão'}`,
+          timestamp: new Date().toISOString(),
+        };
       }
     }
 
-    const errorMsg = lastError?.message || '';
-    if (errorMsg.includes('429') || errorMsg.includes('Rate limit') || errorMsg.includes('free-models-per-day')) {
-      return {
-        reply: 'O limite diário gratuito da sua conta na OpenRouter foi atingido (Rate limit exceeded). Para continuar utilizando sem interrupções, adicione créditos em openrouter.ai/settings/credits ou aguarde o reset diário.',
-        timestamp: new Date().toISOString(),
-      };
+    // Salvar conversa e mensagens no PostgreSQL
+    try {
+      const chatId = 'default_chat';
+      await this.databaseService.query(
+        `INSERT INTO chats (id, title, is_pinned) VALUES ($1, $2, false) ON CONFLICT (id) DO NOTHING`,
+        [chatId, cleanMessage.substring(0, 30) || 'Nova conversa']
+      );
+      await this.databaseService.query(
+        `INSERT INTO messages (chat_id, is_user, text) VALUES ($1, true, $2)`,
+        [chatId, cleanMessage]
+      );
+      await this.databaseService.query(
+        `INSERT INTO messages (chat_id, is_user, text, image_url) VALUES ($1, false, $2, $3)`,
+        [chatId, responseData.reply, responseData.imageUrl || null]
+      );
+      this.logger.log('Mensagens salvas com sucesso no PostgreSQL.');
+    } catch (dbErr: any) {
+      this.logger.warn(`Aviso: Não foi possível gravar no PostgreSQL: ${dbErr.message}`);
     }
 
-    return {
-      reply: `Não foi possível obter resposta da IA Otho: ${errorMsg || 'Erro de conexão'}`,
-      timestamp: new Date().toISOString(),
-    };
+    return responseData;
   }
 
   private isImageIntent(message: string, imageBase64?: string): boolean {
