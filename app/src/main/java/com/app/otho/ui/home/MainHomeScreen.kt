@@ -378,19 +378,19 @@ fun MainHomeScreen(
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             items(messages) { msg ->
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = if (msg.isUser) 0.dp else 4.dp),
                                     horizontalArrangement = if (msg.isUser) Arrangement.End else Arrangement.Start
                                 ) {
-                                    Column(
-                                        horizontalAlignment = if (msg.isUser) Alignment.End else Alignment.Start
-                                    ) {
+                                    if (msg.isUser) {
                                         Surface(
                                             shape = RoundedCornerShape(18.dp),
-                                            color = if (msg.isUser) userBubbleColor else aiBubbleColor,
+                                            color = userBubbleColor,
                                             modifier = Modifier
                                                 .widthIn(max = 290.dp)
                                                 .clickable {
@@ -400,48 +400,50 @@ fun MainHomeScreen(
                                                     }
                                                 }
                                         ) {
-                                            if (msg.isUser) {
-                                                Text(
-                                                    text = msg.text,
-                                                    fontSize = 15.sp,
-                                                    color = Color.White,
-                                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-                                                )
-                                            } else {
-                                                Column(modifier = Modifier.padding(12.dp)) {
-                                                    val hasImage = !msg.imageUrl.isNullOrBlank() || !msg.imageBase64.isNullOrBlank()
-                                                    if (hasImage) {
-                                                        val rawModel = msg.imageUrl ?: msg.imageBase64
-                                                        val imgModel = remember(rawModel) {
-                                                            when {
-                                                                rawModel.isNullOrBlank() -> null
-                                                                rawModel.startsWith("http") || rawModel.startsWith("data:") -> rawModel
-                                                                else -> "data:image/png;base64,$rawModel"
-                                                            }
-                                                        }
-                                                        if (imgModel != null) {
-                                                            AsyncImage(
-                                                                model = imgModel,
-                                                                contentDescription = "Imagem gerada pela IA Otho",
-                                                                modifier = Modifier
-                                                                    .fillMaxWidth()
-                                                                    .heightIn(max = 280.dp)
-                                                                    .clip(RoundedCornerShape(12.dp)),
-                                                                contentScale = ContentScale.Crop
-                                                            )
-                                                            Spacer(modifier = Modifier.height(8.dp))
-                                                        }
-                                                    }
-                                                    if (msg.text.isNotBlank()) {
-                                                        Markdown(content = msg.text)
+                                            Text(
+                                                text = msg.text,
+                                                fontSize = 15.sp,
+                                                color = Color.White,
+                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                                            )
+                                        }
+                                    } else {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 4.dp, vertical = 4.dp)
+                                        ) {
+                                            val hasImage = !msg.imageUrl.isNullOrBlank() || !msg.imageBase64.isNullOrBlank()
+                                            if (hasImage) {
+                                                val rawModel = msg.imageUrl ?: msg.imageBase64
+                                                val imgModel = remember(rawModel) {
+                                                    when {
+                                                        rawModel.isNullOrBlank() -> null
+                                                        rawModel.startsWith("http") || rawModel.startsWith("data:") -> rawModel
+                                                        else -> "data:image/png;base64,$rawModel"
                                                     }
                                                 }
+                                                if (imgModel != null) {
+                                                    AsyncImage(
+                                                        model = imgModel,
+                                                        contentDescription = "Imagem gerada pela IA Otho",
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .heightIn(max = 340.dp)
+                                                            .clip(RoundedCornerShape(12.dp)),
+                                                        contentScale = ContentScale.Fit
+                                                    )
+                                                    Spacer(modifier = Modifier.height(12.dp))
+                                                }
                                             }
-                                        }
+                                            if (msg.text.isNotBlank()) {
+                                                Markdown(content = msg.text)
+                                            }
 
-                                        if (!msg.isUser) {
+                                            Spacer(modifier = Modifier.height(8.dp))
+
                                             Row(
-                                                modifier = Modifier.padding(top = 4.dp, start = 4.dp),
+                                                modifier = Modifier.padding(top = 4.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 // Botão Copiar
@@ -453,7 +455,7 @@ fun MainHomeScreen(
                                                                 Toast.makeText(context, "Resposta copiada!", Toast.LENGTH_SHORT).show()
                                                             }
                                                         }
-                                                        .padding(end = 12.dp),
+                                                        .padding(end = 16.dp),
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
                                                     Icon(
@@ -471,7 +473,6 @@ fun MainHomeScreen(
                                                     )
                                                 }
 
-                                                val hasImage = !msg.imageUrl.isNullOrBlank() || !msg.imageBase64.isNullOrBlank()
                                                 if (hasImage) {
                                                     // Botão Baixar
                                                     Row(
@@ -479,7 +480,7 @@ fun MainHomeScreen(
                                                             .clickable {
                                                                 saveImageToGallery(context, msg.imageUrl ?: msg.imageBase64!!)
                                                             }
-                                                            .padding(end = 12.dp),
+                                                            .padding(end = 16.dp),
                                                         verticalAlignment = Alignment.CenterVertically
                                                     ) {
                                                         Icon(
@@ -497,14 +498,13 @@ fun MainHomeScreen(
                                                         )
                                                     }
 
-
-
                                                     // Botão Gerar Novamente
                                                     Row(
                                                         modifier = Modifier.clickable {
                                                             val lastUserMsg = messages.lastOrNull { it.isUser }?.text ?: "Crie uma imagem"
                                                             messages = messages + ChatMessage(text = lastUserMsg, isUser = true)
                                                             isLoading = true
+                                                            loadingText = "Otho está criando..."
                                                             scope.launch {
                                                                 try {
                                                                     val resp = onSendMessage(lastUserMsg, null)
