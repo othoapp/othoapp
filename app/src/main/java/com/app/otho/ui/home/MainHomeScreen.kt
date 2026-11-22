@@ -255,7 +255,7 @@ fun MainHomeScreen(
         }
     }
 
-    val bgColor = if (isDarkTheme) Color.Black else Color(0xFFF9FAFB)
+    val bgColor = if (isDarkTheme) Color.Black else Color.White
     val drawerBgColor = if (isDarkTheme) Color(0xFF0F0F10) else Color(0xFFFFFFFF)
     val inputBgColor = if (isDarkTheme) Color(0xFF141416) else Color(0xFFFFFFFF)
     val textColor = if (isDarkTheme) Color.White else Color(0xFF111827)
@@ -319,20 +319,20 @@ fun MainHomeScreen(
                     .fillMaxSize()
                     .imePadding()
             ) {
-                // Top Bar (Fixed header with solid white/dark background, sits below status bar)
+                // Top Bar (Solid header covering status bar completely, no transparent status bar area)
                 val topBarBgColor = if (isDarkTheme) Color.Black else Color.White
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.TopCenter)
-                        .zIndex(1f)
-                        .statusBarsPadding(),
+                        .zIndex(1f),
                     color = topBarBgColor,
-                    shadowElevation = 2.dp
+                    shadowElevation = 1.dp
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .statusBarsPadding()
                             .padding(horizontal = 20.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -357,7 +357,7 @@ fun MainHomeScreen(
                     }
                 }
 
-                // Center Content: Greeting or Message List (starts below header)
+                // Center Content: Greeting or Message List (starts well below header to avoid cutting user message)
                 Box(
                     modifier = Modifier
                         .fillMaxSize(),
@@ -366,7 +366,7 @@ fun MainHomeScreen(
                     if (messages.isEmpty()) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(top = 84.dp, start = 20.dp, end = 20.dp)
+                            modifier = Modifier.padding(top = 112.dp, start = 20.dp, end = 20.dp)
                         ) {
                             Text(
                                 text = "Olá, $userName!",
@@ -390,7 +390,7 @@ fun MainHomeScreen(
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(top = 84.dp, bottom = 90.dp, start = 20.dp, end = 20.dp),
+                            contentPadding = PaddingValues(top = 112.dp, bottom = 90.dp, start = 20.dp, end = 20.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             items(messages) { msg ->
