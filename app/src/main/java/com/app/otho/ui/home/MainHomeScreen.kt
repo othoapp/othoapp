@@ -185,6 +185,7 @@ fun MainHomeScreen(
     var isRecording by remember { mutableStateOf(false) }
     var messages by remember { mutableStateOf(listOf<ChatMessage>()) }
     var isLoading by remember { mutableStateOf(false) }
+    var loadingText by remember { mutableStateOf("Otho está digitando...") }
     val listState = rememberLazyListState()
 
     val speechLauncher = rememberLauncherForActivityResult(
@@ -294,6 +295,10 @@ fun MainHomeScreen(
                     },
                     onChatItemClick = { chatTitle ->
                         scope.launch { drawerState.close() }
+                        messages = listOf(
+                            ChatMessage(text = chatTitle, isUser = true),
+                            ChatMessage(text = "Conversa carregada: \"$chatTitle\". Como posso ajudar você a continuar?", isUser = false)
+                        )
                         onChatItemClick(chatTitle)
                     }
                 )
@@ -567,7 +572,7 @@ fun MainHomeScreen(
                                             modifier = Modifier.widthIn(max = 280.dp)
                                         ) {
                                             Text(
-                                                text = "Otho está criando...",
+                                                text = loadingText,
                                                 fontSize = 15.sp,
                                                 fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
                                                 color = subTextColor,
@@ -740,7 +745,7 @@ fun MainHomeScreen(
                             ) {
                                 if (messageText.isEmpty()) {
                                     Text(
-                                        text = "Digite uma mensagem ou peça uma imagem...",
+                                        text = "Pergunte ao Otho",
                                         fontSize = 16.sp,
                                         color = if (isDarkTheme) Color(0xFF8E8E93) else Color(0xFF9CA3AF)
                                     )
@@ -787,6 +792,16 @@ fun MainHomeScreen(
                                         pendingAttachmentName = null
                                         pendingAttachmentBase64 = null
                                         editingImageBase64 = null
+
+                                        val imageKeywords = listOf(
+                                            "crie uma imagem", "gere uma imagem", "cria uma imagem", "gera uma imagem",
+                                            "desenhe", "desenha", "faça um desenho", "faça uma foto", "crie um desenho",
+                                            "crie uma arte", "crie um logo", "crie uma ilustração", "gerar imagem",
+                                            "criar imagem", "generate image", "draw", "create image", "make a picture",
+                                            "foto de", "imagem de", "desenho de", "ilustração de", "paisagem", "foto", "arte", "logo", "carro", "recraft"
+                                        )
+                                        val isImg = imageKeywords.any { textToSend.lowercase().contains(it) } || editingImageBase64 != null || pendingAttachmentBase64 != null
+                                        loadingText = if (isImg) "Otho está criando..." else "Otho está digitando..."
 
                                         messages = messages + ChatMessage(text = textToSend, isUser = true)
                                         isLoading = true
