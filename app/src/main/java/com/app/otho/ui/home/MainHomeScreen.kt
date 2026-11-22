@@ -357,7 +357,7 @@ fun MainHomeScreen(
                     }
                 }
 
-                // Center Content: Greeting or Message List (starts closer below compact header)
+                // Center Content: Greeting or Message List (first message pushed further down)
                 Box(
                     modifier = Modifier
                         .fillMaxSize(),
@@ -366,7 +366,7 @@ fun MainHomeScreen(
                     if (messages.isEmpty()) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(top = 72.dp, start = 20.dp, end = 20.dp)
+                            modifier = Modifier.padding(top = 100.dp, start = 20.dp, end = 20.dp)
                         ) {
                             Text(
                                 text = "Olá, $userName!",
@@ -390,7 +390,7 @@ fun MainHomeScreen(
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(top = 72.dp, bottom = 90.dp, start = 20.dp, end = 20.dp),
+                            contentPadding = PaddingValues(top = 100.dp, bottom = 100.dp, start = 20.dp, end = 20.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             items(messages) { msg ->
@@ -585,12 +585,12 @@ fun MainHomeScreen(
                     }
                 }
 
-                // Bottom Chat Input Bar (Bounded width and elevated bottom margin)
+                // Bottom Chat Input Bar (Lifted higher up from bottom edge)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
-                        .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                        .padding(start = 16.dp, end = 16.dp, bottom = 24.dp)
                 ) {
                     if (isRecording) {
                         Surface(
