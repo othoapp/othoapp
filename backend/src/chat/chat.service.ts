@@ -203,7 +203,6 @@ export class ChatService {
       let finalImageUrl = rawImageUrl;
       let finalBase64: string | null = null;
 
-      // Baixar imagem no backend e converter para Base64 Data URI para exibição offline-ready no app Android
       if (rawImageUrl.startsWith('http')) {
         try {
           const downloadRes = await fetch(rawImageUrl, {
@@ -217,8 +216,14 @@ export class ChatService {
             finalImageUrl = `data:image/png;base64,${b64}`;
           }
         } catch (downloadErr: any) {
-          this.logger.warn(`Falha ao converter imagem para base64, usando URL direta: ${downloadErr.message}`);
+          this.logger.warn(`Falha ao converter imagem para base64: ${downloadErr.message}`);
         }
+      } else if (!rawImageUrl.startsWith('data:')) {
+        finalBase64 = rawImageUrl;
+        finalImageUrl = `data:image/png;base64,${rawImageUrl}`;
+      } else {
+        finalBase64 = rawImageUrl.substring(rawImageUrl.indexOf(',') + 1);
+        finalImageUrl = rawImageUrl;
       }
 
       return {
