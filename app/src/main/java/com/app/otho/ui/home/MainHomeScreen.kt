@@ -319,15 +319,14 @@ fun MainHomeScreen(
                     .fillMaxSize()
                     .imePadding()
             ) {
-                // Top Bar Icons (Translucent header ~85% opacity, sits below status bar)
-                val topBarBgColor = if (isDarkTheme) Color.Black.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.85f)
+                // Top Bar Icons (True transparent header, sits below status bar)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.TopCenter)
                         .zIndex(1f)
                         .statusBarsPadding()
-                        .background(topBarBgColor)
+                        .background(Color.Transparent)
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
