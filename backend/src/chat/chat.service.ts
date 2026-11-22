@@ -88,12 +88,12 @@ export class ChatService {
       }
     }
 
-    // 4. Fluxo de texto/documentos via OpenRouter (nvidia/nemotron-3.5-super-vl:free e fallbacks)
+    // 4. Fluxo de texto/documentos via OpenRouter (exclusivamente modelos não-Gemini)
     const textModelsToTry = [
       'nvidia/nemotron-3.5-super-vl:free',
       'nvidia/nemotron-3-ultra-550b-a55b:free',
-      'google/gemini-2.0-flash-exp:free',
       'meta-llama/llama-3.3-70b-instruct:free',
+      'deepseek/deepseek-chat:free',
     ];
 
     let lastError: any = null;
