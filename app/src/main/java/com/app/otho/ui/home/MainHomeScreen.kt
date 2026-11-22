@@ -319,8 +319,8 @@ fun MainHomeScreen(
                     .fillMaxSize()
                     .imePadding()
             ) {
-                // Top Bar Icons (Translucent header with 85% opacity)
-                val topBarBgColor = if (isDarkTheme) Color.Black.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.85f)
+                // Top Bar (Fixed header with ~90% opacity, sits below status bar)
+                val topBarBgColor = if (isDarkTheme) Color.Black.copy(alpha = 0.90f) else Color.White.copy(alpha = 0.90f)
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -357,7 +357,7 @@ fun MainHomeScreen(
                     }
                 }
 
-                // Center Content: Greeting or Message List (content scrolls behind transparent header)
+                // Center Content: Greeting or Message List (starts below header)
                 Box(
                     modifier = Modifier
                         .fillMaxSize(),
@@ -390,7 +390,7 @@ fun MainHomeScreen(
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(top = 80.dp, bottom = 90.dp, start = 20.dp, end = 20.dp),
+                            contentPadding = PaddingValues(top = 90.dp, bottom = 90.dp, start = 20.dp, end = 20.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             items(messages) { msg ->
