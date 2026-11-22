@@ -128,8 +128,45 @@ export class ChatService {
 
   private async callOpenRouterImage(prompt: string): Promise<ChatResponseData | null> {
     const apiKey = (process.env.Open_Router || process.env.OPENROUTER_API_KEY || '').trim();
-    const url = 'https://openrouter.ai/api/v1/chat/completions';
 
+    // 1. Tentar endpoint /api/v1/images/generations (OpenAI compatible)
+    try {
+      const imgRes = await fetch('https://openrouter.ai/api/v1/images/generations', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+          'HTTP-Referer': 'https://othoapp.onrender.com',
+          'X-Title': 'Otho AI',
+        },
+        body: JSON.stringify({
+          model: 'recraft/recraft-v4.1-flash-v2:free',
+          prompt: prompt,
+          n: 1,
+        }),
+        signal: AbortSignal.timeout(45000),
+      });
+
+      if (imgRes.ok) {
+        const imgData = await imgRes.json();
+        const imageUrl = imgData?.data?.[0]?.url || imgData?.data?.[0]?.b64_json;
+        if (imageUrl) {
+          const finalUrl = imageUrl.startsWith('data:') || imageUrl.startsWith('http') ? imageUrl : `data:image/png;base64,${imageUrl}`;
+          return {
+            reply: `Aqui está a imagem gerada para: "${prompt}"`,
+            imageUrl: finalUrl,
+            imageBase64: imageUrl.startsWith('data:') ? imageUrl.substring(imageUrl.indexOf(',') + 1) : null,
+            type: 'image',
+            timestamp: new Date().toISOString(),
+          };
+        }
+      }
+    } catch (e: any) {
+      this.logger.warn(`OpenRouter /images/generations falhou: ${e.message}, tentando chat/completions`);
+    }
+
+    // 2. Fallback via /api/v1/chat/completions
+    const url = 'https://openrouter.ai/api/v1/chat/completions';
     const response = await fetch(url, {
       method: 'POST',
       headers: {
@@ -158,9 +195,11 @@ export class ChatService {
     const data = await response.json();
     const content = data?.choices?.[0]?.message?.content || '';
 
-    // Extrair URL de imagem do conteúdo (seja markdown ![alt](url) ou URL direta)
-    const urlMatch = content.match(/(https?:\/\/[^\s)]+\.(?:png|jpg|jpeg|webp|gif))/i) || content.match(/(https?:\/\/[^\s)]+)/i);
-    const imageUrl = urlMatch ? urlMatch[0] : null;
+    const markdownMatch = content.match(/\!\[.*?\]\((https?:\/\/[^\s)]+)\)/);
+    const directUrlMatch = content.match(/(https?:\/\/[^\s)]+\.(?:png|jpg|jpeg|webp|gif|svg))/i);
+    const anyHttpMatch = content.match(/(https?:\/\/[^\s)]+)/i);
+
+    const imageUrl = markdownMatch?.[1] || directUrlMatch?.[1] || (anyHttpMatch?.[1] ? anyHttpMatch[1] : null);
 
     if (imageUrl) {
       return {
