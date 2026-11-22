@@ -319,41 +319,34 @@ fun MainHomeScreen(
                     .fillMaxSize()
                     .imePadding()
             ) {
-                // Top Bar (Fixed header with ~90% opacity, sits below status bar)
-                val topBarBgColor = if (isDarkTheme) Color.Black.copy(alpha = 0.90f) else Color.White.copy(alpha = 0.90f)
-                Surface(
+                // Top Bar Icons (Transparent background, sits below status bar, no solid background block)
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.TopCenter)
                         .zIndex(1f)
-                        .statusBarsPadding(),
-                    color = topBarBgColor,
-                    shadowElevation = 0.dp
+                        .statusBarsPadding()
+                        .background(Color.Transparent)
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_menu_drawer),
-                                contentDescription = "Menu",
-                                tint = iconColor,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
+                    IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_menu_drawer),
+                            contentDescription = "Menu",
+                            tint = iconColor,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
 
-                        IconButton(onClick = { messages = emptyList(); onNewChatClick() }) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_new_chat),
-                                contentDescription = "Novo Chat",
-                                tint = iconColor,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
+                    IconButton(onClick = { messages = emptyList(); onNewChatClick() }) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_new_chat),
+                            contentDescription = "Novo Chat",
+                            tint = iconColor,
+                            modifier = Modifier.size(24.dp)
+                        )
                     }
                 }
 
