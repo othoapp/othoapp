@@ -421,16 +421,28 @@ fun MainHomeScreen(
                     }
                 }
 
-                // Center Content: Greeting or Message List (first message pushed further down)
+                // Center Content: Greeting (once per day) or Message List
+                val prefs = context.getSharedPreferences("otho_prefs", Context.MODE_PRIVATE)
+                val todayStr = java.time.LocalDate.now().toString()
+                val lastGreetingDate = prefs.getString("last_greeting_date", "")
+                val shouldShowGreeting = remember {
+                    if (lastGreetingDate != todayStr) {
+                        prefs.edit().putString("last_greeting_date", todayStr).apply()
+                        true
+                    } else {
+                        false
+                    }
+                }
+
                 Box(
                     modifier = Modifier
                         .fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (messages.isEmpty()) {
+                    if (messages.isEmpty() && shouldShowGreeting) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(top = 100.dp, start = 20.dp, end = 20.dp)
+                            modifier = Modifier.padding(horizontal = 20.dp)
                         ) {
                             Text(
                                 text = "Olá, $userName!",
@@ -454,7 +466,7 @@ fun MainHomeScreen(
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(top = 100.dp, bottom = 100.dp, start = 20.dp, end = 20.dp),
+                            contentPadding = PaddingValues(top = 80.dp, bottom = 100.dp, start = 20.dp, end = 20.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             items(messages) { msg ->
