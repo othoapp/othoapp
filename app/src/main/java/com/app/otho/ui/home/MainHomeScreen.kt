@@ -310,21 +310,20 @@ fun MainHomeScreen(
             modifier = modifier.fillMaxSize(),
             containerColor = bgColor,
             contentWindowInsets = WindowInsets(0)
-        ) { innerPadding ->
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(horizontal = 20.dp, vertical = 16.dp)
+                    .padding(horizontal = 20.dp)
                     .imePadding()
             ) {
-                // Top Bar Icons (Aligned to Top below status bar)
+                // Top Bar Icons (Transparent background, sits below status bar)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.TopCenter)
                         .statusBarsPadding()
-                        .padding(top = 12.dp, start = 4.dp, end = 4.dp),
+                        .padding(vertical = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -351,7 +350,7 @@ fun MainHomeScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(top = 68.dp, bottom = 80.dp),
+                        .padding(top = 72.dp, bottom = 80.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     if (messages.isEmpty()) {
