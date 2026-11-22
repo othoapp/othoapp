@@ -91,8 +91,71 @@ data class ChatMessage(
     val text: String,
     val isUser: Boolean,
     val imageUrl: String? = null,
-    val imageBase64: String? = null
+    val imageBase64: String? = null,
+    val fileUrl: String? = null,
+    val fileName: String? = null,
+    val fileType: String? = null,
+    val fileSize: String? = null
 )
+
+private fun saveFileToDownloads(context: Context, fileSource: String, fileName: String) {
+    try {
+        val base64Data = if (fileSource.contains(",")) fileSource.substringAfter(",") else fileSource
+        val bytes = Base64.decode(base64Data, Base64.DEFAULT)
+
+        val contentValues = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+            put(MediaStore.MediaColumns.MIME_TYPE, when {
+                fileName.endsWith(".pdf", true) -> "application/pdf"
+                fileName.endsWith(".docx", true) -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                fileName.endsWith(".xlsx", true) -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                else -> "text/plain"
+            })
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Otho")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+        }
+
+        val resolver = context.contentResolver
+        val contentUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        } else {
+            MediaStore.Files.getContentUri("external")
+        }
+        val uri = resolver.insert(contentUri, contentValues)
+
+        if (uri != null) {
+            resolver.openOutputStream(uri).use { out ->
+                out?.write(bytes)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                contentValues.clear()
+                contentValues.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                resolver.update(uri, contentValues, null, null)
+            }
+            Toast.makeText(context, "Documento salvo em Downloads com sucesso!", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(context, "Falha ao salvar o documento.", Toast.LENGTH_SHORT).show()
+        }
+    } catch (e: Exception) {
+        Toast.makeText(context, "Erro ao salvar documento: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+    }
+}
+
+private fun shareFile(context: Context, fileSource: String, fileName: String) {
+    try {
+        saveFileToDownloads(context, fileSource, fileName)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "*/*"
+            putExtra(Intent.EXTRA_SUBJECT, fileName)
+            putExtra(Intent.EXTRA_TEXT, "Documento gerado pelo Otho AI: $fileName")
+        }
+        context.startActivity(Intent.createChooser(intent, "Compartilhar documento"))
+    } catch (e: Exception) {
+        Toast.makeText(context, "Erro ao compartilhar: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+    }
+}
 
 private fun saveImageToGallery(context: Context, imageSource: String) {
     try {
@@ -256,6 +319,7 @@ fun MainHomeScreen(
     }
 
     val bgColor = if (isDarkTheme) Color.Black else Color.White
+    val cardColor = if (isDarkTheme) Color(0xFF141416) else Color(0xFFF3F4F6)
     val drawerBgColor = if (isDarkTheme) Color(0xFF0F0F10) else Color(0xFFFFFFFF)
     val inputBgColor = if (isDarkTheme) Color(0xFF141416) else Color(0xFFFFFFFF)
     val textColor = if (isDarkTheme) Color.White else Color(0xFF111827)
@@ -427,6 +491,8 @@ fun MainHomeScreen(
                                                 .padding(horizontal = 4.dp, vertical = 4.dp)
                                         ) {
                                             val hasImage = !msg.imageUrl.isNullOrBlank() || !msg.imageBase64.isNullOrBlank()
+                                            val hasDoc = !msg.fileUrl.isNullOrBlank() || !msg.fileName.isNullOrBlank()
+
                                             if (hasImage) {
                                                 val rawModel = msg.imageUrl ?: msg.imageBase64
                                                 val imgModel = remember(rawModel) {
@@ -449,6 +515,68 @@ fun MainHomeScreen(
                                                     Spacer(modifier = Modifier.height(12.dp))
                                                 }
                                             }
+
+                                            if (hasDoc) {
+                                                Surface(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clickable {
+                                                            if (!msg.fileUrl.isNullOrBlank() && !msg.fileName.isNullOrBlank()) {
+                                                                saveFileToDownloads(context, msg.fileUrl, msg.fileName)
+                                                            }
+                                                        },
+                                                    shape = RoundedCornerShape(16.dp),
+                                                    color = cardColor,
+                                                    border = BorderStroke(1.dp, if (isDarkTheme) Color(0xFF27272A) else Color(0xFFE5E7EB))
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(14.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(44.dp)
+                                                                .clip(RoundedCornerShape(10.dp))
+                                                                .background(Color(0xFF22C55E).copy(alpha = 0.2f)),
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            Text(
+                                                                text = msg.fileType ?: "DOC",
+                                                                fontSize = 12.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = Color(0xFF22C55E)
+                                                            )
+                                                        }
+                                                        Spacer(modifier = Modifier.width(12.dp))
+                                                        Column(modifier = Modifier.weight(1f)) {
+                                                            Text(
+                                                                text = msg.fileName ?: "Documento_Otho",
+                                                                fontSize = 15.sp,
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                color = textColor,
+                                                                maxLines = 1
+                                                            )
+                                                            if (!msg.fileSize.isNullOrBlank()) {
+                                                                Text(
+                                                                    text = msg.fileSize,
+                                                                    fontSize = 12.sp,
+                                                                    color = subTextColor
+                                                                )
+                                                            }
+                                                        }
+                                                        Icon(
+                                                            painter = painterResource(id = R.drawable.ic_download),
+                                                            contentDescription = "Baixar",
+                                                            tint = subTextColor,
+                                                            modifier = Modifier.size(20.dp)
+                                                        )
+                                                    }
+                                                }
+                                                Spacer(modifier = Modifier.height(12.dp))
+                                            }
+
                                             if (msg.text.isNotBlank()) {
                                                 Markdown(content = msg.text)
                                             }
@@ -487,7 +615,7 @@ fun MainHomeScreen(
                                                 }
 
                                                 if (hasImage) {
-                                                    // Botão Baixar
+                                                    // Botão Baixar Imagem
                                                     Row(
                                                         modifier = Modifier
                                                             .clickable {
@@ -525,11 +653,142 @@ fun MainHomeScreen(
                                                                         text = resp.reply ?: "",
                                                                         isUser = false,
                                                                         imageUrl = resp.imageUrl,
-                                                                        imageBase64 = resp.imageBase64
+                                                                        imageBase64 = resp.imageBase64,
+                                                                        fileUrl = resp.fileUrl,
+                                                                        fileName = resp.fileName,
+                                                                        fileType = resp.fileType,
+                                                                        fileSize = resp.fileSize
                                                                     )
                                                                 } catch (e: Exception) {
                                                                     messages = messages + ChatMessage(
                                                                         text = "Erro ao recriar imagem: ${e.localizedMessage}",
+                                                                        isUser = false
+                                                                    )
+                                                                } finally {
+                                                                    isLoading = false
+                                                                }
+                                                            }
+                                                        },
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Icon(
+                                                            painter = painterResource(id = R.drawable.ic_ai_stars),
+                                                            contentDescription = "Gerar novamente",
+                                                            tint = subTextColor,
+                                                            modifier = Modifier.size(15.dp)
+                                                        )
+                                                        Spacer(modifier = Modifier.width(4.dp))
+                                                        Text(
+                                                            text = "Gerar novamente",
+                                                            fontSize = 12.sp,
+                                                            color = subTextColor,
+                                                            fontWeight = FontWeight.Medium
+                                                        )
+                                                    }
+                                                }
+
+                                                if (hasDoc) {
+                                                    // Visualizar
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .clickable {
+                                                                if (!msg.fileUrl.isNullOrBlank() && !msg.fileName.isNullOrBlank()) {
+                                                                    saveFileToDownloads(context, msg.fileUrl, msg.fileName)
+                                                                }
+                                                            }
+                                                            .padding(end = 16.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Icon(
+                                                            painter = painterResource(id = R.drawable.ic_eye),
+                                                            contentDescription = "Visualizar",
+                                                            tint = subTextColor,
+                                                            modifier = Modifier.size(15.dp)
+                                                        )
+                                                        Spacer(modifier = Modifier.width(4.dp))
+                                                        Text(
+                                                            text = "Visualizar",
+                                                            fontSize = 12.sp,
+                                                            color = subTextColor,
+                                                            fontWeight = FontWeight.Medium
+                                                        )
+                                                    }
+
+                                                    // Baixar
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .clickable {
+                                                                if (!msg.fileUrl.isNullOrBlank() && !msg.fileName.isNullOrBlank()) {
+                                                                    saveFileToDownloads(context, msg.fileUrl, msg.fileName)
+                                                                }
+                                                            }
+                                                            .padding(end = 16.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Icon(
+                                                            painter = painterResource(id = R.drawable.ic_download),
+                                                            contentDescription = "Baixar",
+                                                            tint = subTextColor,
+                                                            modifier = Modifier.size(15.dp)
+                                                        )
+                                                        Spacer(modifier = Modifier.width(4.dp))
+                                                        Text(
+                                                            text = "Baixar",
+                                                            fontSize = 12.sp,
+                                                            color = subTextColor,
+                                                            fontWeight = FontWeight.Medium
+                                                        )
+                                                    }
+
+                                                    // Compartilhar
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .clickable {
+                                                                if (!msg.fileUrl.isNullOrBlank() && !msg.fileName.isNullOrBlank()) {
+                                                                    shareFile(context, msg.fileUrl, msg.fileName)
+                                                                }
+                                                            }
+                                                            .padding(end = 16.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Icon(
+                                                            painter = painterResource(id = R.drawable.ic_globe),
+                                                            contentDescription = "Compartilhar",
+                                                            tint = subTextColor,
+                                                            modifier = Modifier.size(15.dp)
+                                                        )
+                                                        Spacer(modifier = Modifier.width(4.dp))
+                                                        Text(
+                                                            text = "Compartilhar",
+                                                            fontSize = 12.sp,
+                                                            color = subTextColor,
+                                                            fontWeight = FontWeight.Medium
+                                                        )
+                                                    }
+
+                                                    // Gerar novamente
+                                                    Row(
+                                                        modifier = Modifier.clickable {
+                                                            val lastUserMsg = messages.lastOrNull { it.isUser }?.text ?: "Crie o documento novamente"
+                                                            messages = messages + ChatMessage(text = lastUserMsg, isUser = true)
+                                                            isLoading = true
+                                                            loadingText = "Otho está criando..."
+                                                            scope.launch {
+                                                                try {
+                                                                    val resp = onSendMessage(lastUserMsg, null)
+                                                                    messages = messages + ChatMessage(
+                                                                        text = resp.reply ?: "",
+                                                                        isUser = false,
+                                                                        imageUrl = resp.imageUrl,
+                                                                        imageBase64 = resp.imageBase64,
+                                                                        fileUrl = resp.fileUrl,
+                                                                        fileName = resp.fileName,
+                                                                        fileType = resp.fileType,
+                                                                        fileSize = resp.fileSize
+                                                                    )
+                                                                } catch (e: Exception) {
+                                                                    messages = messages + ChatMessage(
+                                                                        text = "Erro ao recriar documento: ${e.localizedMessage}",
                                                                         isUser = false
                                                                     )
                                                                 } finally {

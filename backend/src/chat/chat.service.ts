@@ -1,10 +1,19 @@
 import { Injectable, Logger } from '@nestjs/common';
+import PDFDocument from 'pdfkit';
+import { Document, Packer, Paragraph, TextRun } from 'docx';
+import * as XLSX from 'xlsx';
+import * as mammoth from 'mammoth';
+import pdfParse from 'pdf-parse';
 
 export interface ChatResponseData {
   reply: string;
   imageUrl?: string;
   imageBase64?: string;
-  type?: 'text' | 'image';
+  fileUrl?: string;
+  fileName?: string;
+  fileType?: string;
+  fileSize?: string;
+  type?: 'text' | 'image' | 'document';
   timestamp: string;
 }
 
@@ -23,34 +32,65 @@ export class ChatService {
       };
     }
 
-    if ((!message || message.trim() === '') && !imageBase64) {
+    const cleanMessage = (message || '').trim();
+
+    if (!cleanMessage && !imageBase64) {
       return {
-        reply: 'Por favor, envie uma mensagem válida.',
+        reply: 'Por favor, envie uma mensagem válida, arquivo ou imagem.',
         timestamp: new Date().toISOString(),
       };
     }
 
-    // Verificar se o pedido é para gerar imagem
-    const isImageRequest = this.isImageIntent(message || '', imageBase64);
-
-    if (isImageRequest) {
-      this.logger.log(`Detectada solicitação de imagem via OpenRouter (recraft/recraft-v4.1-flash-v2:free): "${message}"`);
+    // 1. Verificar se é pedido de criação de documento (PDF, DOCX, XLSX, TXT)
+    const docTypeRequested = this.detectDocumentCreationType(cleanMessage);
+    if (docTypeRequested) {
+      this.logger.log(`Detectada solicitação de criação de documento (${docTypeRequested}): "${cleanMessage}"`);
       try {
-        const imageResult = await this.callOpenRouterImage(message || '', openRouterApiKey);
+        const generatedDoc = await this.handleDocumentCreation(cleanMessage, docTypeRequested, openRouterApiKey);
+        if (generatedDoc) {
+          return generatedDoc;
+        }
+      } catch (err: any) {
+        this.logger.error(`Erro ao criar documento: ${err.message || err}`);
+      }
+    }
+
+    // 2. Verificar se é pedido de geração de imagem (Text-to-Image)
+    const isImageRequest = this.isImageIntent(cleanMessage, imageBase64);
+    const isVisionAnalysis = imageBase64 && imageBase64.trim().length > 0 && !this.isImageIntent(cleanMessage);
+
+    if (isImageRequest && !isVisionAnalysis) {
+      this.logger.log(`Detectada solicitação de geração de imagem via OpenRouter (recraft/recraft-v4.1-flash-v2:free): "${cleanMessage}"`);
+      try {
+        const imageResult = await this.callOpenRouterImage(cleanMessage, openRouterApiKey);
         if (imageResult) {
           return imageResult;
         }
       } catch (err: any) {
         this.logger.error(`Erro ao gerar imagem via OpenRouter: ${err.message || err}`);
       }
-      return {
-        reply: 'Não foi possível gerar a imagem através do modelo Recraft no OpenRouter neste momento.',
-        timestamp: new Date().toISOString(),
-      };
     }
 
-    // Fluxo de texto via OpenRouter com múltiplos modelos de fallback para garantir 100% de estabilidade
+    // 3. Análise Multimodal de Imagem / Fotografia (Vision OCR, Reconhecimento de Objetos) com nvidia/nemotron-3.5-super-vl:free
+    if (imageBase64 && imageBase64.trim().length > 0) {
+      this.logger.log(`Detectada análise de imagem/visão via OpenRouter (nvidia/nemotron-3.5-super-vl:free)`);
+      try {
+        const visionReply = await this.callOpenRouterVision(cleanMessage, imageBase64, openRouterApiKey);
+        if (visionReply) {
+          return {
+            reply: visionReply.trim(),
+            type: 'text',
+            timestamp: new Date().toISOString(),
+          };
+        }
+      } catch (err: any) {
+        this.logger.error(`Erro na análise de visão/imagem: ${err.message || err}`);
+      }
+    }
+
+    // 4. Fluxo de texto/documentos via OpenRouter (nvidia/nemotron-3.5-super-vl:free e fallbacks)
     const textModelsToTry = [
+      'nvidia/nemotron-3.5-super-vl:free',
       'nvidia/nemotron-3-ultra-550b-a55b:free',
       'google/gemini-2.0-flash-exp:free',
       'meta-llama/llama-3.3-70b-instruct:free',
@@ -59,9 +99,9 @@ export class ChatService {
     let lastError: any = null;
 
     for (const modelName of textModelsToTry) {
-      this.logger.log(`Enviando mensagem de texto para OpenRouter (${modelName})`);
+      this.logger.log(`Enviando mensagem para OpenRouter (${modelName})`);
       try {
-        const textReply = await this.callOpenRouterText(message, modelName, openRouterApiKey);
+        const textReply = await this.callOpenRouterText(cleanMessage, modelName, openRouterApiKey);
         if (textReply) {
           return {
             reply: textReply.trim(),
@@ -76,28 +116,153 @@ export class ChatService {
     }
 
     return {
-      reply: `Falha ao se comunicar com a IA via OpenRouter: ${lastError?.message || 'Erro desconhecido'}`,
+      reply: `Falha ao se comunicar com a IA Otho via OpenRouter: ${lastError?.message || 'Erro desconhecido'}`,
       timestamp: new Date().toISOString(),
     };
   }
 
   private isImageIntent(message: string, imageBase64?: string): boolean {
-    if (imageBase64 && imageBase64.trim().length > 0) {
-      return true;
-    }
     const lower = message.toLowerCase();
     const keywords = [
       'crie uma imagem', 'gere uma imagem', 'cria uma imagem', 'gera uma imagem',
       'desenhe', 'desenha', 'faça um desenho', 'faça uma foto', 'crie um desenho',
       'crie uma arte', 'crie um logo', 'crie uma ilustração', 'gerar imagem',
       'criar imagem', 'generate image', 'draw', 'create image', 'make a picture',
-      'foto de', 'imagem de', 'desenho de', 'ilustração de', 'mude a cor',
-      'remova o objeto', 'edite a imagem', 'altere o estilo', 'altere a imagem',
-      'adicione na imagem', 'mude o fundo', 'remova da imagem', 'imagem', 'desenho',
-      'paisagem', 'foto', 'arte', 'logo', 'carro', 'ilustracao', 'ilustração',
-      'opção a', 'opção b', 'opção c', 'opção d', 'opcao a', 'opcao b', 'opcao c', 'opcao d'
+      'recraft'
     ];
     return keywords.some(kw => lower.includes(kw));
+  }
+
+  private detectDocumentCreationType(message: string): 'pdf' | 'docx' | 'xlsx' | 'txt' | null {
+    const lower = message.toLowerCase();
+    const isCreateIntent = ['crie', 'gerar', 'gera', 'criar', 'faça', 'faca', 'monte', 'escreva', 'elabore'].some(k => lower.includes(k));
+    const isDoc = ['documento', 'relatório', 'relatorio', 'currículo', 'curriculo', 'contrato', 'proposta', 'planilha', 'apresentação', 'apresentacao', 'trabalho', 'pdf', 'docx', 'xlsx', 'txt'].some(k => lower.includes(k));
+
+    if (!isCreateIntent || !isDoc) return null;
+
+    if (lower.includes('pdf')) return 'pdf';
+    if (lower.includes('docx') || lower.includes('word')) return 'docx';
+    if (lower.includes('xlsx') || lower.includes('excel') || lower.includes('planilha')) return 'xlsx';
+    if (lower.includes('txt') || lower.includes('texto')) return 'txt';
+    if (lower.includes('currículo') || lower.includes('curriculo') || lower.includes('contrato') || lower.includes('relatório') || lower.includes('relatorio')) return 'pdf';
+
+    return null;
+  }
+
+  private async handleDocumentCreation(prompt: string, type: 'pdf' | 'docx' | 'xlsx' | 'txt', apiKey: string): Promise<ChatResponseData | null> {
+    const docContentPrompt = `Gere o conteúdo completo e estruturado para o seguinte documento solicitado pelo usuário: "${prompt}". Escreva um texto bem formatado, profissional e detalhado em português.`;
+
+    const content = await this.callOpenRouterText(docContentPrompt, 'nvidia/nemotron-3.5-super-vl:free', apiKey) || 'Conteúdo gerado pelo Otho AI.';
+    const titleMatch = prompt.match(/(currículo|curriculo|relatório|relatorio|contrato|proposta|planilha|trabalho)/i);
+    const baseTitle = titleMatch ? titleMatch[0] : 'Documento_Otho';
+    const cleanTitle = `${baseTitle.charAt(0).toUpperCase() + baseTitle.slice(1)}_${Date.now()}`;
+
+    let dataUri = '';
+    let ext = type.toUpperCase();
+    let fileName = `${cleanTitle}.${type}`;
+
+    if (type === 'pdf') {
+      dataUri = await this.generatePdf(cleanTitle, content);
+    } else if (type === 'docx') {
+      dataUri = await this.generateDocx(cleanTitle, content);
+    } else if (type === 'xlsx') {
+      dataUri = this.generateXlsx(cleanTitle, content);
+    } else {
+      const b64 = Buffer.from(content, 'utf-8').toString('base64');
+      dataUri = `data:text/plain;base64,${b64}`;
+    }
+
+    const approxSize = `${Math.round((dataUri.length * 0.75) / 1024)} KB`;
+
+    return {
+      reply: `Aqui está o documento gerado em formato ${ext}: **${fileName}**`,
+      fileUrl: dataUri,
+      fileName: fileName,
+      fileType: ext,
+      fileSize: approxSize,
+      type: 'document',
+      timestamp: new Date().toISOString(),
+    };
+  }
+
+  private async generatePdf(title: string, text: string): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const doc = new PDFDocument({ margin: 40 });
+      const chunks: Buffer[] = [];
+      doc.on('data', (chunk) => chunks.push(chunk));
+      doc.on('end', () => {
+        const buf = Buffer.concat(chunks);
+        resolve(`data:application/pdf;base64,${buf.toString('base64')}`);
+      });
+      doc.on('error', (err) => reject(err));
+
+      doc.fontSize(20).text(title, { align: 'center' });
+      doc.moveDown(1.5);
+      doc.fontSize(12).text(text, { align: 'justify' });
+      doc.end();
+    });
+  }
+
+  private async generateDocx(title: string, text: string): Promise<string> {
+    const doc = new Document({
+      sections: [{
+        children: [
+          new Paragraph({
+            children: [new TextRun({ text: title, bold: true, size: 28 })],
+          }),
+          new Paragraph({
+            children: [new TextRun({ text: text, size: 24 })],
+          }),
+        ],
+      }],
+    });
+    const buf = await Packer.toBuffer(doc);
+    return `data:application/vnd.openxmlformats-officedocument.wordprocessingml.document;base64,${buf.toString('base64')}`;
+  }
+
+  private generateXlsx(title: string, text: string): string {
+    const lines = text.split('\n').map(line => line.split(/,|\t|;/));
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet(lines.length > 0 && lines[0].length > 1 ? lines : [[title], [text]]);
+    XLSX.utils.book_append_sheet(wb, ws, 'Planilha_Otho');
+    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    return `data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,${buf.toString('base64')}`;
+  }
+
+  private async callOpenRouterVision(prompt: string, imageBase64: string, apiKey: string): Promise<string | null> {
+    const url = 'https://openrouter.ai/api/v1/chat/completions';
+    const formattedDataUri = imageBase64.startsWith('data:') ? imageBase64 : `data:image/jpeg;base64,${imageBase64}`;
+
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        'HTTP-Referer': 'https://othoapp.onrender.com',
+        'X-Title': 'Otho AI',
+      },
+      body: JSON.stringify({
+        model: 'nvidia/nemotron-3.5-super-vl:free',
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: prompt || 'Analise esta imagem em detalhes, identifique objetos, textos (OCR) e descreva o conteúdo em português.' },
+              { type: 'image_url', image_url: { url: formattedDataUri } },
+            ],
+          },
+        ],
+      }),
+      signal: AbortSignal.timeout(45000),
+    });
+
+    if (!response.ok) {
+      const errText = await response.text();
+      throw new Error(`HTTP ${response.status}: ${errText}`);
+    }
+
+    const data = await response.json();
+    return data?.choices?.[0]?.message?.content || null;
   }
 
   private async callOpenRouterText(prompt: string, model: string, apiKey: string): Promise<string | null> {
@@ -120,7 +285,7 @@ export class ChatService {
           },
         ],
       }),
-      signal: AbortSignal.timeout(30000),
+      signal: AbortSignal.timeout(35000),
     });
 
     if (!response.ok) {
@@ -135,7 +300,6 @@ export class ChatService {
   private async callOpenRouterImage(prompt: string, apiKey: string): Promise<ChatResponseData | null> {
     let rawImageUrl: string | null = null;
 
-    // 1. Tentar endpoint /api/v1/images/generations
     try {
       const imgRes = await fetch('https://openrouter.ai/api/v1/images/generations', {
         method: 'POST',
@@ -161,7 +325,6 @@ export class ChatService {
       this.logger.warn(`OpenRouter /images/generations falhou: ${e.message}, tentando chat/completions`);
     }
 
-    // 2. Fallback via /api/v1/chat/completions se necessário
     if (!rawImageUrl) {
       const url = 'https://openrouter.ai/api/v1/chat/completions';
       const response = await fetch(url, {

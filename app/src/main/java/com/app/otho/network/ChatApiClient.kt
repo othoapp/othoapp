@@ -18,6 +18,10 @@ data class ChatResponse(
     val reply: String?,
     val imageUrl: String? = null,
     val imageBase64: String? = null,
+    val fileUrl: String? = null,
+    val fileName: String? = null,
+    val fileType: String? = null,
+    val fileSize: String? = null,
     val type: String? = null,
     val timestamp: String? = null
 )
