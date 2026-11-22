@@ -17,9 +17,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -61,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -314,16 +317,17 @@ fun MainHomeScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 20.dp)
                     .imePadding()
             ) {
-                // Top Bar Icons (Transparent background, sits below status bar)
+                // Top Bar Icons (True transparent header, sits below status bar, content scrolls behind)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.TopCenter)
+                        .zIndex(1f)
                         .statusBarsPadding()
-                        .padding(vertical = 12.dp),
+                        .background(Color.Transparent)
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -346,16 +350,16 @@ fun MainHomeScreen(
                     }
                 }
 
-                // Center Content: Greeting or Message List
+                // Center Content: Greeting or Message List (content scrolls behind transparent header)
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = 72.dp, bottom = 80.dp),
+                        .fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
                     if (messages.isEmpty()) {
                         Column(
-                            horizontalAlignment = Alignment.CenterHorizontally
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(horizontal = 20.dp)
                         ) {
                             Text(
                                 text = "Olá, $userName!",
@@ -379,6 +383,7 @@ fun MainHomeScreen(
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(top = 80.dp, bottom = 90.dp, start = 20.dp, end = 20.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             items(messages) { msg ->
