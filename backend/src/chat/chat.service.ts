@@ -78,13 +78,12 @@ export class ChatService {
       }
     }
 
-    // 4. Fluxo de texto via OpenRouter com modelos ativos confirmados
+    // 4. Fluxo de texto via OpenRouter (usando openrouter/free e modelos da Nvidia)
     const textModelsToTry = [
+      'openrouter/free',
       'nvidia/nemotron-3.5-super-vl:free',
       'nvidia/nemotron-3-ultra-550b-a55b:free',
       'nvidia/nemotron-3.5-lightning:free',
-      'google/gemma-4-31b-it:free',
-      'openrouter/free',
     ];
 
     let lastError: any = null;
