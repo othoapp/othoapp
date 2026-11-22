@@ -53,7 +53,7 @@ export class ChatService {
       }
     }
 
-    // 2. Geração de Imagem (Exclusivamente recraft/recraft-v4.1-flash-v2:free)
+    // 2. Geração de Imagem (recraft/recraft-v4.1-flash-v2:free)
     const isImageRequest = this.isImageIntent(cleanMessage, imageBase64);
     const isVisionAnalysis = imageBase64 && imageBase64.trim().length > 0 && !this.isImageIntent(cleanMessage);
 
@@ -68,12 +68,12 @@ export class ChatService {
         this.logger.error(`Erro ao gerar imagem via recraft: ${err.message || err}`);
       }
       return {
-        reply: 'Não foi possível gerar a imagem através do modelo recraft/recraft-v4.1-flash-v2:free no momento.',
+        reply: 'Não foi possível gerar a imagem através do modelo recraft no OpenRouter neste momento.',
         timestamp: new Date().toISOString(),
       };
     }
 
-    // 3. Análise Multimodal de Visão/Imagem (Exclusivamente nvidia/nemotron-3.5-super-vl:free)
+    // 3. Análise Multimodal de Visão/Imagem com nvidia/nemotron-3.5-super-vl:free
     if (imageBase64 && imageBase64.trim().length > 0) {
       this.logger.log(`Análise de imagem via nvidia/nemotron-3.5-super-vl:free`);
       try {
@@ -86,14 +86,15 @@ export class ChatService {
           };
         }
       } catch (err: any) {
-        this.logger.error(`Erro na análise de visão com nemotron-3.5-super-vl: ${err.message || err}`);
+        this.logger.error(`Erro na análise de visão: ${err.message || err}`);
       }
     }
 
-    // 4. Fluxo de Texto (Exclusivamente nvidia/nemotron-3.5-super-vl:free e nvidia/nemotron-3-ultra-550b-a55b:free)
+    // 4. Fluxo de Texto (Nvidia Nemotron e OpenRouter free router)
     const textModelsToTry = [
       'nvidia/nemotron-3.5-super-vl:free',
       'nvidia/nemotron-3-ultra-550b-a55b:free',
+      'openrouter/free',
     ];
 
     let lastError: any = null;
@@ -115,8 +116,16 @@ export class ChatService {
       }
     }
 
+    const errorMsg = lastError?.message || '';
+    if (errorMsg.includes('429') || errorMsg.includes('Rate limit') || errorMsg.includes('free-models-per-day')) {
+      return {
+        reply: 'O limite diário gratuito da sua conta na OpenRouter foi atingido (Rate limit exceeded). Para continuar utilizando sem interrupções, adicione créditos em openrouter.ai/settings/credits ou aguarde o reset diário.',
+        timestamp: new Date().toISOString(),
+      };
+    }
+
     return {
-      reply: `Não foi possível obter resposta da IA Otho: ${lastError?.message || 'Erro de conexão'}`,
+      reply: `Não foi possível obter resposta da IA Otho: ${errorMsg || 'Erro de conexão'}`,
       timestamp: new Date().toISOString(),
     };
   }
@@ -298,7 +307,6 @@ export class ChatService {
   private async callOpenRouterImage(prompt: string, apiKey: string): Promise<ChatResponseData | null> {
     let rawImageUrl: string | null = null;
 
-    // 1. Tentar endpoint /api/v1/images/generations com recraft/recraft-v4.1-flash-v2:free
     try {
       const imgRes = await fetch('https://openrouter.ai/api/v1/images/generations', {
         method: 'POST',
@@ -324,7 +332,6 @@ export class ChatService {
       this.logger.warn(`OpenRouter /images/generations recraft falhou: ${e.message}`);
     }
 
-    // 2. Fallback via /api/v1/chat/completions com recraft/recraft-v4.1-flash-v2:free
     if (!rawImageUrl) {
       const url = 'https://openrouter.ai/api/v1/chat/completions';
       const response = await fetch(url, {
