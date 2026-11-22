@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -317,12 +318,13 @@ fun MainHomeScreen(
                     .padding(horizontal = 20.dp, vertical = 16.dp)
                     .imePadding()
             ) {
-                // Top Bar Icons (Aligned to Top)
+                // Top Bar Icons (Aligned to Top below status bar)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.TopCenter)
-                        .padding(top = 4.dp),
+                        .statusBarsPadding()
+                        .padding(top = 12.dp, start = 4.dp, end = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -349,7 +351,7 @@ fun MainHomeScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(top = 60.dp, bottom = 80.dp),
+                        .padding(top = 68.dp, bottom = 80.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     if (messages.isEmpty()) {
