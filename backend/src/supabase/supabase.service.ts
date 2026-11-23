@@ -2,6 +2,10 @@ import { Injectable, Logger } from '@nestjs/common';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import WebSocket from 'ws';
 
+if (typeof global.WebSocket === 'undefined') {
+  (global as any).WebSocket = WebSocket;
+}
+
 @Injectable()
 export class SupabaseService {
   private readonly logger = new Logger(SupabaseService.name);
@@ -13,9 +17,6 @@ export class SupabaseService {
 
     this.supabase = createClient(supabaseUrl, supabaseKey, {
       auth: { persistSession: false },
-      realtime: {
-        transport: WebSocket as any,
-      },
     });
     this.logger.log(`Supabase inicializado com sucesso em: ${supabaseUrl}`);
   }
