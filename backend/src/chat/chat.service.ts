@@ -128,13 +128,10 @@ export class ChatService {
 
     // Salvar conversa e mensagens no Supabase
     try {
-      const supabase = this.supabaseService.getClient();
       const chatId = 'default_chat';
-      await supabase.from('chats').upsert({ id: chatId, title: cleanMessage.substring(0, 30) || 'Nova conversa', is_pinned: false });
-      await supabase.from('messages').insert([
-        { chat_id: chatId, is_user: true, text: cleanMessage },
-        { chat_id: chatId, is_user: false, text: responseData.reply, image_url: responseData.imageUrl || null }
-      ]);
+      await this.supabaseService.from('chats').upsert({ id: chatId, title: cleanMessage.substring(0, 30) || 'Nova conversa', is_pinned: false });
+      await this.supabaseService.from('messages').insert({ chat_id: chatId, is_user: true, text: cleanMessage });
+      await this.supabaseService.from('messages').insert({ chat_id: chatId, is_user: false, text: responseData.reply, image_url: responseData.imageUrl || null });
       this.logger.log('Mensagens salvas no Supabase com sucesso.');
     } catch (sbErr: any) {
       this.logger.warn(`Aviso: Falha ao salvar no Supabase: ${sbErr.message}`);

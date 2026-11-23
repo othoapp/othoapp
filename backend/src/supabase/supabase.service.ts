@@ -1,27 +1,65 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import WebSocket from 'ws';
-
-if (typeof global.WebSocket === 'undefined') {
-  (global as any).WebSocket = WebSocket;
-}
 
 @Injectable()
 export class SupabaseService {
   private readonly logger = new Logger(SupabaseService.name);
-  private supabase: SupabaseClient;
+  private readonly url = process.env.SUPABASE_URL || 'https://apevvfyjnkqyhaxhajun.supabase.co';
+  private readonly key = process.env.SUPABASE_KEY || process.env.SUPABASE_ANON_KEY || 'sb_publishable_GQXO_AmimwOvDoriJ07JBA__KeJT9vq';
 
-  constructor() {
-    const supabaseUrl = process.env.SUPABASE_URL || 'https://apevvfyjnkqyhaxhajun.supabase.co';
-    const supabaseKey = process.env.SUPABASE_KEY || process.env.SUPABASE_ANON_KEY || 'sb_publishable_GQXO_AmimwOvDoriJ07JBA__KeJT9vq';
-
-    this.supabase = createClient(supabaseUrl, supabaseKey, {
-      auth: { persistSession: false },
-    });
-    this.logger.log(`Supabase inicializado com sucesso em: ${supabaseUrl}`);
-  }
-
-  getClient(): SupabaseClient {
-    return this.supabase;
+  from(table: string) {
+    return {
+      select: async (query = '*') => {
+        try {
+          const res = await fetch(`${this.url}/rest/v1/${table}?select=${query}`, {
+            headers: {
+              'apikey': this.key,
+              'Authorization': `Bearer ${this.key}`,
+            },
+          });
+          if (!res.ok) throw new Error(await res.text());
+          return { data: await res.json(), error: null };
+        } catch (err: any) {
+          return { data: null, error: err };
+        }
+      },
+      insert: async (data: any) => {
+        try {
+          const res = await fetch(`${this.url}/rest/v1/${table}`, {
+            method: 'POST',
+            headers: {
+              'apikey': this.key,
+              'Authorization': `Bearer ${this.key}`,
+              'Content-Type': 'application/json',
+              'Prefer': 'return=representation',
+            },
+            body: JSON.stringify(data),
+          });
+          if (!res.ok) throw new Error(await res.text());
+          const json = await res.json();
+          return { data: Array.isArray(json) ? json[0] : json, error: null };
+        } catch (err: any) {
+          return { data: null, error: err };
+        }
+      },
+      upsert: async (data: any) => {
+        try {
+          const res = await fetch(`${this.url}/rest/v1/${table}`, {
+            method: 'POST',
+            headers: {
+              'apikey': this.key,
+              'Authorization': `Bearer ${this.key}`,
+              'Content-Type': 'application/json',
+              'Prefer': 'resolution=merge-duplicates,return=representation',
+            },
+            body: JSON.stringify(data),
+          });
+          if (!res.ok) throw new Error(await res.text());
+          const json = await res.json();
+          return { data: Array.isArray(json) ? json[0] : json, error: null };
+        } catch (err: any) {
+          return { data: null, error: err };
+        }
+      }
+    };
   }
 }
