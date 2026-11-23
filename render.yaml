@@ -1,11 +1,18 @@
 services:
   - type: web
     name: otho-backend
-    env: docker
-    rootDir: backend
+    env: node
+    region: oregon
     plan: free
+    rootDir: backend
+    buildCommand: npm install && npm run build
+    startCommand: npm run start:prod
     envVars:
-      - key: PORT
-        value: 3000
-      - key: GEMINI_API_KEY
+      - key: NODE_ENV
+        value: production
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_KEY
+        sync: false
+      - key: Open_Router
         sync: false
