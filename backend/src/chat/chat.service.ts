@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import PDFDocument from 'pdfkit';
 import { Document, Packer, Paragraph, TextRun } from 'docx';
 import * as XLSX from 'xlsx';
-import { DatabaseService } from '../database/database.service';
+import { SupabaseService } from '../supabase/supabase.service';
 
 export interface ChatResponseData {
   reply: string;
@@ -20,7 +20,7 @@ export interface ChatResponseData {
 export class ChatService {
   private readonly logger = new Logger(ChatService.name);
 
-  constructor(private readonly databaseService: DatabaseService) {}
+  constructor(private readonly supabaseService: SupabaseService) {}
 
   async handleMessage(message: string, imageBase64?: string): Promise<ChatResponseData> {
     const openRouterApiKey = (process.env.Open_Router || process.env.OPENROUTER_API_KEY || '').trim();
@@ -126,24 +126,18 @@ export class ChatService {
       }
     }
 
-    // Salvar conversa e mensagens no PostgreSQL
+    // Salvar conversa e mensagens no Supabase
     try {
+      const supabase = this.supabaseService.getClient();
       const chatId = 'default_chat';
-      await this.databaseService.query(
-        `INSERT INTO chats (id, title, is_pinned) VALUES ($1, $2, false) ON CONFLICT (id) DO NOTHING`,
-        [chatId, cleanMessage.substring(0, 30) || 'Nova conversa']
-      );
-      await this.databaseService.query(
-        `INSERT INTO messages (chat_id, is_user, text) VALUES ($1, true, $2)`,
-        [chatId, cleanMessage]
-      );
-      await this.databaseService.query(
-        `INSERT INTO messages (chat_id, is_user, text, image_url) VALUES ($1, false, $2, $3)`,
-        [chatId, responseData.reply, responseData.imageUrl || null]
-      );
-      this.logger.log('Mensagens salvas com sucesso no PostgreSQL.');
-    } catch (dbErr: any) {
-      this.logger.warn(`Aviso: Não foi possível gravar no PostgreSQL: ${dbErr.message}`);
+      await supabase.from('chats').upsert({ id: chatId, title: cleanMessage.substring(0, 30) || 'Nova conversa', is_pinned: false });
+      await supabase.from('messages').insert([
+        { chat_id: chatId, is_user: true, text: cleanMessage },
+        { chat_id: chatId, is_user: false, text: responseData.reply, image_url: responseData.imageUrl || null }
+      ]);
+      this.logger.log('Mensagens salvas no Supabase com sucesso.');
+    } catch (sbErr: any) {
+      this.logger.warn(`Aviso: Falha ao salvar no Supabase: ${sbErr.message}`);
     }
 
     return responseData;
