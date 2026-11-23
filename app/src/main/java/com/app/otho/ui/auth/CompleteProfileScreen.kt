@@ -48,7 +48,7 @@ fun CompleteProfileScreen(
     modifier: Modifier = Modifier,
     initialName: String = "",
     onBackClick: () -> Unit = {},
-    onContinueClick: () -> Unit = {}
+    onContinueClick: (String) -> Unit = {}
 ) {
     var name by remember { mutableStateOf(if (initialName == "Usuário Google") "" else initialName) }
     var dob by remember { mutableStateOf("") }
@@ -227,7 +227,7 @@ fun CompleteProfileScreen(
                         !validateDob(dob) -> errorMessage = "Data inválida ou você deve ter pelo menos 13 anos."
                         else -> {
                             errorMessage = ""
-                            onContinueClick()
+                            onContinueClick(name)
                         }
                     }
                 },

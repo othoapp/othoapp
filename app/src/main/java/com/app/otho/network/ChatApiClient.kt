@@ -26,9 +26,34 @@ data class ChatResponse(
     val timestamp: String? = null
 )
 
+data class AuthRequest(
+    val email: String,
+    val name: String? = null,
+    val password: String? = null
+)
+
+data class AuthUser(
+    val id: Int?,
+    val email: String?,
+    val name: String?,
+    val avatar_url: String?
+)
+
+data class AuthResponse(
+    val success: Boolean,
+    val message: String? = null,
+    val user: AuthUser? = null
+)
+
 interface OthoApiService {
     @POST("chat/message")
     suspend fun sendMessage(@Body request: ChatRequest): ChatResponse
+
+    @POST("auth/register")
+    suspend fun register(@Body request: AuthRequest): AuthResponse
+
+    @POST("auth/login")
+    suspend fun login(@Body request: AuthRequest): AuthResponse
 }
 
 object RetrofitClient {
@@ -67,5 +92,19 @@ object ChatApiClient {
             throw IllegalStateException("Empty reply from server")
         }
         return replyText ?: "Imagem gerada com sucesso."
+    }
+}
+
+object AuthApiClient {
+    suspend fun registerUser(email: String, name: String): AuthResponse {
+        return withContext(Dispatchers.IO) {
+            RetrofitClient.apiService.register(AuthRequest(email, name))
+        }
+    }
+
+    suspend fun loginUser(email: String): AuthResponse {
+        return withContext(Dispatchers.IO) {
+            RetrofitClient.apiService.login(AuthRequest(email))
+        }
     }
 }

@@ -17,6 +17,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
 import com.app.otho.network.ChatApiClient
+import com.app.otho.network.AuthApiClient
 import com.app.otho.ui.auth.AuthScreen
 import com.app.otho.ui.auth.EnterEmailScreen
 import com.app.otho.ui.auth.EnterPasswordScreen
@@ -103,8 +104,13 @@ class MainActivity : ComponentActivity() {
                                         context = this@MainActivity,
                                         onSuccess = { email, name ->
                                             currentEmail = email
-                                            currentUserName = name
-                                            currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
+                                            currentUserName = if (name.isNotBlank()) name else "Usuário Google"
+                                            coroutineScope.launch {
+                                                try {
+                                                    AuthApiClient.registerUser(email, currentUserName)
+                                                } catch (_: Exception) {}
+                                            }
+                                            currentScreen = AppScreen.HOME
                                         }
                                     )
                                 }
@@ -119,9 +125,15 @@ class MainActivity : ComponentActivity() {
                             onBackClick = { currentScreen = AppScreen.AUTH_WELCOME },
                             onContinueClick = { email ->
                                 currentEmail = email
-                                if (email.contains("existe") || email.equals("klebson@email.com", ignoreCase = true)) {
-                                    currentScreen = AppScreen.AUTH_ENTER_PASSWORD
-                                } else {
+                                coroutineScope.launch {
+                                    try {
+                                        val res = AuthApiClient.loginUser(email)
+                                        if (res.success && res.user != null) {
+                                            currentUserName = res.user.name ?: "Usuário"
+                                            currentScreen = AppScreen.HOME
+                                            return@launch
+                                        }
+                                    } catch (_: Exception) {}
                                     currentScreen = AppScreen.AUTH_CREATE_ACCOUNT
                                 }
                             }
@@ -131,7 +143,17 @@ class MainActivity : ComponentActivity() {
                         EnterPasswordScreen(
                             email = currentEmail,
                             onBackClick = { currentScreen = AppScreen.AUTH_ENTER_EMAIL },
-                            onLoginClick = { currentScreen = AppScreen.HOME },
+                            onLoginClick = {
+                                coroutineScope.launch {
+                                    try {
+                                        val res = AuthApiClient.loginUser(currentEmail)
+                                        if (res.success && res.user?.name != null) {
+                                            currentUserName = res.user.name
+                                        }
+                                    } catch (_: Exception) {}
+                                    currentScreen = AppScreen.HOME
+                                }
+                            },
                             onForgotPasswordClick = { /* Handle forgot password */ }
                         )
                     }
@@ -139,14 +161,30 @@ class MainActivity : ComponentActivity() {
                         CreateAccountScreen(
                             email = currentEmail,
                             onBackClick = { currentScreen = AppScreen.AUTH_ENTER_EMAIL },
-                            onCreateAccountClick = { currentScreen = AppScreen.HOME }
+                            onCreateAccountClick = { name ->
+                                currentUserName = name
+                                coroutineScope.launch {
+                                    try {
+                                        AuthApiClient.registerUser(currentEmail, name)
+                                    } catch (_: Exception) {}
+                                    currentScreen = AppScreen.HOME
+                                }
+                            }
                         )
                     }
                     AppScreen.AUTH_COMPLETE_PROFILE -> {
                         CompleteProfileScreen(
                             initialName = currentUserName,
                             onBackClick = { currentScreen = AppScreen.AUTH_WELCOME },
-                            onContinueClick = { currentScreen = AppScreen.HOME }
+                            onContinueClick = { name ->
+                                currentUserName = name
+                                coroutineScope.launch {
+                                    try {
+                                        AuthApiClient.registerUser(currentEmail, name)
+                                    } catch (_: Exception) {}
+                                    currentScreen = AppScreen.HOME
+                                }
+                            }
                         )
                     }
                     AppScreen.HOME -> {
