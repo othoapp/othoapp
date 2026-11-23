@@ -9,7 +9,7 @@ export class AuthService {
 
   async register(email: string, name: string, passwordHash?: string) {
     try {
-      const { data, error } = await this.supabaseService.from('users').upsert({ email, name });
+      const { data, error } = await this.supabaseService.from('users').upsert({ email, name }, 'email');
       if (error) throw error;
       this.logger.log(`Usuário registrado/atualizado no Supabase: ${email}`);
       return { success: true, user: data };

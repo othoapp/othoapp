@@ -19,6 +19,7 @@ export class SupabaseService {
           if (!res.ok) throw new Error(await res.text());
           return { data: await res.json(), error: null };
         } catch (err: any) {
+          this.logger.error(`Supabase select error on ${table}: ${err.message}`);
           return { data: null, error: err };
         }
       },
@@ -38,12 +39,13 @@ export class SupabaseService {
           const json = await res.json();
           return { data: Array.isArray(json) ? json[0] : json, error: null };
         } catch (err: any) {
+          this.logger.error(`Supabase insert error on ${table}: ${err.message}`);
           return { data: null, error: err };
         }
       },
-      upsert: async (data: any) => {
+      upsert: async (data: any, onConflictCol = 'id') => {
         try {
-          const res = await fetch(`${this.url}/rest/v1/${table}`, {
+          const res = await fetch(`${this.url}/rest/v1/${table}?on_conflict=${onConflictCol}`, {
             method: 'POST',
             headers: {
               'apikey': this.key,
@@ -57,6 +59,7 @@ export class SupabaseService {
           const json = await res.json();
           return { data: Array.isArray(json) ? json[0] : json, error: null };
         } catch (err: any) {
+          this.logger.error(`Supabase upsert error on ${table}: ${err.message}`);
           return { data: null, error: err };
         }
       }
