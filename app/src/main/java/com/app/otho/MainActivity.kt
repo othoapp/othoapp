@@ -104,13 +104,8 @@ class MainActivity : ComponentActivity() {
                                         context = this@MainActivity,
                                         onSuccess = { email, name ->
                                             currentEmail = email
-                                            currentUserName = if (name.isNotBlank()) name else "Usuário Google"
-                                            coroutineScope.launch {
-                                                try {
-                                                    AuthApiClient.registerUser(email, currentUserName)
-                                                } catch (_: Exception) {}
-                                            }
-                                            currentScreen = AppScreen.HOME
+                                            currentUserName = name
+                                            currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
                                         }
                                     )
                                 }
