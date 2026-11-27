@@ -51,7 +51,7 @@ fun CreateAccountScreen(
     modifier: Modifier = Modifier,
     email: String = "klebson@email.com",
     onBackClick: () -> Unit = {},
-    onCreateAccountClick: (String) -> Unit = {}
+    onCreateAccountClick: (String, String) -> Unit = { _, _ -> }
 ) {
     var name by remember { mutableStateOf("") }
     var dob by remember { mutableStateOf("") }
@@ -317,7 +317,7 @@ fun CreateAccountScreen(
                         password != confirmPassword -> errorMessage = "As senhas não coincidem."
                         else -> {
                             errorMessage = ""
-                            onCreateAccountClick(name)
+                            onCreateAccountClick(name, password)
                         }
                     }
                 },

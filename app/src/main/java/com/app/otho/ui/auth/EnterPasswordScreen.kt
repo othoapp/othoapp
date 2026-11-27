@@ -49,7 +49,7 @@ fun EnterPasswordScreen(
     modifier: Modifier = Modifier,
     email: String = "klebson@email.com",
     onBackClick: () -> Unit = {},
-    onLoginClick: () -> Unit = {},
+    onLoginClick: (String) -> Unit = {},
     onForgotPasswordClick: () -> Unit = {}
 ) {
     var password by remember { mutableStateOf("") }
@@ -210,7 +210,7 @@ fun EnterPasswordScreen(
                     if (password.length < 6) {
                         errorMessage = "A senha deve ter pelo menos 6 caracteres."
                     } else {
-                        onLoginClick()
+                        onLoginClick(password)
                     }
                 },
                 modifier = Modifier

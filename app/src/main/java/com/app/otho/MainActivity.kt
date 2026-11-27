@@ -138,10 +138,10 @@ class MainActivity : ComponentActivity() {
                         EnterPasswordScreen(
                             email = currentEmail,
                             onBackClick = { currentScreen = AppScreen.AUTH_ENTER_EMAIL },
-                            onLoginClick = {
+                            onLoginClick = { password ->
                                 coroutineScope.launch {
                                     try {
-                                        val res = AuthApiClient.loginUser(currentEmail)
+                                        val res = AuthApiClient.loginUser(currentEmail, password)
                                         if (res.success && res.user?.name != null) {
                                             currentUserName = res.user.name
                                         }
@@ -156,11 +156,11 @@ class MainActivity : ComponentActivity() {
                         CreateAccountScreen(
                             email = currentEmail,
                             onBackClick = { currentScreen = AppScreen.AUTH_ENTER_EMAIL },
-                            onCreateAccountClick = { name ->
+                            onCreateAccountClick = { name, password ->
                                 currentUserName = name
                                 coroutineScope.launch {
                                     try {
-                                        AuthApiClient.registerUser(currentEmail, name)
+                                        AuthApiClient.registerUser(currentEmail, name, password)
                                     } catch (_: Exception) {}
                                     currentScreen = AppScreen.HOME
                                 }

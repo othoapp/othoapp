@@ -96,15 +96,15 @@ object ChatApiClient {
 }
 
 object AuthApiClient {
-    suspend fun registerUser(email: String, name: String): AuthResponse {
+    suspend fun registerUser(email: String, name: String, password: String? = null): AuthResponse {
         return withContext(Dispatchers.IO) {
-            RetrofitClient.apiService.register(AuthRequest(email, name))
+            RetrofitClient.apiService.register(AuthRequest(email, name, password))
         }
     }
 
-    suspend fun loginUser(email: String): AuthResponse {
+    suspend fun loginUser(email: String, password: String? = null): AuthResponse {
         return withContext(Dispatchers.IO) {
-            RetrofitClient.apiService.login(AuthRequest(email))
+            RetrofitClient.apiService.login(AuthRequest(email, password = password))
         }
     }
 }
