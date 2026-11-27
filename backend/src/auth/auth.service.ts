@@ -9,10 +9,16 @@ export class AuthService {
 
   async checkEmail(email: string) {
     try {
-      const { data } = await this.supabaseService.from('users').select('*');
-      const rows = data || [];
-      const exists = rows.some((u: any) => u.email && u.email.toLowerCase() === email.toLowerCase());
-      return { exists };
+      const url = this.supabaseService.getUrl();
+      const key = this.supabaseService.getKey();
+      const res = await fetch(`${url}/rest/v1/users?email=eq.${encodeURIComponent(email)}&select=email`, {
+        headers: {
+          'apikey': key,
+          'Authorization': `Bearer ${key}`,
+        },
+      });
+      const rows = await res.json();
+      return { exists: Array.isArray(rows) && rows.length > 0 };
     } catch (error: any) {
       return { exists: false };
     }
@@ -98,9 +104,15 @@ export class AuthService {
       const authData = await authRes.json();
       const authUser = authData.user;
 
-      const { data } = await this.supabaseService.from('users').select('*');
-      const rows = data || [];
-      let user = rows.find((u: any) => u.email && u.email.toLowerCase() === email.toLowerCase());
+      // Buscar diretamente no Supabase por e-mail
+      const userRes = await fetch(`${url}/rest/v1/users?email=eq.${encodeURIComponent(email)}&select=*`, {
+        headers: {
+          'apikey': key,
+          'Authorization': `Bearer ${key}`,
+        },
+      });
+      const userRows = await userRes.json();
+      let user = Array.isArray(userRows) && userRows.length > 0 ? userRows[0] : null;
 
       const fallbackName = authUser?.user_metadata?.full_name || email.split('@')[0];
       if (!user || !user.name) {
@@ -116,7 +128,7 @@ export class AuthService {
         user = newUser || newPayload;
       }
 
-      this.logger.log(`Login bem-sucedido e autenticado com senha para: ${email} (Nome: ${user.name})`);
+      this.logger.log(`Login bem-sucedido e autenticado com senha para: ${email} (Nome: ${user.name}, Nascimento: ${user.birth_date})`);
       return { success: true, user, token: authData.access_token };
     } catch (error: any) {
       this.logger.error('Erro no login Supabase:', error);
