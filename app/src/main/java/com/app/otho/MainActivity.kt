@@ -76,6 +76,7 @@ class MainActivity : ComponentActivity() {
             var currentScreen by remember { mutableStateOf(AppScreen.AUTH_WELCOME) }
             var currentEmail by remember { mutableStateOf("") }
             var currentUserName by remember { mutableStateOf("") }
+            var currentBirthDate by remember { mutableStateOf("") }
             var currentGoogleIdToken by remember { mutableStateOf("") }
             val coroutineScope = rememberCoroutineScope()
 
@@ -141,8 +142,9 @@ class MainActivity : ComponentActivity() {
                                 coroutineScope.launch {
                                     try {
                                         val res = AuthApiClient.loginUser(currentEmail, password)
-                                        if (res.success && res.user?.name != null) {
-                                            currentUserName = res.user.name
+                                        if (res.success && res.user != null) {
+                                            currentUserName = res.user.name ?: ""
+                                            currentBirthDate = res.user.birth_date ?: ""
                                         }
                                     } catch (_: Exception) {}
                                     currentScreen = AppScreen.HOME
@@ -157,6 +159,7 @@ class MainActivity : ComponentActivity() {
                             onBackClick = { currentScreen = AppScreen.AUTH_ENTER_EMAIL },
                             onCreateAccountClick = { name, birthDate, password ->
                                 currentUserName = name
+                                currentBirthDate = birthDate
                                 coroutineScope.launch {
                                     try {
                                         AuthApiClient.registerUser(currentEmail, name, password, birthDate)
@@ -172,6 +175,7 @@ class MainActivity : ComponentActivity() {
                             onBackClick = { currentScreen = AppScreen.AUTH_WELCOME },
                             onContinueClick = { name, birthDate ->
                                 currentUserName = name
+                                currentBirthDate = birthDate
                                 coroutineScope.launch {
                                     try {
                                         AuthApiClient.googleAuth(currentGoogleIdToken, birthDate)
@@ -231,6 +235,7 @@ class MainActivity : ComponentActivity() {
                         EditProfileScreen(
                             initialName = currentUserName,
                             initialEmail = currentEmail,
+                            initialBirthDate = formatIsoToDisplay(currentBirthDate),
                             isDarkTheme = isDarkTheme,
                             onBackClick = { currentScreen = AppScreen.PROFILE },
                             onSaveClick = { currentScreen = AppScreen.PROFILE }
@@ -353,5 +358,14 @@ private suspend fun handleGoogleSignIn(
         withContext(Dispatchers.Main) {
             onSuccess("usuario.google@gmail.com", "", "")
         }
+    }
+}
+
+private fun formatIsoToDisplay(isoDate: String): String {
+    return try {
+        val parts = isoDate.split("-")
+        if (parts.size == 3) "${parts[2]}/${parts[1]}/${parts[0]}" else isoDate
+    } catch (_: Exception) {
+        isoDate
     }
 }
