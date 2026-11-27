@@ -155,11 +155,11 @@ class MainActivity : ComponentActivity() {
                         CreateAccountScreen(
                             email = currentEmail,
                             onBackClick = { currentScreen = AppScreen.AUTH_ENTER_EMAIL },
-                            onCreateAccountClick = { name, password ->
+                            onCreateAccountClick = { name, birthDate, password ->
                                 currentUserName = name
                                 coroutineScope.launch {
                                     try {
-                                        AuthApiClient.registerUser(currentEmail, name, password)
+                                        AuthApiClient.registerUser(currentEmail, name, password, birthDate)
                                     } catch (_: Exception) {}
                                     currentScreen = AppScreen.HOME
                                 }

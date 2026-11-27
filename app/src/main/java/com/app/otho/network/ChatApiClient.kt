@@ -30,7 +30,8 @@ data class AuthRequest(
     val email: String,
     val name: String? = null,
     val password: String? = null,
-    val idToken: String? = null
+    val idToken: String? = null,
+    val birthDate: String? = null
 )
 
 data class AuthUser(
@@ -118,9 +119,9 @@ object AuthApiClient {
         }
     }
 
-    suspend fun registerUser(email: String, name: String, password: String? = null): AuthResponse {
+    suspend fun registerUser(email: String, name: String, password: String? = null, birthDate: String? = null): AuthResponse {
         return withContext(Dispatchers.IO) {
-            RetrofitClient.apiService.register(AuthRequest(email, name, password))
+            RetrofitClient.apiService.register(AuthRequest(email, name, password, null, birthDate))
         }
     }
 
