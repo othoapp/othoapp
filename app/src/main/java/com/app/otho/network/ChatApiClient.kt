@@ -29,7 +29,8 @@ data class ChatResponse(
 data class AuthRequest(
     val email: String,
     val name: String? = null,
-    val password: String? = null
+    val password: String? = null,
+    val idToken: String? = null
 )
 
 data class AuthUser(
@@ -129,9 +130,9 @@ object AuthApiClient {
         }
     }
 
-    suspend fun googleAuth(email: String, name: String): AuthResponse {
+    suspend fun googleAuth(email: String, name: String, idToken: String? = null): AuthResponse {
         return withContext(Dispatchers.IO) {
-            RetrofitClient.apiService.googleAuth(AuthRequest(email, name))
+            RetrofitClient.apiService.googleAuth(AuthRequest(email, name, null, idToken))
         }
     }
 }

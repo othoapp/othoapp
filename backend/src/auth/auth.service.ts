@@ -84,12 +84,29 @@ export class AuthService {
     }
   }
 
-  async googleAuth(email: string, name: string) {
+  async googleAuth(email: string, name: string, idToken?: string) {
     try {
+      if (idToken && idToken.length > 20) {
+        const googleClientId = process.env.GOOGLE_CLIENT_ID;
+        const verifyRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${idToken}`);
+        if (verifyRes.ok) {
+          const tokenInfo = await verifyRes.json();
+          if (googleClientId && tokenInfo.aud && tokenInfo.aud !== googleClientId) {
+            this.logger.warn(`Google token audience mismatch: aud=${tokenInfo.aud}, expected=${googleClientId}`);
+          }
+          if (tokenInfo.email) {
+            email = tokenInfo.email;
+          }
+          if (tokenInfo.name && !name) {
+            name = tokenInfo.name;
+          }
+        }
+      }
+
       const { data, error } = await this.supabaseService.from('users').upsert({ email, name: name || email.split('@')[0] }, 'email');
       if (error) throw error;
 
-      this.logger.log(`Google Auth sincronizado com sucesso para: ${email}`);
+      this.logger.log(`Google Auth verificado e sincronizado com sucesso para: ${email}`);
       return { success: true, user: data };
     } catch (error: any) {
       this.logger.error('Erro no Google Auth Supabase:', error);

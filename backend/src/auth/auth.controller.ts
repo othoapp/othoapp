@@ -25,8 +25,8 @@ export class AuthController {
 
   @Post('google')
   @HttpCode(HttpStatus.OK)
-  async google(@Body('email') email: string, @Body('name') name: string) {
-    return await this.authService.googleAuth(email, name);
+  async google(@Body('email') email: string, @Body('name') name: string, @Body('idToken') idToken?: string) {
+    return await this.authService.googleAuth(email, name, idToken);
   }
 
   @Post('recover')
