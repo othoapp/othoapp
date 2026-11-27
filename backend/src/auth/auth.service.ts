@@ -61,7 +61,7 @@ export class AuthService {
       const { data, error } = await this.supabaseService.from('users').upsert(payload, 'email');
       if (error) throw error;
 
-      this.logger.log(`Usuário cadastrado com sucesso: ${email} (Nascimento: ${birthDate})`);
+      this.logger.log(`Usuário cadastrado com sucesso: ${email} (Nome: ${cleanName}, Nascimento: ${birthDate})`);
       return { success: true, user: data || payload };
     } catch (error: any) {
       this.logger.error('Erro no registro Supabase:', error);
@@ -102,10 +102,13 @@ export class AuthService {
       const rows = data || [];
       let user = rows.find((u: any) => u.email && u.email.toLowerCase() === email.toLowerCase());
 
-      if (!user) {
+      const fallbackName = authUser?.user_metadata?.full_name || email.split('@')[0];
+      if (!user || !user.name) {
         const newPayload: any = {
           email,
-          name: authUser?.user_metadata?.full_name || email.split('@')[0],
+          name: user?.name || fallbackName,
+          birth_date: user?.birth_date || null,
+          avatar_url: user?.avatar_url || null,
         };
         if (authUser?.id) newPayload.id = authUser.id;
 
@@ -113,7 +116,7 @@ export class AuthService {
         user = newUser || newPayload;
       }
 
-      this.logger.log(`Login bem-sucedido e autenticado com senha para: ${email}`);
+      this.logger.log(`Login bem-sucedido e autenticado com senha para: ${email} (Nome: ${user.name})`);
       return { success: true, user, token: authData.access_token };
     } catch (error: any) {
       this.logger.error('Erro no login Supabase:', error);
