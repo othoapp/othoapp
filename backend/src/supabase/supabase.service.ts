@@ -15,16 +15,27 @@ export class SupabaseService {
   }
 
   from(table: string, authToken?: string) {
-    const bearer = authToken ? `Bearer ${authToken}` : `Bearer ${this.key}`;
+    const buildHeaders = (tokenOverride?: string) => {
+      const activeToken = tokenOverride || authToken;
+      const headers: Record<string, string> = {
+        'apikey': this.key,
+      };
+
+      // Adiciona Authorization Bearer somente se o token tiver formato de JWT válido (3 partes separadas por ponto)
+      if (activeToken && activeToken.split('.').length === 3) {
+        headers['Authorization'] = `Bearer ${activeToken}`;
+      } else if (this.key && this.key.split('.').length === 3) {
+        headers['Authorization'] = `Bearer ${this.key}`;
+      }
+
+      return headers;
+    };
 
     return {
       select: async (query = '*') => {
         try {
           const res = await fetch(`${this.url}/rest/v1/${table}?select=${query}`, {
-            headers: {
-              'apikey': this.key,
-              'Authorization': bearer,
-            },
+            headers: buildHeaders(),
           });
           if (!res.ok) throw new Error(await res.text());
           return { data: await res.json(), error: null };
@@ -34,37 +45,32 @@ export class SupabaseService {
         }
       },
       insert: async (data: any, authTokenOverride?: string) => {
-        const activeBearer = authTokenOverride ? `Bearer ${authTokenOverride}` : bearer;
         try {
-          const insertRes = await fetch(`${this.url}/rest/v1/${table}`, {
+          const res = await fetch(`${this.url}/rest/v1/${table}`, {
             method: 'POST',
             headers: {
-              'apikey': this.key,
-              'Authorization': activeBearer,
+              ...buildHeaders(authTokenOverride),
               'Content-Type': 'application/json',
               'Prefer': 'return=representation',
             },
             body: JSON.stringify(data),
           });
-          if (!insertRes.ok) {
-            const insertErr = await insertRes.text();
-            throw new Error(insertErr);
+          if (!res.ok) {
+            const errText = await res.text();
+            throw new Error(errText);
           }
-          const created = await insertRes.json();
-          return { data: Array.isArray(created) ? created[0] : created, error: null };
+          const json = await res.json();
+          return { data: Array.isArray(json) ? json[0] : json, error: null };
         } catch (err: any) {
           this.logger.error(`Supabase insert error on ${table}: ${err.message}`);
           return { data: null, error: err };
         }
       },
       upsert: async (data: any, authTokenOverride?: string) => {
-        const activeBearer = authTokenOverride ? `Bearer ${authTokenOverride}` : bearer;
         try {
+          const headers = buildHeaders(authTokenOverride);
           const checkRes = await fetch(`${this.url}/rest/v1/${table}?email=eq.${encodeURIComponent(data.email)}&select=*`, {
-            headers: {
-              'apikey': this.key,
-              'Authorization': activeBearer,
-            },
+            headers: headers,
           });
           const checkRows = await checkRes.json();
 
@@ -72,8 +78,7 @@ export class SupabaseService {
             const patchRes = await fetch(`${this.url}/rest/v1/${table}?email=eq.${encodeURIComponent(data.email)}`, {
               method: 'PATCH',
               headers: {
-                'apikey': this.key,
-                'Authorization': activeBearer,
+                ...headers,
                 'Content-Type': 'application/json',
                 'Prefer': 'return=representation',
               },
@@ -89,8 +94,7 @@ export class SupabaseService {
             const insertRes = await fetch(`${this.url}/rest/v1/${table}`, {
               method: 'POST',
               headers: {
-                'apikey': this.key,
-                'Authorization': activeBearer,
+                ...headers,
                 'Content-Type': 'application/json',
                 'Prefer': 'return=representation',
               },
