@@ -1,6 +1,7 @@
 package com.app.otho
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -68,16 +69,22 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
+            val prefs = getSharedPreferences("otho_session", android.content.Context.MODE_PRIVATE)
+            val savedEmail = remember { prefs.getString("email", "") ?: "" }
+            val savedName = remember { prefs.getString("name", "") ?: "" }
+            val savedBirthDate = remember { prefs.getString("birth_date", "") ?: "" }
+            val savedAvatarUrl = remember { prefs.getString("avatar_url", "") ?: "" }
+
             var isDarkTheme by remember { mutableStateOf(false) }
             var selectedTextSize by remember { mutableStateOf("Regular") }
             var activeChatId by remember { mutableStateOf("1") }
             val chatMessagesMap = remember { mutableStateMapOf<String, List<ChatMessage>>() }
             var activeChatMessages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
-            var currentScreen by remember { mutableStateOf(AppScreen.AUTH_WELCOME) }
-            var currentEmail by remember { mutableStateOf("") }
-            var currentUserName by remember { mutableStateOf("") }
-            var currentBirthDate by remember { mutableStateOf("") }
-            var currentAvatarUrl by remember { mutableStateOf("") }
+            var currentScreen by remember { mutableStateOf(if (savedEmail.isNotBlank()) AppScreen.HOME else AppScreen.AUTH_WELCOME) }
+            var currentEmail by remember { mutableStateOf(savedEmail) }
+            var currentUserName by remember { mutableStateOf(savedName) }
+            var currentBirthDate by remember { mutableStateOf(savedBirthDate) }
+            var currentAvatarUrl by remember { mutableStateOf(savedAvatarUrl) }
             var currentGoogleIdToken by remember { mutableStateOf("") }
             val coroutineScope = rememberCoroutineScope()
 
@@ -144,11 +151,21 @@ class MainActivity : ComponentActivity() {
                                     try {
                                         val res = AuthApiClient.loginUser(currentEmail, password)
                                         if (res.success && res.user != null) {
-                                            currentUserName = res.user.name ?: ""
+                                            currentUserName = res.user.name ?: currentEmail.substringBefore("@")
                                             currentBirthDate = res.user.birth_date ?: ""
+                                            currentAvatarUrl = res.user.avatar_url ?: ""
+                                            saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
+                                            currentScreen = AppScreen.HOME
+                                        } else {
+                                            withContext(Dispatchers.Main) {
+                                                Toast.makeText(this@MainActivity, res.message ?: "E-mail ou senha incorretos.", Toast.LENGTH_SHORT).show()
+                                            }
                                         }
-                                    } catch (_: Exception) {}
-                                    currentScreen = AppScreen.HOME
+                                    } catch (e: Exception) {
+                                        withContext(Dispatchers.Main) {
+                                            Toast.makeText(this@MainActivity, "Erro de conexão com o servidor.", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
                                 }
                             },
                             onForgotPasswordClick = { /* Handle forgot password */ }
@@ -159,13 +176,25 @@ class MainActivity : ComponentActivity() {
                             email = currentEmail,
                             onBackClick = { currentScreen = AppScreen.AUTH_ENTER_EMAIL },
                             onCreateAccountClick = { name, birthDate, password ->
-                                currentUserName = name
-                                currentBirthDate = birthDate
                                 coroutineScope.launch {
                                     try {
-                                        AuthApiClient.registerUser(currentEmail, name, password, birthDate)
-                                    } catch (_: Exception) {}
-                                    currentScreen = AppScreen.HOME
+                                        val res = AuthApiClient.registerUser(currentEmail, name, password, birthDate)
+                                        if (res.success) {
+                                            currentUserName = res.user?.name ?: name
+                                            currentBirthDate = res.user?.birth_date ?: birthDate
+                                            currentAvatarUrl = res.user?.avatar_url ?: ""
+                                            saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
+                                            currentScreen = AppScreen.HOME
+                                        } else {
+                                            withContext(Dispatchers.Main) {
+                                                Toast.makeText(this@MainActivity, res.message ?: "Erro ao criar conta.", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    } catch (e: Exception) {
+                                        withContext(Dispatchers.Main) {
+                                            Toast.makeText(this@MainActivity, "Erro de conexão ao criar conta.", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
                                 }
                             }
                         )
@@ -175,13 +204,25 @@ class MainActivity : ComponentActivity() {
                             initialName = currentUserName,
                             onBackClick = { currentScreen = AppScreen.AUTH_WELCOME },
                             onContinueClick = { name, birthDate ->
-                                currentUserName = name
-                                currentBirthDate = birthDate
                                 coroutineScope.launch {
                                     try {
-                                        AuthApiClient.googleAuth(currentGoogleIdToken, birthDate)
-                                    } catch (_: Exception) {}
-                                    currentScreen = AppScreen.HOME
+                                        val res = AuthApiClient.googleAuth(currentGoogleIdToken, birthDate)
+                                        if (res.success) {
+                                            currentUserName = res.user?.name ?: name
+                                            currentBirthDate = res.user?.birth_date ?: birthDate
+                                            currentAvatarUrl = res.user?.avatar_url ?: ""
+                                            saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
+                                            currentScreen = AppScreen.HOME
+                                        } else {
+                                            withContext(Dispatchers.Main) {
+                                                Toast.makeText(this@MainActivity, res.message ?: "Erro ao completar perfil.", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    } catch (e: Exception) {
+                                        withContext(Dispatchers.Main) {
+                                            Toast.makeText(this@MainActivity, "Erro de conexão.", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
                                 }
                             }
                         )
@@ -221,6 +262,7 @@ class MainActivity : ComponentActivity() {
                             isDarkTheme = isDarkTheme,
                             userName = currentUserName,
                             userEmail = if (currentEmail.isNotEmpty()) currentEmail else "klebson@email.com",
+                            avatarUrl = currentAvatarUrl.ifEmpty { null },
                             onBackClick = { currentScreen = AppScreen.HOME },
                             onEditClick = { currentScreen = AppScreen.EDIT_PROFILE },
                             onPremiumClick = { currentScreen = AppScreen.PREMIUM },
@@ -229,7 +271,14 @@ class MainActivity : ComponentActivity() {
                             onNotificationsClick = { currentScreen = AppScreen.NOTIFICATIONS },
                             onLanguageClick = { currentScreen = AppScreen.LANGUAGE },
                             onFeedbackClick = { currentScreen = AppScreen.FEEDBACK },
-                            onLogoutClick = { currentScreen = AppScreen.AUTH_WELCOME }
+                            onLogoutClick = {
+                                clearSession(this@MainActivity)
+                                currentEmail = ""
+                                currentUserName = ""
+                                currentBirthDate = ""
+                                currentAvatarUrl = ""
+                                currentScreen = AppScreen.AUTH_WELCOME
+                            }
                         )
                     }
                     AppScreen.EDIT_PROFILE -> {
@@ -386,6 +435,21 @@ private fun formatIsoToDisplay(isoDate: String): String {
     } catch (_: Exception) {
         isoDate
     }
+}
+
+private fun saveSession(context: android.content.Context, email: String, name: String, birthDate: String, avatarUrl: String) {
+    val prefs = context.getSharedPreferences("otho_session", android.content.Context.MODE_PRIVATE)
+    prefs.edit()
+        .putString("email", email)
+        .putString("name", name)
+        .putString("birth_date", birthDate)
+        .putString("avatar_url", avatarUrl)
+        .apply()
+}
+
+private fun clearSession(context: android.content.Context) {
+    val prefs = context.getSharedPreferences("otho_session", android.content.Context.MODE_PRIVATE)
+    prefs.edit().clear().apply()
 }
 
 private fun uriToBase64(context: android.content.Context, uri: android.net.Uri): String? {

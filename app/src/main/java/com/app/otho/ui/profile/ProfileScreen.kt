@@ -1,6 +1,10 @@
 package com.app.otho.ui.profile
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,6 +50,7 @@ fun ProfileScreen(
     modifier: Modifier = Modifier,
     userName: String = "Klebson",
     userEmail: String = "klebson@email.com",
+    avatarUrl: String? = null,
     isDarkTheme: Boolean = false,
     onBackClick: () -> Unit = {},
     onEditClick: () -> Unit = {},
@@ -104,11 +109,29 @@ fun ProfileScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             // User Avatar & Info
-            Image(
-                painter = painterResource(id = R.drawable.ic_user_avatar),
-                contentDescription = "Avatar",
-                modifier = Modifier.size(84.dp)
-            )
+            val avatarModel = remember(avatarUrl) {
+                when {
+                    avatarUrl.isNullOrBlank() -> null
+                    avatarUrl.startsWith("http") || avatarUrl.startsWith("data:") -> avatarUrl
+                    else -> "data:image/png;base64,$avatarUrl"
+                }
+            }
+            if (avatarModel != null) {
+                AsyncImage(
+                    model = avatarModel,
+                    contentDescription = "Avatar",
+                    modifier = Modifier
+                        .size(84.dp)
+                        .clip(CircleShape),
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_user_avatar),
+                    contentDescription = "Avatar",
+                    modifier = Modifier.size(84.dp)
+                )
+            }
 
             Spacer(modifier = Modifier.height(14.dp))
 
