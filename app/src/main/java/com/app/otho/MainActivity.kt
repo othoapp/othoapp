@@ -120,15 +120,9 @@ class MainActivity : ComponentActivity() {
                             onBackClick = { currentScreen = AppScreen.AUTH_WELCOME },
                             onContinueClick = { email ->
                                 currentEmail = email
-                                coroutineScope.launch {
-                                    try {
-                                        val res = AuthApiClient.loginUser(email)
-                                        if (res.success && res.user != null) {
-                                            currentUserName = res.user.name ?: "Usuário"
-                                            currentScreen = AppScreen.HOME
-                                            return@launch
-                                        }
-                                    } catch (_: Exception) {}
+                                if (email.contains("existe") || email.equals("klebson@email.com", ignoreCase = true)) {
+                                    currentScreen = AppScreen.AUTH_ENTER_PASSWORD
+                                } else {
                                     currentScreen = AppScreen.AUTH_CREATE_ACCOUNT
                                 }
                             }
