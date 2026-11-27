@@ -29,8 +29,6 @@ export class AuthService {
       const url = this.supabaseService.getUrl();
       const key = this.supabaseService.getKey();
 
-      let supabaseUid: string | null = null;
-
       if (password) {
         // 1. Criar e auto-confirmar e-mail no Supabase Auth usando a Admin API (Service Role Key)
         const adminRes = await fetch(`${url}/auth/v1/admin/users`, {
@@ -48,10 +46,7 @@ export class AuthService {
           }),
         });
 
-        if (adminRes.ok) {
-          const adminData = await adminRes.json();
-          supabaseUid = adminData.id || adminData.user?.id || null;
-        } else {
+        if (!adminRes.ok) {
           const signupRes = await fetch(`${url}/auth/v1/signup`, {
             method: 'POST',
             headers: {
@@ -61,23 +56,20 @@ export class AuthService {
             },
             body: JSON.stringify({ email, password, data: { name } }),
           });
-          if (signupRes.ok) {
-            const signupData = await signupRes.json();
-            supabaseUid = signupData.user?.id || signupData.id || null;
+          if (!signupRes.ok) {
+            const signupErr = await signupRes.json();
+            this.logger.warn(`Supabase signup warning: ${signupErr.msg || signupErr.error_description}`);
           }
         }
       }
 
       const cleanName = (name && name.trim().length > 0 && name !== 'Usuário Google') ? name : email.split('@')[0];
 
-      // Apenas colunas estritamente existentes na tabela public.users (id, email, name, birth_date, avatar_url)
+      // Apenas colunas de perfil (email, name, birth_date) para evitar erro 22P02 de ID inteiro vs UUID
       const payload: any = {
         email,
         name: cleanName,
       };
-      if (supabaseUid) {
-        payload.id = supabaseUid;
-      }
       if (birthDate) {
         payload.birth_date = birthDate;
       }
@@ -130,7 +122,7 @@ export class AuthService {
       const authData = await authRes.json();
       const authUser = authData.user;
 
-      // Buscar perfil na tabela public.users
+      // Buscar perfil na tabela public.users por e-mail
       const userRes = await fetch(`${url}/rest/v1/users?email=eq.${encodeURIComponent(email)}&select=*`, {
         headers: {
           'apikey': key,
@@ -148,15 +140,12 @@ export class AuthService {
           birth_date: user?.birth_date || null,
           avatar_url: user?.avatar_url || null,
         };
-        if (authUser?.id) {
-          newPayload.id = authUser.id;
-        }
 
         const { data: newUser } = await this.supabaseService.from('users').upsert(newPayload, 'email');
         user = newUser || newPayload;
       }
 
-      this.logger.log(`Login bem-sucedido e autenticado com senha para: ${email}`);
+      this.logger.log(`Login bem-sucedido para: ${email}`);
       return { success: true, user, token: authData.access_token };
     } catch (error: any) {
       this.logger.error('Erro no login Supabase:', error);
@@ -194,7 +183,6 @@ export class AuthService {
         return { success: false, message: 'Dados de usuário inválidos retornados pelo Supabase Auth.' };
       }
 
-      const uid = supabaseUser.id;
       const email = supabaseUser.email;
       const metadata = supabaseUser.user_metadata || {};
       const name = metadata.full_name || metadata.name || email.split('@')[0];
@@ -210,7 +198,6 @@ export class AuthService {
       const existingUser = Array.isArray(userRows) && userRows.length > 0 ? userRows[0] : null;
 
       const userPayload: any = {
-        id: uid,
         email: email,
         name: (existingUser?.name && existingUser.name !== 'Usuário Google') ? existingUser.name : name,
         avatar_url: avatarUrl || existingUser?.avatar_url || null,
@@ -220,7 +207,7 @@ export class AuthService {
       const { data, error } = await this.supabaseService.from('users').upsert(userPayload, 'email');
       if (error) throw error;
 
-      this.logger.log(`Google Auth concluído com sucesso para UID ${uid} (${email})`);
+      this.logger.log(`Google Auth concluído com sucesso para ${email}`);
       return {
         success: true,
         user: data || userPayload,
@@ -248,9 +235,6 @@ export class AuthService {
       const existingUser = Array.isArray(userRows) && userRows.length > 0 ? userRows[0] : null;
 
       const payload: any = { email };
-      if (existingUser?.id) {
-        payload.id = existingUser.id;
-      }
       payload.name = name !== undefined ? name : (existingUser?.name || email.split('@')[0]);
       payload.birth_date = birthDate !== undefined ? birthDate : (existingUser?.birth_date || null);
       payload.avatar_url = avatarUrl !== undefined ? avatarUrl : (existingUser?.avatar_url || null);
