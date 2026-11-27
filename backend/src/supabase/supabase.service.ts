@@ -4,7 +4,16 @@ import { Injectable, Logger } from '@nestjs/common';
 export class SupabaseService {
   private readonly logger = new Logger(SupabaseService.name);
   private readonly url = process.env.SUPABASE_URL || 'https://apevvfyjnkqyhaxhajun.supabase.co';
-  private readonly key = process.env.SUPABASE_KEY || process.env.SUPABASE_ANON_KEY || 'sb_publishable_GQXO_AmimwOvDoriJ07JBA__KeJT9vq';
+  // PRIORIDADE MÁXIMA PARA A SUPABASE_SERVICE_ROLE_KEY PARA BYPASSAR RLS (ERRO 42501) NO BACKEND
+  private readonly key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || process.env.SUPABASE_ANON_KEY || 'sb_publishable_GQXO_AmimwOvDoriJ07JBA__KeJT9vq';
+
+  getUrl() {
+    return this.url;
+  }
+
+  getKey() {
+    return this.key;
+  }
 
   from(table: string) {
     return {

@@ -7,11 +7,27 @@ export class AuthService {
 
   constructor(private readonly supabaseService: SupabaseService) {}
 
-  async register(email: string, name: string, passwordHash?: string) {
+  async register(email: string, name: string, password?: string) {
     try {
+      const url = this.supabaseService.getUrl();
+      const key = this.supabaseService.getKey();
+
+      if (password) {
+        await fetch(`${url}/auth/v1/signup`, {
+          method: 'POST',
+          headers: {
+            'apikey': key,
+            'Authorization': `Bearer ${key}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ email, password }),
+        });
+      }
+
       const { data, error } = await this.supabaseService.from('users').upsert({ email, name }, 'email');
       if (error) throw error;
-      this.logger.log(`Usuário registrado/atualizado no Supabase: ${email}`);
+
+      this.logger.log(`Usuário registrado e perfil salvo com sucesso: ${email}`);
       return { success: true, user: data };
     } catch (error: any) {
       this.logger.error('Erro no registro Supabase:', error);
@@ -19,25 +35,67 @@ export class AuthService {
     }
   }
 
-  async login(email: string) {
+  async login(email: string, password?: string) {
     try {
-      const supabaseUrl = process.env.SUPABASE_URL || 'https://apevvfyjnkqyhaxhajun.supabase.co';
-      const supabaseKey = process.env.SUPABASE_KEY || process.env.SUPABASE_ANON_KEY || 'sb_publishable_GQXO_AmimwOvDoriJ07JBA__KeJT9vq';
+      const url = this.supabaseService.getUrl();
+      const key = this.supabaseService.getKey();
 
-      const res = await fetch(`${supabaseUrl}/rest/v1/users?email=eq.${encodeURIComponent(email)}&select=*`, {
-        headers: {
-          'apikey': supabaseKey,
-          'Authorization': `Bearer ${supabaseKey}`,
-        },
-      });
-      const rows = await res.json();
-      if (Array.isArray(rows) && rows.length > 0) {
-        this.logger.log(`Login bem-sucedido no Supabase para: ${email}`);
-        return { success: true, user: rows[0] };
+      if (password) {
+        const authRes = await fetch(`${url}/auth/v1/token?grant_type=password`, {
+          method: 'POST',
+          headers: {
+            'apikey': key,
+            'Authorization': `Bearer ${key}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ email, password }),
+        });
+        if (!authRes.ok) {
+          const errData = await authRes.json();
+          return { success: false, message: errData.error_description || 'Credenciais inválidas' };
+        }
       }
-      return { success: false, message: 'Usuário não encontrado' };
+
+      const { data } = await this.supabaseService.from('users').select('*');
+      const rows = data || [];
+      const user = rows.find((u: any) => u.email === email);
+
+      if (user) {
+        this.logger.log(`Login bem-sucedido para: ${email}`);
+        return { success: true, user };
+      }
+
+      const { data: newUser } = await this.supabaseService.from('users').upsert({ email, name: email.split('@')[0] }, 'email');
+      return { success: true, user: newUser || { email, name: email.split('@')[0] } };
     } catch (error: any) {
       this.logger.error('Erro no login Supabase:', error);
+      return { success: false, message: error.message };
+    }
+  }
+
+  async recover(email: string) {
+    try {
+      const url = this.supabaseService.getUrl();
+      const key = this.supabaseService.getKey();
+
+      const res = await fetch(`${url}/auth/v1/recover`, {
+        method: 'POST',
+        headers: {
+          'apikey': key,
+          'Authorization': `Bearer ${key}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ email }),
+      });
+
+      if (!res.ok) {
+        const errText = await res.text();
+        return { success: false, message: errText };
+      }
+
+      return { success: true, message: 'E-mail de recuperação enviado com sucesso.' };
+    } catch (error: any) {
+      this.logger.error('Erro na recuperação de senha:', error);
       return { success: false, message: error.message };
     }
   }

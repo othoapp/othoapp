@@ -14,6 +14,12 @@ export class AuthController {
   @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(@Body('email') email: string, @Body('password') password?: string) {
-    return await this.authService.login(email);
+    return await this.authService.login(email, password);
+  }
+
+  @Post('recover')
+  @HttpCode(HttpStatus.OK)
+  async recover(@Body('email') email: string) {
+    return await this.authService.recover(email);
   }
 }
