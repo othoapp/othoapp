@@ -1,6 +1,8 @@
 package com.app.otho.ui.auth
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,9 +12,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -32,7 +36,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,7 +52,7 @@ fun CompleteProfileScreen(
     modifier: Modifier = Modifier,
     initialName: String = "",
     onBackClick: () -> Unit = {},
-    onContinueClick: (String) -> Unit = {}
+    onContinueClick: (String, String) -> Unit = { _, _ -> }
 ) {
     var name by remember { mutableStateOf(if (initialName == "Usuário Google") "" else initialName) }
     var dob by remember { mutableStateOf("") }
@@ -126,7 +130,7 @@ fun CompleteProfileScreen(
                     horizontalAlignment = Alignment.Start
                 ) {
                     Text(
-                        text = "Completar perfil",
+                        text = "Complete seu perfil",
                         fontSize = 26.sp,
                         fontWeight = FontWeight.Bold,
                         color = textColor
@@ -135,7 +139,7 @@ fun CompleteProfileScreen(
                     Spacer(modifier = Modifier.height(6.dp))
 
                     Text(
-                        text = "Confirme seu nome e insira sua data de nascimento para continuar.",
+                        text = "Precisamos de mais algumas informações para finalizar seu cadastro.",
                         fontSize = 14.sp,
                         color = subTextColor
                     )
@@ -143,76 +147,91 @@ fun CompleteProfileScreen(
 
                 Spacer(modifier = Modifier.height(28.dp))
 
-                // Name Field (Pre-filled)
-                Text(text = "Nome", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = textColor, modifier = Modifier.fillMaxWidth())
-                Spacer(modifier = Modifier.height(6.dp))
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    color = cardColor,
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 16.dp),
-                        contentAlignment = Alignment.CenterStart
+                // Name Field
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "Nome completo",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = textColor,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = cardColor
                     ) {
-                        if (name.isEmpty()) {
-                            Text(text = "Seu nome completo", fontSize = 15.sp, color = Color(0xFF9CA3AF))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            if (name.isEmpty()) {
+                                Text(
+                                    text = "Digite seu nome",
+                                    fontSize = 16.sp,
+                                    color = Color(0xFF9CA3AF)
+                                )
+                            }
+                            BasicTextField(
+                                value = name,
+                                onValueChange = { name = it },
+                                textStyle = TextStyle(fontSize = 16.sp, color = textColor),
+                                cursorBrush = SolidColor(textColor),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
-                        BasicTextField(
-                            value = name,
-                            onValueChange = { name = it },
-                            textStyle = TextStyle(fontSize = 15.sp, color = textColor),
-                            cursorBrush = SolidColor(textColor),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(20.dp))
 
                 // Date of Birth Field
-                Text(text = "Data de nascimento", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = textColor, modifier = Modifier.fillMaxWidth())
-                Spacer(modifier = Modifier.height(6.dp))
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    color = cardColor,
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 16.dp),
-                        contentAlignment = Alignment.CenterStart
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "Data de nascimento",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = textColor,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = cardColor
                     ) {
-                        if (dob.isEmpty()) {
-                            Text(text = "DD/MM/AAAA", fontSize = 15.sp, color = Color(0xFF9CA3AF))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            if (dob.isEmpty()) {
+                                Text(
+                                    text = "DD/MM/AAAA",
+                                    fontSize = 16.sp,
+                                    color = Color(0xFF9CA3AF)
+                                )
+                            }
+                            BasicTextField(
+                                value = dob,
+                                onValueChange = { dob = formatDob(it) },
+                                textStyle = TextStyle(fontSize = 16.sp, color = textColor),
+                                cursorBrush = SolidColor(textColor),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
-                        BasicTextField(
-                            value = dob,
-                            onValueChange = { dob = formatDob(it) },
-                            textStyle = TextStyle(fontSize = 15.sp, color = textColor),
-                            cursorBrush = SolidColor(textColor),
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.fillMaxWidth()
-                        )
                     }
                 }
 
                 if (errorMessage.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
                     Text(
                         text = errorMessage,
-                        fontSize = 13.sp,
+                        fontSize = 14.sp,
                         color = Color(0xFFEF4444),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -227,7 +246,9 @@ fun CompleteProfileScreen(
                         !validateDob(dob) -> errorMessage = "Data inválida ou você deve ter pelo menos 13 anos."
                         else -> {
                             errorMessage = ""
-                            onContinueClick(name)
+                            val parts = dob.split("/")
+                            val isoDob = if (parts.size == 3) "${parts[2]}-${parts[1]}-${parts[0]}" else dob
+                            onContinueClick(name, isoDob)
                         }
                     }
                 },
@@ -238,9 +259,7 @@ fun CompleteProfileScreen(
                 shape = RoundedCornerShape(28.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color.Black,
-                    contentColor = Color.White,
-                    disabledContainerColor = Color.Black,
-                    disabledContentColor = Color.White
+                    contentColor = Color.White
                 )
             ) {
                 Text(
@@ -249,6 +268,8 @@ fun CompleteProfileScreen(
                     fontWeight = FontWeight.Bold
                 )
             }
+
+            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }
