@@ -13,8 +13,13 @@ export class AuthController {
 
   @Post('register')
   @HttpCode(HttpStatus.OK)
-  async register(@Body('email') email: string, @Body('name') name: string, @Body('password') password?: string) {
-    return await this.authService.register(email, name, password);
+  async register(
+    @Body('email') email: string,
+    @Body('name') name: string,
+    @Body('password') password?: string,
+    @Body('birthDate') birthDate?: string
+  ) {
+    return await this.authService.register(email, name, password, birthDate);
   }
 
   @Post('login')
@@ -25,8 +30,8 @@ export class AuthController {
 
   @Post('google')
   @HttpCode(HttpStatus.OK)
-  async google(@Body('email') email: string, @Body('name') name: string, @Body('idToken') idToken?: string) {
-    return await this.authService.googleAuth(email, name, idToken);
+  async google(@Body('idToken') idToken: string, @Body('birthDate') birthDate?: string) {
+    return await this.authService.googleAuth(idToken, birthDate);
   }
 
   @Post('recover')

@@ -11,17 +11,19 @@ export class AuthService {
     try {
       const { data } = await this.supabaseService.from('users').select('*');
       const rows = data || [];
-      const exists = rows.some((u: any) => u.email.toLowerCase() === email.toLowerCase());
+      const exists = rows.some((u: any) => u.email && u.email.toLowerCase() === email.toLowerCase());
       return { exists };
     } catch (error: any) {
       return { exists: false };
     }
   }
 
-  async register(email: string, name: string, password?: string) {
+  async register(email: string, name: string, password?: string, birthDate?: string) {
     try {
       const url = this.supabaseService.getUrl();
       const key = this.supabaseService.getKey();
+
+      let supabaseUid: string | null = null;
 
       if (password) {
         const signupRes = await fetch(`${url}/auth/v1/signup`, {
@@ -33,18 +35,34 @@ export class AuthService {
           },
           body: JSON.stringify({ email, password, data: { name } }),
         });
-        if (!signupRes.ok) {
+
+        if (signupRes.ok) {
+          const signupData = await signupRes.json();
+          supabaseUid = signupData.user?.id || signupData.id || null;
+        } else {
           const errData = await signupRes.json();
           this.logger.warn(`Supabase signup warning: ${errData.msg || errData.error_description}`);
         }
       }
 
       const cleanName = (name && name.trim().length > 0 && name !== 'Usuário Google') ? name : email.split('@')[0];
-      const { data, error } = await this.supabaseService.from('users').upsert({ email, name: cleanName }, 'email');
+
+      const payload: any = {
+        email,
+        name: cleanName,
+      };
+      if (supabaseUid) {
+        payload.id = supabaseUid;
+      }
+      if (birthDate) {
+        payload.birth_date = birthDate;
+      }
+
+      const { data, error } = await this.supabaseService.from('users').upsert(payload, 'email');
       if (error) throw error;
 
-      this.logger.log(`Usuário registrado e perfil salvo com sucesso: ${email} (${cleanName})`);
-      return { success: true, user: data || { email, name: cleanName } };
+      this.logger.log(`Usuário cadastrado com sucesso: ${email} (Nascimento: ${birthDate})`);
+      return { success: true, user: data || payload };
     } catch (error: any) {
       this.logger.error('Erro no registro Supabase:', error);
       return { success: false, message: error.message };
@@ -78,14 +96,21 @@ export class AuthService {
       }
 
       const authData = await authRes.json();
+      const authUser = authData.user;
 
       const { data } = await this.supabaseService.from('users').select('*');
       const rows = data || [];
-      let user = rows.find((u: any) => u.email.toLowerCase() === email.toLowerCase());
+      let user = rows.find((u: any) => u.email && u.email.toLowerCase() === email.toLowerCase());
 
       if (!user) {
-        const { data: newUser } = await this.supabaseService.from('users').upsert({ email, name: email.split('@')[0] }, 'email');
-        user = newUser || { email, name: email.split('@')[0] };
+        const newPayload: any = {
+          email,
+          name: authUser?.user_metadata?.full_name || email.split('@')[0],
+        };
+        if (authUser?.id) newPayload.id = authUser.id;
+
+        const { data: newUser } = await this.supabaseService.from('users').upsert(newPayload, 'email');
+        user = newUser || newPayload;
       }
 
       this.logger.log(`Login bem-sucedido e autenticado com senha para: ${email}`);
@@ -96,16 +121,64 @@ export class AuthService {
     }
   }
 
-  async googleAuth(email: string, name: string, idToken?: string) {
+  async googleAuth(idToken: string, birthDate?: string) {
     try {
-      const cleanName = (name && name.trim().length > 0 && name !== 'Usuário Google') ? name : email.split('@')[0];
-      const { data, error } = await this.supabaseService.from('users').upsert({ email, name: cleanName }, 'email');
+      const url = this.supabaseService.getUrl();
+      const key = this.supabaseService.getKey();
+
+      const authRes = await fetch(`${url}/auth/v1/token?grant_type=id_token`, {
+        method: 'POST',
+        headers: {
+          'apikey': key,
+          'Authorization': `Bearer ${key}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          provider: 'google',
+          id_token: idToken,
+        }),
+      });
+
+      if (!authRes.ok) {
+        const errText = await authRes.text();
+        this.logger.error(`Erro ao autenticar Google ID Token no Supabase Auth: ${errText}`);
+        return { success: false, message: `Falha na autenticação Google: ${errText}` };
+      }
+
+      const authData = await authRes.json();
+      const supabaseUser = authData.user;
+      if (!supabaseUser || !supabaseUser.id || !supabaseUser.email) {
+        return { success: false, message: 'Dados de usuário inválidos retornados pelo Supabase Auth.' };
+      }
+
+      const uid = supabaseUser.id;
+      const email = supabaseUser.email;
+      const metadata = supabaseUser.user_metadata || {};
+      const name = metadata.full_name || metadata.name || email.split('@')[0];
+      const avatarUrl = metadata.avatar_url || metadata.picture || null;
+
+      const userPayload: any = {
+        id: uid,
+        email: email,
+        name: name,
+        avatar_url: avatarUrl,
+      };
+      if (birthDate) {
+        userPayload.birth_date = birthDate;
+      }
+
+      const { data, error } = await this.supabaseService.from('users').upsert(userPayload, 'email');
       if (error) throw error;
 
-      this.logger.log(`Google Auth verificado e sincronizado com sucesso para: ${email} (${cleanName})`);
-      return { success: true, user: data || { email, name: cleanName } };
+      this.logger.log(`Google Auth concluído com sucesso para UID ${uid} (${email})`);
+      return {
+        success: true,
+        user: data || userPayload,
+        access_token: authData.access_token,
+        refresh_token: authData.refresh_token,
+      };
     } catch (error: any) {
-      this.logger.error('Erro no Google Auth Supabase:', error);
+      this.logger.error('Erro geral no googleAuth:', error);
       return { success: false, message: error.message };
     }
   }
