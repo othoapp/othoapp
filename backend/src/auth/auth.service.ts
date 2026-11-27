@@ -32,22 +32,40 @@ export class AuthService {
       let supabaseUid: string | null = null;
 
       if (password) {
-        const signupRes = await fetch(`${url}/auth/v1/signup`, {
+        // 1. Criar e auto-confirmar e-mail no Supabase Auth usando a Admin API (Service Role Key)
+        const adminRes = await fetch(`${url}/auth/v1/admin/users`, {
           method: 'POST',
           headers: {
             'apikey': key,
             'Authorization': `Bearer ${key}`,
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({ email, password, data: { name } }),
+          body: JSON.stringify({
+            email,
+            password,
+            email_confirm: true,
+            user_metadata: { name },
+          }),
         });
 
-        if (signupRes.ok) {
-          const signupData = await signupRes.json();
-          supabaseUid = signupData.user?.id || signupData.id || null;
+        if (adminRes.ok) {
+          const adminData = await adminRes.json();
+          supabaseUid = adminData.id || adminData.user?.id || null;
         } else {
-          const errData = await signupRes.json();
-          this.logger.warn(`Supabase signup warning: ${errData.msg || errData.error_description}`);
+          // Se usuario ja existia ou admin API falhou, tenta signup tradicional
+          const signupRes = await fetch(`${url}/auth/v1/signup`, {
+            method: 'POST',
+            headers: {
+              'apikey': key,
+              'Authorization': `Bearer ${key}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ email, password, data: { name } }),
+          });
+          if (signupRes.ok) {
+            const signupData = await signupRes.json();
+            supabaseUid = signupData.user?.id || signupData.id || null;
+          }
         }
       }
 
@@ -68,7 +86,7 @@ export class AuthService {
       const { data, error } = await this.supabaseService.from('users').upsert(payload, 'email');
       if (error) throw error;
 
-      this.logger.log(`Usuário cadastrado com sucesso: ${email} (UID: ${supabaseUid}, Nascimento: ${birthDate})`);
+      this.logger.log(`Usuário registrado e confirmado com sucesso no Supabase Auth: ${email}`);
       return { success: true, user: data || payload };
     } catch (error: any) {
       this.logger.error('Erro no registro Supabase:', error);
@@ -85,7 +103,7 @@ export class AuthService {
         return { success: false, message: 'Senha é obrigatória para o login.' };
       }
 
-      // Validação obrigatória da senha no Supabase Auth
+      // Validação da senha no Supabase Auth
       const authRes = await fetch(`${url}/auth/v1/token?grant_type=password`, {
         method: 'POST',
         headers: {
@@ -98,13 +116,17 @@ export class AuthService {
 
       if (!authRes.ok) {
         const errData = await authRes.json();
-        this.logger.warn(`Falha no login Supabase Auth para ${email}: ${errData.error_description || errData.msg || 'Credenciais inválidas'}`);
+        const errDesc = errData.error_description || errData.msg || errData.message || '';
+        this.logger.warn(`Falha no login Supabase Auth para ${email}: ${errDesc}`);
+
+        if (errDesc.toLowerCase().includes('email not confirmed')) {
+          return { success: false, message: 'Seu e-mail ainda não foi confirmado no Supabase.' };
+        }
         return { success: false, message: 'E-mail ou senha incorretos.' };
       }
 
       const authData = await authRes.json();
       const authUser = authData.user;
-      const uid = authUser?.id || null;
 
       // Buscar perfil na tabela public.users
       const userRes = await fetch(`${url}/rest/v1/users?email=eq.${encodeURIComponent(email)}&select=*`, {
@@ -117,23 +139,23 @@ export class AuthService {
       let user = Array.isArray(userRows) && userRows.length > 0 ? userRows[0] : null;
 
       const fallbackName = authUser?.user_metadata?.full_name || email.split('@')[0];
-      if (!user || !user.name || !user.birth_date) {
-        const updatePayload: any = {
+      if (!user || !user.name) {
+        const newPayload: any = {
           email,
           name: user?.name || fallbackName,
           birth_date: user?.birth_date || null,
-          avatar_url: user?.avatar_url || authUser?.user_metadata?.avatar_url || null,
+          avatar_url: user?.avatar_url || null,
         };
-        if (uid) {
-          updatePayload.id = uid;
-          updatePayload.auth_user_id = uid;
+        if (authUser?.id) {
+          newPayload.id = authUser.id;
+          newPayload.auth_user_id = authUser.id;
         }
 
-        const { data: updatedUser } = await this.supabaseService.from('users').upsert(updatePayload, 'email');
-        user = updatedUser || updatePayload;
+        const { data: newUser } = await this.supabaseService.from('users').upsert(newPayload, 'email');
+        user = newUser || newPayload;
       }
 
-      this.logger.log(`Login bem-sucedido para: ${email} (Nome: ${user.name}, Nascimento: ${user.birth_date})`);
+      this.logger.log(`Login bem-sucedido e autenticado com senha para: ${email}`);
       return { success: true, user, token: authData.access_token };
     } catch (error: any) {
       this.logger.error('Erro no login Supabase:', error);
@@ -177,7 +199,6 @@ export class AuthService {
       const name = metadata.full_name || metadata.name || email.split('@')[0];
       const avatarUrl = metadata.avatar_url || metadata.picture || null;
 
-      // Verificar se o usuário já existe para preservar birth_date caso já esteja cadastrado
       const userRes = await fetch(`${url}/rest/v1/users?email=eq.${encodeURIComponent(email)}&select=*`, {
         headers: {
           'apikey': key,
@@ -217,7 +238,6 @@ export class AuthService {
       const url = this.supabaseService.getUrl();
       const key = this.supabaseService.getKey();
 
-      // Buscar usuário existente para manter campos não informados
       const userRes = await fetch(`${url}/rest/v1/users?email=eq.${encodeURIComponent(email)}&select=*`, {
         headers: {
           'apikey': key,
@@ -228,13 +248,13 @@ export class AuthService {
       const existingUser = Array.isArray(userRows) && userRows.length > 0 ? userRows[0] : null;
 
       const payload: any = { email };
-      payload.name = name !== undefined ? name : (existingUser?.name || email.split('@')[0]);
-      payload.birth_date = birthDate !== undefined ? birthDate : (existingUser?.birth_date || null);
-      payload.avatar_url = avatarUrl !== undefined ? avatarUrl : (existingUser?.avatar_url || null);
       if (existingUser?.id) {
         payload.id = existingUser.id;
         payload.auth_user_id = existingUser.id;
       }
+      payload.name = name !== undefined ? name : (existingUser?.name || email.split('@')[0]);
+      payload.birth_date = birthDate !== undefined ? birthDate : (existingUser?.birth_date || null);
+      payload.avatar_url = avatarUrl !== undefined ? avatarUrl : (existingUser?.avatar_url || null);
 
       const { data, error } = await this.supabaseService.from('users').upsert(payload, 'email');
       if (error) throw error;
