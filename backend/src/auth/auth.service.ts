@@ -183,6 +183,24 @@ export class AuthService {
     }
   }
 
+  async updateProfile(email: string, name?: string, birthDate?: string, avatarUrl?: string) {
+    try {
+      const payload: any = { email };
+      if (name) payload.name = name;
+      if (birthDate) payload.birth_date = birthDate;
+      if (avatarUrl) payload.avatar_url = avatarUrl;
+
+      const { data, error } = await this.supabaseService.from('users').upsert(payload, 'email');
+      if (error) throw error;
+
+      this.logger.log(`Perfil atualizado com sucesso no Supabase para: ${email}`);
+      return { success: true, user: data || payload };
+    } catch (error: any) {
+      this.logger.error('Erro ao atualizar perfil no Supabase:', error);
+      return { success: false, message: error.message };
+    }
+  }
+
   async recover(email: string) {
     try {
       const url = this.supabaseService.getUrl();

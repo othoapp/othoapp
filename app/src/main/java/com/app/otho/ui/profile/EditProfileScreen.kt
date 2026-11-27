@@ -56,9 +56,10 @@ fun EditProfileScreen(
     initialName: String = "Klebson",
     initialEmail: String = "klebson@email.com",
     initialBirthDate: String = "15/05/2003",
+    initialAvatarUrl: String? = null,
     isDarkTheme: Boolean = true,
     onBackClick: () -> Unit = {},
-    onSaveClick: () -> Unit = {}
+    onSaveClick: (String, String, Uri?) -> Unit = { _, _, _ -> }
 ) {
     var name by remember { mutableStateOf(initialName) }
     var email by remember { mutableStateOf(initialEmail) }
@@ -116,7 +117,7 @@ fun EditProfileScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Profile Avatar with Edit Badge (Clickable to pick image)
+            // Profile Avatar with Edit Badge
             Box(
                 modifier = Modifier
                     .size(96.dp)
@@ -124,9 +125,10 @@ fun EditProfileScreen(
                     .clickable { imagePickerLauncher.launch("image/*") },
                 contentAlignment = Alignment.BottomEnd
             ) {
-                if (profileImageUri != null) {
+                val displayImage = profileImageUri ?: initialAvatarUrl
+                if (displayImage != null) {
                     AsyncImage(
-                        model = profileImageUri,
+                        model = displayImage,
                         contentDescription = "Foto de perfil",
                         modifier = Modifier
                             .fillMaxSize()
@@ -170,7 +172,7 @@ fun EditProfileScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Input Field 2: Email (Read-only / Non-editable)
+            // Input Field 2: Email (Read-only)
             EditProfileField(
                 iconRes = R.drawable.ic_email_outlined,
                 label = "Email",
@@ -182,21 +184,25 @@ fun EditProfileScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Input Field 3: Data de nascimento (Read-only / Non-editable)
+            // Input Field 3: Data de nascimento (Editable or Read-only)
             EditProfileField(
                 iconRes = R.drawable.ic_calendar,
                 label = "Data de nascimento",
                 value = birthDate,
-                enabled = false,
+                enabled = true,
                 isDarkTheme = isDarkTheme,
-                onValueChange = {}
+                onValueChange = { birthDate = it }
             )
 
             Spacer(modifier = Modifier.height(48.dp))
 
             // Save Button
             Button(
-                onClick = onSaveClick,
+                onClick = {
+                    val parts = birthDate.split("/")
+                    val isoDob = if (parts.size == 3) "${parts[2]}-${parts[1]}-${parts[0]}" else birthDate
+                    onSaveClick(name, isoDob, profileImageUri)
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp),

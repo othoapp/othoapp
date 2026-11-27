@@ -34,6 +34,17 @@ export class AuthController {
     return await this.authService.googleAuth(idToken, birthDate);
   }
 
+  @Post('update-profile')
+  @HttpCode(HttpStatus.OK)
+  async updateProfile(
+    @Body('email') email: string,
+    @Body('name') name?: string,
+    @Body('birthDate') birthDate?: string,
+    @Body('avatarUrl') avatarUrl?: string
+  ) {
+    return await this.authService.updateProfile(email, name, birthDate, avatarUrl);
+  }
+
   @Post('recover')
   @HttpCode(HttpStatus.OK)
   async recover(@Body('email') email: string) {

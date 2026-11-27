@@ -77,6 +77,7 @@ class MainActivity : ComponentActivity() {
             var currentEmail by remember { mutableStateOf("") }
             var currentUserName by remember { mutableStateOf("") }
             var currentBirthDate by remember { mutableStateOf("") }
+            var currentAvatarUrl by remember { mutableStateOf("") }
             var currentGoogleIdToken by remember { mutableStateOf("") }
             val coroutineScope = rememberCoroutineScope()
 
@@ -236,9 +237,26 @@ class MainActivity : ComponentActivity() {
                             initialName = currentUserName,
                             initialEmail = currentEmail,
                             initialBirthDate = formatIsoToDisplay(currentBirthDate),
+                            initialAvatarUrl = currentAvatarUrl.ifEmpty { null },
                             isDarkTheme = isDarkTheme,
                             onBackClick = { currentScreen = AppScreen.PROFILE },
-                            onSaveClick = { currentScreen = AppScreen.PROFILE }
+                            onSaveClick = { newName, newBirthDate, newAvatarUri ->
+                                currentUserName = newName
+                                currentBirthDate = newBirthDate
+                                coroutineScope.launch {
+                                    val avatarB64 = if (newAvatarUri != null) {
+                                        val b64 = uriToBase64(this@MainActivity, newAvatarUri)
+                                        if (b64 != null) "data:image/jpeg;base64,$b64" else null
+                                    } else {
+                                        currentAvatarUrl
+                                    }
+                                    try {
+                                        if (avatarB64 != null) currentAvatarUrl = avatarB64
+                                        AuthApiClient.updateProfile(currentEmail, newName, newBirthDate, avatarB64)
+                                    } catch (_: Exception) {}
+                                    currentScreen = AppScreen.PROFILE
+                                }
+                            }
                         )
                     }
                     AppScreen.PREMIUM -> {
@@ -367,5 +385,16 @@ private fun formatIsoToDisplay(isoDate: String): String {
         if (parts.size == 3) "${parts[2]}/${parts[1]}/${parts[0]}" else isoDate
     } catch (_: Exception) {
         isoDate
+    }
+}
+
+private fun uriToBase64(context: android.content.Context, uri: android.net.Uri): String? {
+    return try {
+        val inputStream = context.contentResolver.openInputStream(uri) ?: return null
+        val bytes = inputStream.readBytes()
+        inputStream.close()
+        android.util.Base64.encodeToString(bytes, android.util.Base64.DEFAULT)
+    } catch (_: Exception) {
+        null
     }
 }

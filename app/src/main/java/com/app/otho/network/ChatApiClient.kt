@@ -34,11 +34,19 @@ data class AuthRequest(
     val birthDate: String? = null
 )
 
+data class UpdateProfileRequest(
+    val email: String,
+    val name: String? = null,
+    val birthDate: String? = null,
+    val avatarUrl: String? = null
+)
+
 data class AuthUser(
-    val id: Int?,
+    val id: String?,
     val email: String?,
     val name: String?,
-    val avatar_url: String?
+    val avatar_url: String?,
+    val birth_date: String?
 )
 
 data class AuthResponse(
@@ -66,6 +74,9 @@ interface OthoApiService {
 
     @POST("auth/google")
     suspend fun googleAuth(@Body request: AuthRequest): AuthResponse
+
+    @POST("auth/update-profile")
+    suspend fun updateProfile(@Body request: UpdateProfileRequest): AuthResponse
 }
 
 object RetrofitClient {
@@ -131,9 +142,15 @@ object AuthApiClient {
         }
     }
 
-    suspend fun googleAuth(email: String, name: String, idToken: String? = null): AuthResponse {
+    suspend fun googleAuth(email: String, name: String, idToken: String? = null, birthDate: String? = null): AuthResponse {
         return withContext(Dispatchers.IO) {
-            RetrofitClient.apiService.googleAuth(AuthRequest(email, name, null, idToken))
+            RetrofitClient.apiService.googleAuth(AuthRequest(email, name, null, idToken, birthDate))
+        }
+    }
+
+    suspend fun updateProfile(email: String, name: String? = null, birthDate: String? = null, avatarUrl: String? = null): AuthResponse {
+        return withContext(Dispatchers.IO) {
+            RetrofitClient.apiService.updateProfile(UpdateProfileRequest(email, name, birthDate, avatarUrl))
         }
     }
 }
