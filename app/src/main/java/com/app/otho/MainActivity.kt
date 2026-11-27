@@ -232,6 +232,8 @@ class MainActivity : ComponentActivity() {
                     }
                     AppScreen.EDIT_PROFILE -> {
                         EditProfileScreen(
+                            initialName = currentUserName,
+                            initialEmail = currentEmail,
                             isDarkTheme = isDarkTheme,
                             onBackClick = { currentScreen = AppScreen.PROFILE },
                             onSaveClick = { currentScreen = AppScreen.PROFILE }
