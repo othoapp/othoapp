@@ -17,18 +17,10 @@ export class SupabaseService {
   from(table: string, authToken?: string) {
     const buildHeaders = (tokenOverride?: string) => {
       const activeToken = tokenOverride || authToken;
-      const headers: Record<string, string> = {
+      return {
         'apikey': this.key,
+        'Authorization': activeToken ? `Bearer ${activeToken}` : `Bearer ${this.key}`,
       };
-
-      // Adiciona Authorization Bearer somente se o token tiver formato de JWT válido (3 partes separadas por ponto)
-      if (activeToken && activeToken.split('.').length === 3) {
-        headers['Authorization'] = `Bearer ${activeToken}`;
-      } else if (this.key && this.key.split('.').length === 3) {
-        headers['Authorization'] = `Bearer ${this.key}`;
-      }
-
-      return headers;
     };
 
     return {
@@ -59,8 +51,8 @@ export class SupabaseService {
             const errText = await res.text();
             throw new Error(errText);
           }
-          const json = await res.json();
-          return { data: Array.isArray(json) ? json[0] : json, error: null };
+          const created = await res.json();
+          return { data: Array.isArray(created) ? created[0] : created, error: null };
         } catch (err: any) {
           this.logger.error(`Supabase insert error on ${table}: ${err.message}`);
           return { data: null, error: err };
