@@ -104,7 +104,12 @@ class MainActivity : ComponentActivity() {
                                         context = this@MainActivity,
                                         onSuccess = { email, name ->
                                             currentEmail = email
-                                            currentUserName = name
+                                            currentUserName = if (name.isNotBlank()) name else "Usuário Google"
+                                            coroutineScope.launch {
+                                                try {
+                                                    AuthApiClient.googleAuth(email, currentUserName)
+                                                } catch (_: Exception) {}
+                                            }
                                             currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
                                         }
                                     )
@@ -120,10 +125,13 @@ class MainActivity : ComponentActivity() {
                             onBackClick = { currentScreen = AppScreen.AUTH_WELCOME },
                             onContinueClick = { email ->
                                 currentEmail = email
-                                if (email.contains("existe") || email.equals("klebson@email.com", ignoreCase = true)) {
-                                    currentScreen = AppScreen.AUTH_ENTER_PASSWORD
-                                } else {
-                                    currentScreen = AppScreen.AUTH_CREATE_ACCOUNT
+                                coroutineScope.launch {
+                                    val exists = AuthApiClient.checkEmail(email)
+                                    if (exists) {
+                                        currentScreen = AppScreen.AUTH_ENTER_PASSWORD
+                                    } else {
+                                        currentScreen = AppScreen.AUTH_CREATE_ACCOUNT
+                                    }
                                 }
                             }
                         )

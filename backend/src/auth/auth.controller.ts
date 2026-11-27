@@ -5,6 +5,12 @@ import { AuthService } from './auth.service';
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
+  @Post('check-email')
+  @HttpCode(HttpStatus.OK)
+  async checkEmail(@Body('email') email: string) {
+    return await this.authService.checkEmail(email);
+  }
+
   @Post('register')
   @HttpCode(HttpStatus.OK)
   async register(@Body('email') email: string, @Body('name') name: string, @Body('password') password?: string) {
@@ -15,6 +21,12 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async login(@Body('email') email: string, @Body('password') password?: string) {
     return await this.authService.login(email, password);
+  }
+
+  @Post('google')
+  @HttpCode(HttpStatus.OK)
+  async google(@Body('email') email: string, @Body('name') name: string) {
+    return await this.authService.googleAuth(email, name);
   }
 
   @Post('recover')

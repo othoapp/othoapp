@@ -45,15 +45,25 @@ data class AuthResponse(
     val user: AuthUser? = null
 )
 
+data class CheckEmailResponse(
+    val exists: Boolean
+)
+
 interface OthoApiService {
     @POST("chat/message")
     suspend fun sendMessage(@Body request: ChatRequest): ChatResponse
+
+    @POST("auth/check-email")
+    suspend fun checkEmail(@Body request: AuthRequest): CheckEmailResponse
 
     @POST("auth/register")
     suspend fun register(@Body request: AuthRequest): AuthResponse
 
     @POST("auth/login")
     suspend fun login(@Body request: AuthRequest): AuthResponse
+
+    @POST("auth/google")
+    suspend fun googleAuth(@Body request: AuthRequest): AuthResponse
 }
 
 object RetrofitClient {
@@ -96,6 +106,17 @@ object ChatApiClient {
 }
 
 object AuthApiClient {
+    suspend fun checkEmail(email: String): Boolean {
+        return withContext(Dispatchers.IO) {
+            try {
+                val res = RetrofitClient.apiService.checkEmail(AuthRequest(email))
+                res.exists
+            } catch (_: Exception) {
+                false
+            }
+        }
+    }
+
     suspend fun registerUser(email: String, name: String, password: String? = null): AuthResponse {
         return withContext(Dispatchers.IO) {
             RetrofitClient.apiService.register(AuthRequest(email, name, password))
@@ -105,6 +126,12 @@ object AuthApiClient {
     suspend fun loginUser(email: String, password: String? = null): AuthResponse {
         return withContext(Dispatchers.IO) {
             RetrofitClient.apiService.login(AuthRequest(email, password = password))
+        }
+    }
+
+    suspend fun googleAuth(email: String, name: String): AuthResponse {
+        return withContext(Dispatchers.IO) {
+            RetrofitClient.apiService.googleAuth(AuthRequest(email, name))
         }
     }
 }

@@ -7,6 +7,17 @@ export class AuthService {
 
   constructor(private readonly supabaseService: SupabaseService) {}
 
+  async checkEmail(email: string) {
+    try {
+      const { data } = await this.supabaseService.from('users').select('*');
+      const rows = data || [];
+      const exists = rows.some((u: any) => u.email.toLowerCase() === email.toLowerCase());
+      return { exists };
+    } catch (error: any) {
+      return { exists: false };
+    }
+  }
+
   async register(email: string, name: string, password?: string) {
     try {
       const url = this.supabaseService.getUrl();
@@ -52,13 +63,13 @@ export class AuthService {
         });
         if (!authRes.ok) {
           const errData = await authRes.json();
-          return { success: false, message: errData.error_description || 'Credenciais inválidas' };
+          return { success: false, message: errData.error_description || 'E-mail ou senha incorretos' };
         }
       }
 
       const { data } = await this.supabaseService.from('users').select('*');
       const rows = data || [];
-      const user = rows.find((u: any) => u.email === email);
+      const user = rows.find((u: any) => u.email.toLowerCase() === email.toLowerCase());
 
       if (user) {
         this.logger.log(`Login bem-sucedido para: ${email}`);
@@ -69,6 +80,19 @@ export class AuthService {
       return { success: true, user: newUser || { email, name: email.split('@')[0] } };
     } catch (error: any) {
       this.logger.error('Erro no login Supabase:', error);
+      return { success: false, message: error.message };
+    }
+  }
+
+  async googleAuth(email: string, name: string) {
+    try {
+      const { data, error } = await this.supabaseService.from('users').upsert({ email, name: name || email.split('@')[0] }, 'email');
+      if (error) throw error;
+
+      this.logger.log(`Google Auth sincronizado com sucesso para: ${email}`);
+      return { success: true, user: data };
+    } catch (error: any) {
+      this.logger.error('Erro no Google Auth Supabase:', error);
       return { success: false, message: error.message };
     }
   }
