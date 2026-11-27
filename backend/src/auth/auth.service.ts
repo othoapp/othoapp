@@ -29,66 +29,90 @@ export class AuthService {
       const url = this.supabaseService.getUrl();
       const key = this.supabaseService.getKey();
 
-      let supabaseUid: string | null = null;
-      let userToken: string | null = null;
+      if (!password || password.length < 6) {
+        return { success: false, message: 'A senha deve ter pelo menos 6 caracteres.' };
+      }
 
-      if (password) {
-        const adminRes = await fetch(`${url}/auth/v1/admin/users`, {
+      let supabaseUid: string | null = null;
+      let authErrorMessage: string | null = null;
+
+      // 1. Tentar criar via Supabase Admin API (Service Role Key) com auto-confirmação
+      const adminRes = await fetch(`${url}/auth/v1/admin/users`, {
+        method: 'POST',
+        headers: {
+          'apikey': key,
+          'Authorization': `Bearer ${key}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email,
+          password,
+          email_confirm: true,
+          user_metadata: { name },
+        }),
+      });
+
+      if (adminRes.ok) {
+        const adminData = await adminRes.json();
+        supabaseUid = adminData.id || adminData.user?.id || null;
+      } else {
+        const adminErr = await adminRes.json();
+        this.logger.warn(`Admin API signup falhou (${adminRes.status}): ${JSON.stringify(adminErr)}`);
+
+        // 2. Tentar via /auth/v1/signup padrão
+        const signupRes = await fetch(`${url}/auth/v1/signup`, {
           method: 'POST',
           headers: {
             'apikey': key,
             'Authorization': `Bearer ${key}`,
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({
-            email,
-            password,
-            email_confirm: true,
-            user_metadata: { name },
-          }),
+          body: JSON.stringify({ email, password, data: { name } }),
         });
 
-        if (adminRes.ok) {
-          const adminData = await adminRes.json();
-          supabaseUid = adminData.id || adminData.user?.id || null;
+        if (signupRes.ok) {
+          const signupData = await signupRes.json();
+          supabaseUid = signupData.user?.id || signupData.id || null;
         } else {
-          const signupRes = await fetch(`${url}/auth/v1/signup`, {
-            method: 'POST',
-            headers: {
-              'apikey': key,
-              'Authorization': `Bearer ${key}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({ email, password, data: { name } }),
-          });
-          if (signupRes.ok) {
-            const signupData = await signupRes.json();
-            supabaseUid = signupData.user?.id || signupData.id || null;
-            userToken = signupData.access_token || null;
-          }
+          const signupErr = await signupRes.json();
+          authErrorMessage = signupErr.msg || signupErr.error_description || signupErr.message || 'Falha ao criar usuário no Supabase Authentication.';
         }
+      }
+
+      // REGRA DE OURO: SE NÃO FOI CRIADO NO SUPABASE AUTHENTICATION, INTERROMPE O CADASTRO!
+      if (!supabaseUid) {
+        this.logger.error(`Cadastro interrompido: Falha no Supabase Authentication para ${email}: ${authErrorMessage}`);
+        if (authErrorMessage && authErrorMessage.toLowerCase().includes('rate limit')) {
+          return {
+            success: false,
+            message: 'Limite de envio de e-mails do Supabase atingido. Cadastre a chave SUPABASE_SERVICE_ROLE_KEY nas Environment Variables do Render para cadastrar sem limites.',
+          };
+        }
+        return {
+          success: false,
+          message: authErrorMessage || 'Não foi possível cadastrar a conta no Supabase Authentication.',
+        };
       }
 
       const cleanName = (name && name.trim().length > 0 && name !== 'Usuário Google') ? name : email.split('@')[0];
 
+      // 3. Gravar na tabela public.users VINCULADO ao UUID retornado pelo Supabase Auth
       const payload: any = {
         email,
         name: cleanName,
       };
-      if (supabaseUid) {
-        payload.id = supabaseUid;
-      }
+      payload.id = supabaseUid;
       if (birthDate) {
         payload.birth_date = birthDate;
       }
 
-      const { data, error } = await this.supabaseService.from('users').upsert(payload, userToken || undefined);
+      const { data, error } = await this.supabaseService.from('users').upsert(payload, 'email');
       if (error) {
-        this.logger.error(`Erro de criacao na tabela users para ${email}: ${JSON.stringify(error)}`);
+        this.logger.error(`Erro ao gravar perfil public.users para ${email}: ${JSON.stringify(error)}`);
         throw error;
       }
 
-      this.logger.log(`Usuário cadastrado na Table Editor com sucesso: ${email}`);
+      this.logger.log(`Usuário cadastrado com SUCESSO DUPLO em Authentication -> Users (UUID: ${supabaseUid}) e Table Editor -> users!`);
       return { success: true, user: data || payload };
     } catch (error: any) {
       this.logger.error('Erro no registro Supabase:', error);
