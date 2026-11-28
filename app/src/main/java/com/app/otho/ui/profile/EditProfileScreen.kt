@@ -63,21 +63,8 @@ fun EditProfileScreen(
 ) {
     var name by remember { mutableStateOf(initialName) }
     val email by remember { mutableStateOf(initialEmail) }
-    var birthDate by remember { mutableStateOf(initialBirthDate) }
+    val birthDate by remember { mutableStateOf(initialBirthDate) }
     var profileImageUri by remember { mutableStateOf<Uri?>(null) }
-
-    // Memoriza se a data de nascimento pode ser editada (somente se estiver vazia inicialmente)
-    val isBirthDateEditable = remember { initialBirthDate.isBlank() }
-
-    fun formatDob(input: String): String {
-        val digits = input.filter { it.isDigit() }.take(8)
-        val sb = StringBuilder()
-        for (i in digits.indices) {
-            if (i == 2 || i == 4) sb.append('/')
-            sb.append(digits[i])
-        }
-        return sb.toString()
-    }
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -197,14 +184,14 @@ fun EditProfileScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Input Field 3: Data de nascimento (Editable only if initially blank, read-only if filled)
+            // Input Field 3: Data de nascimento (Strictly fixed / Read-only)
             EditProfileField(
                 iconRes = R.drawable.ic_calendar,
                 label = "Data de nascimento",
                 value = birthDate,
-                enabled = isBirthDateEditable,
+                enabled = false,
                 isDarkTheme = isDarkTheme,
-                onValueChange = { birthDate = formatDob(it) }
+                onValueChange = {}
             )
 
             Spacer(modifier = Modifier.height(48.dp))
@@ -301,8 +288,8 @@ fun EditProfileField(
                 }
             }
         }
-            }
-        }
+    }
+}
 
 @Preview(showBackground = true, showSystemUi = true)
 @Composable
