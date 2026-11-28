@@ -457,7 +457,7 @@ private fun uriToBase64(context: android.content.Context, uri: android.net.Uri):
         val inputStream = context.contentResolver.openInputStream(uri) ?: return null
         val bytes = inputStream.readBytes()
         inputStream.close()
-        android.util.Base64.encodeToString(bytes, android.util.Base64.DEFAULT)
+        android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
     } catch (_: Exception) {
         null
     }
