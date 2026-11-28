@@ -1,8 +1,9 @@
-import { Controller, Post, Body, HttpCode, HttpStatus } from '@nestjs/common';
+import { Controller, Post, Body, HttpCode, HttpStatus, Logger } from '@nestjs/common';
 import { AuthService } from './auth.service';
 
 @Controller('auth')
 export class AuthController {
+  private readonly logger = new Logger(AuthController.name);
   constructor(private readonly authService: AuthService) {}
 
   @Post('check-email')
@@ -31,6 +32,7 @@ export class AuthController {
   @Post('google')
   @HttpCode(HttpStatus.OK)
   async google(@Body() body: any) {
+    this.logger.log(`GOOGLE ENDPOINT BODY: ${JSON.stringify(body)}`);
     const email = body?.email || body?.emailAddress || '';
     const name = body?.name || body?.displayName || '';
     const idToken = body?.idToken || body?.id_token || '';
