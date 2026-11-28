@@ -237,6 +237,7 @@ class MainActivity : ComponentActivity() {
                             },
                             userName = currentUserName.substringBefore(" "),
                             userEmail = if (currentEmail.isNotEmpty()) currentEmail else "klebson@email.com",
+                            avatarUrl = currentAvatarUrl.ifEmpty { null },
                             chatHistory = chatHistory,
                             onProfileClick = { currentScreen = AppScreen.PROFILE },
                             onLibraryClick = { currentScreen = AppScreen.LIBRARY },

@@ -37,6 +37,9 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
@@ -57,6 +60,7 @@ fun AppDrawerContent(
     modifier: Modifier = Modifier,
     userName: String = "Klebson",
     userEmail: String = "klebson@email.com",
+    avatarUrl: String? = null,
     isDarkTheme: Boolean = false,
     chatHistory: SnapshotStateList<ChatItem>,
     onProfileClick: () -> Unit = {},
@@ -100,11 +104,29 @@ fun AppDrawerContent(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_user_avatar),
-                            contentDescription = "User Avatar",
-                            modifier = Modifier.size(52.dp)
-                        )
+                        val avatarModel = remember(avatarUrl) {
+                            when {
+                                avatarUrl.isNullOrBlank() -> null
+                                avatarUrl.startsWith("http") || avatarUrl.startsWith("data:") -> avatarUrl
+                                else -> "data:image/png;base64,$avatarUrl"
+                            }
+                        }
+                        if (avatarModel != null) {
+                            AsyncImage(
+                                model = avatarModel,
+                                contentDescription = "User Avatar",
+                                modifier = Modifier
+                                    .size(52.dp)
+                                    .clip(CircleShape),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_user_avatar),
+                                contentDescription = "User Avatar",
+                                modifier = Modifier.size(52.dp)
+                            )
+                        }
                         Spacer(modifier = Modifier.width(16.dp))
                         Column {
                             Text(

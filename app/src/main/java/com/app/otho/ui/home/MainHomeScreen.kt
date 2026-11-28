@@ -223,6 +223,7 @@ fun MainHomeScreen(
     modifier: Modifier = Modifier,
     userName: String = "Klebson",
     userEmail: String = "klebson@email.com",
+    avatarUrl: String? = null,
     isDarkTheme: Boolean = false,
     textSize: String = "Regular",
     initialMessages: List<ChatMessage> = emptyList(),
@@ -351,6 +352,7 @@ fun MainHomeScreen(
                 AppDrawerContent(
                     userName = userName,
                     userEmail = userEmail,
+                    avatarUrl = avatarUrl,
                     isDarkTheme = isDarkTheme,
                     chatHistory = chatHistory,
                     onProfileClick = {
