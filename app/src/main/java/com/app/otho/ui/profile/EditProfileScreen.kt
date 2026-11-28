@@ -55,7 +55,7 @@ fun EditProfileScreen(
     modifier: Modifier = Modifier,
     initialName: String = "Klebson",
     initialEmail: String = "klebson@email.com",
-    initialBirthDate: String = "15/05/2003",
+    initialBirthDate: String = "",
     initialAvatarUrl: String? = null,
     isDarkTheme: Boolean = true,
     onBackClick: () -> Unit = {},
@@ -63,8 +63,18 @@ fun EditProfileScreen(
 ) {
     var name by remember { mutableStateOf(initialName) }
     val email by remember { mutableStateOf(initialEmail) }
-    val birthDate by remember { mutableStateOf(initialBirthDate) }
+    var birthDate by remember { mutableStateOf(initialBirthDate) }
     var profileImageUri by remember { mutableStateOf<Uri?>(null) }
+
+    fun formatDob(input: String): String {
+        val digits = input.filter { it.isDigit() }.take(8)
+        val sb = StringBuilder()
+        for (i in digits.indices) {
+            if (i == 2 || i == 4) sb.append('/')
+            sb.append(digits[i])
+        }
+        return sb.toString()
+    }
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -184,14 +194,14 @@ fun EditProfileScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Input Field 3: Data de nascimento (Read-only / Non-editable)
+            // Input Field 3: Data de nascimento (Editable if empty, read-only if filled)
             EditProfileField(
                 iconRes = R.drawable.ic_calendar,
                 label = "Data de nascimento",
                 value = birthDate,
-                enabled = false,
+                enabled = birthDate.isBlank(),
                 isDarkTheme = isDarkTheme,
-                onValueChange = {}
+                onValueChange = { birthDate = formatDob(it) }
             )
 
             Spacer(modifier = Modifier.height(48.dp))
@@ -280,10 +290,10 @@ fun EditProfileField(
                     )
                 } else {
                     Text(
-                        text = value,
+                        text = value.ifBlank { "Não informada" },
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
-                        color = subTextColor
+                        color = if (value.isBlank()) subTextColor else textColor
                     )
                 }
             }
