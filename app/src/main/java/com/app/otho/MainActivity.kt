@@ -206,7 +206,7 @@ class MainActivity : ComponentActivity() {
                             onContinueClick = { name, birthDate ->
                                 coroutineScope.launch {
                                     try {
-                                        val res = AuthApiClient.googleAuth(currentGoogleIdToken, birthDate)
+                                        val res = AuthApiClient.googleAuth(currentEmail, name, currentGoogleIdToken, birthDate)
                                         if (res.success) {
                                             currentUserName = res.user?.name ?: name
                                             currentBirthDate = res.user?.birth_date ?: birthDate
