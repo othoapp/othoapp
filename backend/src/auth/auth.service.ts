@@ -9,16 +9,10 @@ export class AuthService {
 
   async checkEmail(email: string) {
     try {
-      const url = this.supabaseService.getUrl();
-      const key = this.supabaseService.getKey();
-      const res = await fetch(`${url}/rest/v1/users?email=eq.${encodeURIComponent(email)}&select=email`, {
-        headers: {
-          'apikey': key,
-          'Authorization': `Bearer ${key}`,
-        },
-      });
-      const rows = await res.json();
-      return { exists: Array.isArray(rows) && rows.length > 0 };
+      const { data: userRows } = await this.supabaseService.from('users').select('email');
+      const rows = Array.isArray(userRows) ? userRows : [];
+      const exists = rows.some((u: any) => u.email && u.email.toLowerCase() === email.toLowerCase());
+      return { exists };
     } catch (error: any) {
       return { exists: false };
     }
@@ -34,7 +28,7 @@ export class AuthService {
       let authErrorMessage: string | null = null;
 
       if (password) {
-        // 1. Criar e auto-confirmar e-mail no Supabase Auth usando a Admin API
+        // 1. Criar e auto-confirmar e-mail no Supabase Auth usando a Admin API (Service Role Key)
         const adminRes = await fetch(`${url}/auth/v1/admin/users`, {
           method: 'POST',
           headers: {
@@ -92,11 +86,12 @@ export class AuthService {
 
       const cleanName = (name && name.trim().length > 0 && name !== 'Usuário Google') ? name : email.split('@')[0];
 
-      // 2. Gravar na tabela public.users (omitindo id para evitar conflito de tipo INTEGER vs UUID)
+      // 2. Gravar na tabela public.users VINCULADO ao UUID retornado pelo Supabase Auth
       const payload: any = {
         email,
         name: cleanName,
       };
+      payload.id = supabaseUid;
       if (birthDate) {
         payload.birth_date = birthDate;
       }
@@ -107,7 +102,7 @@ export class AuthService {
         throw error;
       }
 
-      this.logger.log(`Usuário cadastrado com SUCESSO DUPLO em Authentication -> Users (UUID: ${supabaseUid}) e Table Editor -> users!`);
+      this.logger.log(`Usuário cadastrado na Table Editor com sucesso: ${email}`);
       return { success: true, user: data || payload };
     } catch (error: any) {
       this.logger.error('Erro no registro Supabase:', error);
@@ -121,9 +116,10 @@ export class AuthService {
       const key = this.supabaseService.getKey();
 
       if (!password) {
-        return { success: false, message: 'Senha é obrigatória para elogin.' };
+        return { success: false, message: 'Senha é obrigatória para o login.' };
       }
 
+      // 1. Validação obrigatória da senha no Supabase Auth
       const authRes = await fetch(`${url}/auth/v1/token?grant_type=password`, {
         method: 'POST',
         headers: {
@@ -149,14 +145,10 @@ export class AuthService {
       const authUser = authData.user;
       const userToken = authData.access_token;
 
-      const userRes = await fetch(`${url}/rest/v1/users?email=eq.${encodeURIComponent(email)}&select=*`, {
-        headers: {
-          'apikey': key,
-          'Authorization': userToken ? `Bearer ${userToken}` : `Bearer ${key}`,
-        },
-      });
-      const userRows = await userRes.json();
-      let user = Array.isArray(userRows) && userRows.length > 0 ? userRows[0] : null;
+      // 2. Buscar perfil na tabela public.users através do SupabaseService (sem erro de cabeçalho PGRST301)
+      const { data: userRows } = await this.supabaseService.from('users', userToken).select('*');
+      const rows = Array.isArray(userRows) ? userRows : [];
+      let user = rows.find((u: any) => u.email && u.email.toLowerCase() === email.toLowerCase());
 
       const fallbackName = authUser?.user_metadata?.full_name || email.split('@')[0];
       if (!user || !user.name) {
@@ -166,12 +158,15 @@ export class AuthService {
           birth_date: user?.birth_date || null,
           avatar_url: user?.avatar_url || null,
         };
+        if (authUser?.id) {
+          newPayload.id = authUser.id;
+        }
 
         const { data: newUser } = await this.supabaseService.from('users').upsert(newPayload, userToken);
         user = newUser || newPayload;
       }
 
-      this.logger.log(`Login bem-sucedido para: ${email}`);
+      this.logger.log(`Login bem-sucedido no Supabase para: ${email} (Nome: ${user.name}, Nascimento: ${user.birth_date})`);
       return { success: true, user, token: authData.access_token };
     } catch (error: any) {
       this.logger.error('Erro no login Supabase:', error);
@@ -210,21 +205,18 @@ export class AuthService {
         return { success: false, message: 'Dados de usuário inválidos retornados pelo Supabase Auth.' };
       }
 
+      const uid = supabaseUser.id;
       const email = supabaseUser.email;
       const metadata = supabaseUser.user_metadata || {};
       const name = metadata.full_name || metadata.name || email.split('@')[0];
       const avatarUrl = metadata.avatar_url || metadata.picture || null;
 
-      const userRes = await fetch(`${url}/rest/v1/users?email=eq.${encodeURIComponent(email)}&select=*`, {
-        headers: {
-          'apikey': key,
-          'Authorization': userToken ? `Bearer ${userToken}` : `Bearer ${key}`,
-        },
-      });
-      const userRows = await userRes.json();
-      const existingUser = Array.isArray(userRows) && userRows.length > 0 ? userRows[0] : null;
+      const { data: userRows } = await this.supabaseService.from('users', userToken).select('*');
+      const rows = Array.isArray(userRows) ? userRows : [];
+      const existingUser = rows.find((u: any) => u.email && u.email.toLowerCase() === email.toLowerCase());
 
       const userPayload: any = {
+        id: uid,
         email: email,
         name: (existingUser?.name && existingUser.name !== 'Usuário Google') ? existingUser.name : name,
         avatar_url: avatarUrl || existingUser?.avatar_url || null,
@@ -249,19 +241,14 @@ export class AuthService {
 
   async updateProfile(email: string, name?: string, birthDate?: string, avatarUrl?: string) {
     try {
-      const url = this.supabaseService.getUrl();
-      const key = this.supabaseService.getKey();
-
-      const userRes = await fetch(`${url}/rest/v1/users?email=eq.${encodeURIComponent(email)}&select=*`, {
-        headers: {
-          'apikey': key,
-          'Authorization': `Bearer ${key}`,
-        },
-      });
-      const userRows = await userRes.json();
-      const existingUser = Array.isArray(userRows) && userRows.length > 0 ? userRows[0] : null;
+      const { data: userRows } = await this.supabaseService.from('users').select('*');
+      const rows = Array.isArray(userRows) ? userRows : [];
+      const existingUser = rows.find((u: any) => u.email && u.email.toLowerCase() === email.toLowerCase());
 
       const payload: any = { email };
+      if (existingUser?.id) {
+        payload.id = existingUser.id;
+      }
       payload.name = name !== undefined ? name : (existingUser?.name || email.split('@')[0]);
       payload.birth_date = birthDate !== undefined ? birthDate : (existingUser?.birth_date || null);
       payload.avatar_url = avatarUrl !== undefined ? avatarUrl : (existingUser?.avatar_url || null);
