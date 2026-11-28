@@ -30,8 +30,12 @@ export class AuthController {
 
   @Post('google')
   @HttpCode(HttpStatus.OK)
-  async google(@Body('idToken') idToken: string, @Body('birthDate') birthDate?: string) {
-    return await this.authService.googleAuth(idToken, birthDate);
+  async google(@Body() body: any) {
+    const email = body?.email || body?.emailAddress || '';
+    const name = body?.name || body?.displayName || '';
+    const idToken = body?.idToken || body?.id_token || '';
+    const birthDate = body?.birthDate || body?.birth_date || '';
+    return await this.authService.googleAuth(email, name, idToken, birthDate);
   }
 
   @Post('update-profile')
