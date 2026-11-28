@@ -9,19 +9,10 @@ export class AuthService {
 
   async checkEmail(email: string) {
     try {
-      const url = this.supabaseService.getUrl();
-      const key = this.supabaseService.getKey();
-      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
-      const headers: Record<string, string> = { 'apikey': key };
-      if (serviceKey && serviceKey.split('.').length === 3) {
-        headers['Authorization'] = `Bearer ${serviceKey}`;
-      }
-
-      const res = await fetch(`${url}/rest/v1/users?email=eq.${encodeURIComponent(email)}&select=email`, {
-        headers: headers,
-      });
-      const rows = await res.json();
-      return { exists: Array.isArray(rows) && rows.length > 0 };
+      const { data: userRows } = await this.supabaseService.from('users').select('email');
+      const rows = Array.isArray(userRows) ? userRows : [];
+      const exists = rows.some((u: any) => u.email && u.email.toLowerCase() === email.toLowerCase());
+      return { exists };
     } catch (error: any) {
       return { exists: false };
     }
@@ -95,7 +86,7 @@ export class AuthService {
 
       const cleanName = (name && name.trim().length > 0 && name !== 'Usuário Google') ? name : email.split('@')[0];
 
-      // 2. Gravar na tabela public.users
+      // 2. Gravar perfil na tabela public.users
       const payload: any = {
         email,
         name: cleanName,
@@ -151,34 +142,33 @@ export class AuthService {
 
       const authData = await authRes.json();
       const authUser = authData.user;
+      const userToken = authData.access_token;
 
-      // 2. Buscar perfil na tabela public.users usando chave de serviço administrativa (para garantir leitura de name e birth_date)
-      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
-      const headers: Record<string, string> = { 'apikey': key };
-      if (serviceKey && serviceKey.split('.').length === 3) {
-        headers['Authorization'] = `Bearer ${serviceKey}`;
-      }
+      // 2. Buscar perfil existente na tabela public.users
+      const { data: userRows } = await this.supabaseService.from('users', userToken).select('*');
+      const rows = Array.isArray(userRows) ? userRows : [];
+      let user = rows.find((u: any) => u.email && u.email.toLowerCase() === email.toLowerCase());
 
-      const userRes = await fetch(`${url}/rest/v1/users?email=eq.${encodeURIComponent(email)}&select=*`, {
-        headers: headers,
-      });
-      const userRows = await userRes.json();
-      let user = Array.isArray(userRows) && userRows.length > 0 ? userRows[0] : null;
+      const metadataName = authUser?.user_metadata?.name || authUser?.user_metadata?.full_name;
+      const emailPrefix = email.split('@')[0];
 
-      const fallbackName = authUser?.user_metadata?.name || authUser?.user_metadata?.full_name || email.split('@')[0];
+      // Se o usuário não existe ou se o nome gravado anteriormente é apenas o prefixo do e-mail, atualiza para o nome real dos metadados
+      if (!user || !user.name || user.name === emailPrefix) {
+        const cleanName = (metadataName && metadataName.trim().length > 0 && metadataName !== emailPrefix)
+          ? metadataName
+          : (user?.name && user.name !== emailPrefix ? user.name : emailPrefix);
 
-      if (!user || !user.name || !user.birth_date) {
         const newPayload: any = {
           email,
-          name: (user && user.name) ? user.name : fallbackName,
-          birth_date: (user && user.birth_date) ? user.birth_date : null,
-          avatar_url: (user && user.avatar_url) ? user.avatar_url : null,
+          name: cleanName,
+          birth_date: user?.birth_date || null,
+          avatar_url: user?.avatar_url || null,
         };
         if (authUser?.id) {
           newPayload.id = authUser.id;
         }
 
-        const { data: newUser } = await this.supabaseService.from('users').upsert(newPayload);
+        const { data: newUser } = await this.supabaseService.from('users', userToken).upsert(newPayload);
         user = newUser || newPayload;
       }
 
@@ -227,17 +217,9 @@ export class AuthService {
       const name = metadata.full_name || metadata.name || email.split('@')[0];
       const avatarUrl = metadata.avatar_url || metadata.picture || null;
 
-      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
-      const headers: Record<string, string> = { 'apikey': key };
-      if (serviceKey && serviceKey.split('.').length === 3) {
-        headers['Authorization'] = `Bearer ${serviceKey}`;
-      }
-
-      const userRes = await fetch(`${url}/rest/v1/users?email=eq.${encodeURIComponent(email)}&select=*`, {
-        headers: headers,
-      });
-      const userRows = await userRes.json();
-      const existingUser = Array.isArray(userRows) && userRows.length > 0 ? userRows[0] : null;
+      const { data: userRows } = await this.supabaseService.from('users', userToken).select('*');
+      const rows = Array.isArray(userRows) ? userRows : [];
+      const existingUser = rows.find((u: any) => u.email && u.email.toLowerCase() === email.toLowerCase());
 
       const userPayload: any = {
         email: email,
@@ -264,20 +246,9 @@ export class AuthService {
 
   async updateProfile(email: string, name?: string, birthDate?: string, avatarUrl?: string) {
     try {
-      const url = this.supabaseService.getUrl();
-      const key = this.supabaseService.getKey();
-
-      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
-      const headers: Record<string, string> = { 'apikey': key };
-      if (serviceKey && serviceKey.split('.').length === 3) {
-        headers['Authorization'] = `Bearer ${serviceKey}`;
-      }
-
-      const userRes = await fetch(`${url}/rest/v1/users?email=eq.${encodeURIComponent(email)}&select=*`, {
-        headers: headers,
-      });
-      const userRows = await userRes.json();
-      const existingUser = Array.isArray(userRows) && userRows.length > 0 ? userRows[0] : null;
+      const { data: userRows } = await this.supabaseService.from('users').select('*');
+      const rows = Array.isArray(userRows) ? userRows : [];
+      const existingUser = rows.find((u: any) => u.email && u.email.toLowerCase() === email.toLowerCase());
 
       const payload: any = { email };
       payload.name = name !== undefined ? name : (existingUser?.name || email.split('@')[0]);
