@@ -66,6 +66,9 @@ fun EditProfileScreen(
     var birthDate by remember { mutableStateOf(initialBirthDate) }
     var profileImageUri by remember { mutableStateOf<Uri?>(null) }
 
+    // Memoriza se a data de nascimento pode ser editada (somente se estiver vazia inicialmente)
+    val isBirthDateEditable = remember { initialBirthDate.isBlank() }
+
     fun formatDob(input: String): String {
         val digits = input.filter { it.isDigit() }.take(8)
         val sb = StringBuilder()
@@ -194,12 +197,12 @@ fun EditProfileScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Input Field 3: Data de nascimento (Editable if empty, read-only if filled)
+            // Input Field 3: Data de nascimento (Editable only if initially blank, read-only if filled)
             EditProfileField(
                 iconRes = R.drawable.ic_calendar,
                 label = "Data de nascimento",
                 value = birthDate,
-                enabled = birthDate.isBlank(),
+                enabled = isBirthDateEditable,
                 isDarkTheme = isDarkTheme,
                 onValueChange = { birthDate = formatDob(it) }
             )
@@ -298,8 +301,8 @@ fun EditProfileField(
                 }
             }
         }
-    }
-}
+            }
+        }
 
 @Preview(showBackground = true, showSystemUi = true)
 @Composable
