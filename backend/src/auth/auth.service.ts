@@ -28,7 +28,7 @@ export class AuthService {
       let authErrorMessage: string | null = null;
 
       if (password) {
-        // 1. Criar e auto-confirmar e-mail no Supabase Auth usando a Admin API (Service Role Key)
+        // 1. Criar e auto-confirmar e-mail no Supabase Auth usando a Admin API
         const adminRes = await fetch(`${url}/auth/v1/admin/users`, {
           method: 'POST',
           headers: {
@@ -86,7 +86,7 @@ export class AuthService {
 
       const cleanName = (name && name.trim().length > 0 && name !== 'Usuário Google') ? name : email.split('@')[0];
 
-      // 2. Gravar na tabela public.users
+      // 2. Gravar perfil na tabela public.users utilizando o token de sessão do usuário
       const payload: any = {
         email,
         name: cleanName,
@@ -95,13 +95,13 @@ export class AuthService {
         payload.birth_date = birthDate;
       }
 
-      const { data, error } = await this.supabaseService.from('users').upsert(payload, userToken || undefined);
+      const { data, error } = await this.supabaseService.from('users', userToken || undefined).upsert(payload);
       if (error) {
         this.logger.error(`Erro ao gravar perfil public.users para ${email}: ${JSON.stringify(error)}`);
         throw error;
       }
 
-      this.logger.log(`Usuário cadastrado com sucesso: ${email} (Nome: ${cleanName}, Nascimento: ${birthDate})`);
+      this.logger.log(`Usuário cadastrado com sucesso no Supabase Auth e public.users: ${email}`);
       return { success: true, user: data || payload };
     } catch (error: any) {
       this.logger.error('Erro no registro Supabase:', error);
@@ -144,22 +144,21 @@ export class AuthService {
       const authUser = authData.user;
       const userToken = authData.access_token;
 
-      // 2. Buscar perfil existente na tabela public.users
+      // 2. Buscar perfil na tabela public.users utilizando o token do usuário autenticado
       const { data: userRows } = await this.supabaseService.from('users', userToken).select('*');
       const rows = Array.isArray(userRows) ? userRows : [];
       let user = rows.find((u: any) => u.email && u.email.toLowerCase() === email.toLowerCase());
 
-      if (!user) {
-        const fallbackName = authUser?.user_metadata?.full_name || email.split('@')[0];
+      const fallbackName = authUser?.user_metadata?.full_name || email.split('@')[0];
+      if (!user || !user.name) {
         const newPayload: any = {
           email,
-          name: fallbackName,
+          name: user?.name || fallbackName,
+          birth_date: user?.birth_date || null,
+          avatar_url: user?.avatar_url || null,
         };
-        if (authUser?.id) {
-          newPayload.id = authUser.id;
-        }
 
-        const { data: newUser } = await this.supabaseService.from('users').upsert(newPayload, userToken);
+        const { data: newUser } = await this.supabaseService.from('users', userToken).upsert(newPayload);
         user = newUser || newPayload;
       }
 
@@ -219,7 +218,7 @@ export class AuthService {
         birth_date: birthDate || existingUser?.birth_date || null,
       };
 
-      const { data, error } = await this.supabaseService.from('users').upsert(userPayload, userToken);
+      const { data, error } = await this.supabaseService.from('users', userToken).upsert(userPayload);
       if (error) throw error;
 
       this.logger.log(`Google Auth concluído com sucesso para ${email}`);
@@ -242,9 +241,6 @@ export class AuthService {
       const existingUser = rows.find((u: any) => u.email && u.email.toLowerCase() === email.toLowerCase());
 
       const payload: any = { email };
-      if (existingUser?.id) {
-        payload.id = existingUser.id;
-      }
       payload.name = name !== undefined ? name : (existingUser?.name || email.split('@')[0]);
       payload.birth_date = birthDate !== undefined ? birthDate : (existingUser?.birth_date || null);
       payload.avatar_url = avatarUrl !== undefined ? avatarUrl : (existingUser?.avatar_url || null);

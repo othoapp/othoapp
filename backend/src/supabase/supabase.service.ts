@@ -14,20 +14,18 @@ export class SupabaseService {
     return this.key;
   }
 
-  from(table: string, authToken?: string) {
-    const buildHeaders = (tokenOverride?: string) => {
-      const activeToken = tokenOverride || authToken;
-      return {
-        'apikey': this.key,
-        'Authorization': activeToken ? `Bearer ${activeToken}` : `Bearer ${this.key}`,
-      };
+  from(table: string, userToken?: string) {
+    const bearer = userToken ? `Bearer ${userToken}` : `Bearer ${this.key}`;
+    const headers: Record<string, string> = {
+      'apikey': this.key,
+      'Authorization': bearer,
     };
 
     return {
       select: async (query = '*') => {
         try {
           const res = await fetch(`${this.url}/rest/v1/${table}?select=${query}`, {
-            headers: buildHeaders(),
+            headers,
           });
           if (!res.ok) throw new Error(await res.text());
           return { data: await res.json(), error: null };
@@ -36,69 +34,39 @@ export class SupabaseService {
           return { data: null, error: err };
         }
       },
-      insert: async (data: any, authTokenOverride?: string) => {
+      insert: async (data: any) => {
         try {
           const res = await fetch(`${this.url}/rest/v1/${table}`, {
             method: 'POST',
             headers: {
-              ...buildHeaders(authTokenOverride),
+              ...headers,
               'Content-Type': 'application/json',
               'Prefer': 'return=representation',
             },
             body: JSON.stringify(data),
           });
-          if (!res.ok) {
-            const errText = await res.text();
-            throw new Error(errText);
-          }
-          const created = await res.json();
-          return { data: Array.isArray(created) ? created[0] : created, error: null };
+          if (!res.ok) throw new Error(await res.text());
+          const json = await res.json();
+          return { data: Array.isArray(json) ? json[0] : json, error: null };
         } catch (err: any) {
           this.logger.error(`Supabase insert error on ${table}: ${err.message}`);
           return { data: null, error: err };
         }
       },
-      upsert: async (data: any, authTokenOverride?: string) => {
+      upsert: async (data: any) => {
         try {
-          const headers = buildHeaders(authTokenOverride);
-          const checkRes = await fetch(`${this.url}/rest/v1/${table}?email=eq.${encodeURIComponent(data.email)}&select=*`, {
-            headers: headers,
+          const res = await fetch(`${this.url}/rest/v1/${table}?on_conflict=email`, {
+            method: 'POST',
+            headers: {
+              ...headers,
+              'Content-Type': 'application/json',
+              'Prefer': 'resolution=merge-duplicates,return=representation',
+            },
+            body: JSON.stringify(data),
           });
-          const checkRows = await checkRes.json();
-
-          if (Array.isArray(checkRows) && checkRows.length > 0) {
-            const patchRes = await fetch(`${this.url}/rest/v1/${table}?email=eq.${encodeURIComponent(data.email)}`, {
-              method: 'PATCH',
-              headers: {
-                ...headers,
-                'Content-Type': 'application/json',
-                'Prefer': 'return=representation',
-              },
-              body: JSON.stringify(data),
-            });
-            if (!patchRes.ok) {
-              const patchErr = await patchRes.text();
-              throw new Error(patchErr);
-            }
-            const patched = await patchRes.json();
-            return { data: Array.isArray(patched) ? patched[0] : patched, error: null };
-          } else {
-            const insertRes = await fetch(`${this.url}/rest/v1/${table}`, {
-              method: 'POST',
-              headers: {
-                ...headers,
-                'Content-Type': 'application/json',
-                'Prefer': 'return=representation',
-              },
-              body: JSON.stringify(data),
-            });
-            if (!insertRes.ok) {
-              const insertErr = await insertRes.text();
-              throw new Error(insertErr);
-            }
-            const created = await insertRes.json();
-            return { data: Array.isArray(created) ? created[0] : created, error: null };
-          }
+          if (!res.ok) throw new Error(await res.text());
+          const json = await res.json();
+          return { data: Array.isArray(json) ? json[0] : json, error: null };
         } catch (err: any) {
           this.logger.error(`Supabase upsert error on ${table}: ${err.message}`);
           return { data: null, error: err };
