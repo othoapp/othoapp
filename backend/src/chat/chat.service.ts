@@ -490,22 +490,35 @@ export class ChatService {
     }
   }
 
-  async clearAllChats() {
+  async clearAllChats(userEmail?: string) {
     try {
+      if (!userEmail) {
+        return { success: false, message: 'E-mail do usuário não fornecido.' };
+      }
       const url = this.supabaseService.getUrl();
       const key = this.supabaseService.getKey();
-      await fetch(`${url}/rest/v1/messages`, {
-        method: 'DELETE',
+
+      const chatsRes = await fetch(`${url}/rest/v1/chats?email=eq.${encodeURIComponent(userEmail)}&select=id`, {
         headers: { 'apikey': key, 'Authorization': `Bearer ${key}` },
       });
-      await fetch(`${url}/rest/v1/chats`, {
-        method: 'DELETE',
-        headers: { 'apikey': key, 'Authorization': `Bearer ${key}` },
-      });
-      this.logger.log('Todo o historico de chats e mensagens foi limpo do Supabase.');
+      const chats = await chatsRes.json();
+      if (Array.isArray(chats)) {
+        for (const chat of chats) {
+          await fetch(`${url}/rest/v1/messages?chat_id=eq.${chat.id}`, {
+            method: 'DELETE',
+            headers: { 'apikey': key, 'Authorization': `Bearer ${key}` },
+          });
+        }
+        await fetch(`${url}/rest/v1/chats?email=eq.${encodeURIComponent(userEmail)}`, {
+          method: 'DELETE',
+          headers: { 'apikey': key, 'Authorization': `Bearer ${key}` },
+        });
+      }
+
+      this.logger.log(`Histórico limpo no Supabase apenas para o usuário: ${userEmail}`);
       return { success: true };
     } catch (err: any) {
-      this.logger.error(`Erro ao limpar historico no Supabase: ${err.message}`);
+      this.logger.error(`Erro ao limpar histórico no Supabase: ${err.message}`);
       return { success: false, message: err.message };
     }
   }
