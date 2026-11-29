@@ -95,12 +95,11 @@ export class AuthService {
 
       const cleanName = (name && name.trim().length > 0 && name !== 'Usuário Google') ? name : email.split('@')[0];
 
-      // 2. Gravar na tabela public.users
+      // 2. Gravar perfil na tabela public.users
       const payload: any = {
         email,
         name: cleanName,
       };
-      payload.id = supabaseUid;
       if (birthDate) {
         payload.birth_date = birthDate;
       }
@@ -173,9 +172,6 @@ export class AuthService {
           birth_date: user?.birth_date || null,
           avatar_url: user?.avatar_url || null,
         };
-        if (authUser?.id) {
-          newPayload.id = authUser.id;
-        }
 
         const { data: newUser } = await this.supabaseService.from('users', userToken).upsert(newPayload);
         user = newUser || newPayload;
@@ -267,15 +263,12 @@ export class AuthService {
 
       const cleanName = (realName && realName.trim().length > 0 && realName !== 'Usuário Google') ? realName : realEmail.split('@')[0];
 
-      // 3. Persistir na tabela public.users
+      // 3. Persistir na tabela public.users (omitindo id UUID para evitar erro 22P02)
       const userPayload: any = {
         email: realEmail,
         name: cleanName,
         avatar_url: realAvatarUrl,
       };
-      if (supabaseUid) {
-        userPayload.id = supabaseUid;
-      }
       if (birthDate) {
         userPayload.birth_date = birthDate;
       }
@@ -283,7 +276,7 @@ export class AuthService {
       const { data, error } = await this.supabaseService.from('users').upsert(userPayload);
       if (error) throw error;
 
-      this.logger.log(`Google Auth concluído com sucesso com provedor 'google' para ${realEmail} (UID: ${supabaseUid})`);
+      this.logger.log(`Google Auth concluído com sucesso para ${realEmail} (UID: ${supabaseUid})`);
       return {
         success: true,
         user: data || userPayload,
@@ -301,9 +294,6 @@ export class AuthService {
       const existingUser = rows.find((u: any) => u.email && u.email.toLowerCase() === email.toLowerCase());
 
       const payload: any = { email };
-      if (existingUser?.id) {
-        payload.id = existingUser.id;
-      }
       payload.name = name !== undefined ? name : (existingUser?.name || email.split('@')[0]);
       payload.birth_date = birthDate !== undefined ? birthDate : (existingUser?.birth_date || null);
       payload.avatar_url = avatarUrl !== undefined ? avatarUrl : (existingUser?.avatar_url || null);
