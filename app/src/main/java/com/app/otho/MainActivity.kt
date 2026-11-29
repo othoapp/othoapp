@@ -28,6 +28,7 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.app.otho.network.ChatApiClient
 import com.app.otho.network.AuthApiClient
+import com.app.otho.data.ChatHistoryManager
 import com.app.otho.ui.auth.AuthScreen
 import com.app.otho.ui.auth.EnterEmailScreen
 import com.app.otho.ui.auth.EnterPasswordScreen
@@ -95,19 +96,17 @@ class MainActivity : ComponentActivity() {
             var currentGoogleIdToken by remember { mutableStateOf("") }
             val coroutineScope = rememberCoroutineScope()
 
+            val savedLocalChats = remember { ChatHistoryManager.loadLocalChats(this@MainActivity) }
             val chatHistory = remember {
-                mutableStateListOf(
-                    ChatItem("1", "Nova conversa"),
-                    ChatItem("2", "Como criar um app?"),
-                    ChatItem("3", "Cuidados com o celular"),
-                    ChatItem("4", "Dicas de marketing"),
-                    ChatItem("5", "Ideias de negócio"),
-                    ChatItem("6", "Ajuda no código"),
-                    ChatItem("7", "Planejamento da loja"),
-                    ChatItem("8", "Investimentos"),
-                    ChatItem("9", "Tecnologia e IA"),
-                    ChatItem("10", "Desenvolvimento mobile")
-                )
+                val list = mutableStateListOf<ChatItem>()
+                if (savedLocalChats.isNotEmpty()) {
+                    for (c in savedLocalChats) {
+                        list.add(ChatItem(c.id, c.title, c.isPinned))
+                    }
+                } else {
+                    list.add(ChatItem("1", "Nova conversa"))
+                }
+                list
             }
 
             OthoTheme(darkTheme = isDarkTheme) {
