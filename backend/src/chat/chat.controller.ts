@@ -10,8 +10,11 @@ export class ChatController {
   async sendMessage(
     @Body('message') message: string,
     @Body('imageBase64') imageBase64?: string,
+    @Body('chatId') chatId?: string,
+    @Body('userEmail') userEmail?: string,
+    @Body('aiId') aiId?: string,
   ) {
-    return await this.chatService.handleMessage(message, imageBase64);
+    return await this.chatService.handleMessage(message, imageBase64, chatId, userEmail, aiId);
   }
 
   @Get('status')

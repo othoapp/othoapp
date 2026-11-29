@@ -1,6 +1,6 @@
 # Tasks
 
-- `[/]` Task 1: Add Room dependencies and create database entities (`ChatEntity`, `MessageEntity`), DAOs, and `ChatDatabase`
-- `[ ]` Task 2: Implement `ChatRepository` for local storage, Supabase sync, offline queue, deletion, renaming, and pinning
-- `[ ]` Task 3: Integrate `ChatRepository` into `MainActivity`, `MainHomeScreen`, `AppDrawerContent`, and `RecentesScreen`
-- `[ ]` Task 4: Verify build, local persistence, Supabase backup sync, and chat management operations
+- `[x]` Task 1: Add JSON local storage manager (`ChatHistoryManager`)
+- `[x]` Task 2: Implement local persistence and session handling
+- `[x]` Task 3: Integrate with MainActivity and Chat history UI
+- `[x]` Task 4: Verify build, local persistence, and chat operations

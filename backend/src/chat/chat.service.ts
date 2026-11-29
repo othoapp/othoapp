@@ -22,7 +22,7 @@ export class ChatService {
 
   constructor(private readonly supabaseService: SupabaseService) {}
 
-  async handleMessage(message: string, imageBase64?: string): Promise<ChatResponseData> {
+  async handleMessage(message: string, imageBase64?: string, chatId?: string, userEmail?: string, aiId?: string): Promise<ChatResponseData> {
     const openRouterApiKey = (process.env.Open_Router || process.env.OPENROUTER_API_KEY || '').trim();
 
     if (!openRouterApiKey || openRouterApiKey === '' || openRouterApiKey.includes('sua_chave')) {
@@ -128,11 +128,33 @@ export class ChatService {
 
     // Salvar conversa e mensagens no Supabase
     try {
-      const chatId = 'default_chat';
-      await this.supabaseService.from('chats').upsert({ id: chatId, title: cleanMessage.substring(0, 30) || 'Nova conversa', is_pinned: false });
-      await this.supabaseService.from('messages').insert({ chat_id: chatId, is_user: true, text: cleanMessage });
-      await this.supabaseService.from('messages').insert({ chat_id: chatId, is_user: false, text: responseData.reply, image_url: responseData.imageUrl || null });
-      this.logger.log('Mensagens salvas no Supabase com sucesso.');
+      const activeChatId = chatId || 'chat_' + Date.now();
+      const activeAiId = aiId || 'otho_main';
+      const chatTitle = cleanMessage.substring(0, 28) || 'Nova conversa';
+
+      await this.supabaseService.from('chats').upsert({
+        id: activeChatId,
+        title: chatTitle,
+        ai_id: activeAiId,
+        is_pinned: false,
+        email: userEmail || null,
+      });
+
+      await this.supabaseService.from('messages').insert({
+        chat_id: activeChatId,
+        is_user: true,
+        text: cleanMessage,
+        image_url: imageBase64 || null,
+      });
+
+      await this.supabaseService.from('messages').insert({
+        chat_id: activeChatId,
+        is_user: false,
+        text: responseData.reply,
+        image_url: responseData.imageUrl || null,
+      });
+
+      this.logger.log(`Conversa ${activeChatId} e mensagens salvas no Supabase com sucesso.`);
     } catch (sbErr: any) {
       this.logger.warn(`Aviso: Falha ao salvar no Supabase: ${sbErr.message}`);
     }

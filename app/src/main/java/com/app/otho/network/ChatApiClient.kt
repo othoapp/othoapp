@@ -11,7 +11,10 @@ import java.util.concurrent.TimeUnit
 
 data class ChatRequest(
     val message: String,
-    val imageBase64: String? = null
+    val imageBase64: String? = null,
+    val chatId: String? = null,
+    val userEmail: String? = null,
+    val aiId: String? = null
 )
 
 data class ChatResponse(
@@ -43,6 +46,7 @@ data class UpdateProfileRequest(
 
 data class AuthUser(
     val id: String?,
+    val auth_user_id: String?,
     val email: String?,
     val name: String?,
     val avatar_url: String?,
@@ -101,9 +105,9 @@ object RetrofitClient {
 }
 
 object ChatApiClient {
-    suspend fun sendChatMessage(userMessage: String, imageBase64: String? = null): ChatResponse {
+    suspend fun sendChatMessage(userMessage: String, imageBase64: String? = null, chatId: String? = null, userEmail: String? = null, aiId: String? = null): ChatResponse {
         return withContext(Dispatchers.IO) {
-            val response = RetrofitClient.apiService.sendMessage(ChatRequest(userMessage, imageBase64))
+            val response = RetrofitClient.apiService.sendMessage(ChatRequest(userMessage, imageBase64, chatId, userEmail, aiId))
             response
         }
     }

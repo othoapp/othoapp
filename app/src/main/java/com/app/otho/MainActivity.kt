@@ -315,7 +315,7 @@ class MainActivity : ComponentActivity() {
                                 currentScreen = AppScreen.HOME
                             },
                             onSendMessage = { message, imageBase64 ->
-                                ChatApiClient.sendChatMessage(message, imageBase64)
+                                ChatApiClient.sendChatMessage(message, imageBase64, activeChatId, currentEmail, "otho_main")
                             }
                         )
                     }
