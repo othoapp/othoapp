@@ -29,6 +29,8 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.app.otho.network.ChatApiClient
 import com.app.otho.network.AuthApiClient
 import com.app.otho.data.ChatHistoryManager
+import com.app.otho.data.ChatSessionItem
+import com.app.otho.data.ChatMessageItem
 import com.app.otho.ui.auth.AuthScreen
 import com.app.otho.ui.auth.EnterEmailScreen
 import com.app.otho.ui.auth.EnterPasswordScreen
@@ -263,6 +265,27 @@ class MainActivity : ComponentActivity() {
                             initialMessages = activeChatMessages,
                             onMessagesChange = { newMessages ->
                                 chatMessagesMap[activeChatId] = newMessages
+                                if (newMessages.isNotEmpty()) {
+                                    val firstUserMsg = newMessages.firstOrNull { it.isUser }?.text ?: newMessages.first().text
+                                    val title = if (firstUserMsg.length > 28) firstUserMsg.substring(0, 25) + "..." else firstUserMsg
+                                    val item = chatHistory.find { it.id == activeChatId }
+                                    if (item != null) {
+                                        item.title = title
+                                    } else {
+                                        chatHistory.add(0, ChatItem(activeChatId, title))
+                                    }
+                                    val sessions = chatHistory.map { ch ->
+                                        ChatSessionItem(
+                                            id = ch.id,
+                                            title = ch.title,
+                                            isPinned = ch.isPinned,
+                                            messages = (chatMessagesMap[ch.id] ?: emptyList()).map { msg ->
+                                                ChatMessageItem(isUser = msg.isUser, text = msg.text, imageUrl = msg.imageUrl)
+                                            }.toMutableList()
+                                        )
+                                    }
+                                    ChatHistoryManager.saveLocalChats(this@MainActivity, sessions)
+                                }
                             },
                             userName = currentUserName.substringBefore(" "),
                             userEmail = if (currentEmail.isNotEmpty()) currentEmail else "klebson@email.com",

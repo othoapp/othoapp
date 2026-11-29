@@ -205,13 +205,15 @@ fun AppDrawerContent(
                         modifier = Modifier.padding(bottom = 12.dp)
                     )
 
+                    val visibleChats = sortedChats.filter { it.title != "Nova conversa" && it.title.isNotBlank() }
+
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f, fill = false),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(sortedChats, key = { it.id }) { chatItem ->
+                        items(visibleChats, key = { it.id }) { chatItem ->
                             val isSelected = selectedChat == chatItem
                             Row(
                                 modifier = Modifier
@@ -264,36 +266,38 @@ fun AppDrawerContent(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    if (chatHistory.size > 4) {
+                        Spacer(modifier = Modifier.height(12.dp))
 
-                    // Button: Ver todos
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .clickable { onSeeAllChatsClick() },
-                        shape = RoundedCornerShape(14.dp),
-                        color = cardColor
-                    ) {
-                        Row(
+                        // Button: Ver todos
+                        Surface(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .clickable { onSeeAllChatsClick() },
+                            shape = RoundedCornerShape(14.dp),
+                            color = cardColor
                         ) {
-                            Text(
-                                text = "Ver todos",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = textColor
-                            )
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_chevron_right),
-                                contentDescription = null,
-                                tint = textColor,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Ver todos",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = textColor
+                                )
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_chevron_right),
+                                    contentDescription = null,
+                                    tint = textColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
