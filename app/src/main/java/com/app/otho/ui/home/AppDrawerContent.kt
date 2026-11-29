@@ -195,7 +195,9 @@ fun AppDrawerContent(
 
                 Spacer(modifier = Modifier.height(24.dp))
 
-                if (chatHistory.isNotEmpty()) {
+                val visibleChats = sortedChats.filter { it.title != "Nova conversa" && it.title.isNotBlank() }
+
+                if (visibleChats.isNotEmpty()) {
                     // Chats Section
                     Text(
                         text = "Chats",
@@ -204,8 +206,6 @@ fun AppDrawerContent(
                         color = subTextColor,
                         modifier = Modifier.padding(bottom = 12.dp)
                     )
-
-                    val visibleChats = sortedChats.filter { it.title != "Nova conversa" && it.title.isNotBlank() }
 
                     LazyColumn(
                         modifier = Modifier
