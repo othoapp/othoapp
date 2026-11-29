@@ -433,8 +433,9 @@ private suspend fun handleGoogleSignIn(
             }
         }
     } catch (e: Exception) {
+        val detail = e.localizedMessage ?: e.message ?: "Cancelado ou indisponível"
         withContext(Dispatchers.Main) {
-            onError("Login com o Google cancelado ou indisponível no dispositivo.")
+            onError("Google Sign-In: $detail")
         }
     }
 }
