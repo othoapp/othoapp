@@ -21,6 +21,11 @@ import androidx.compose.runtime.setValue
 import com.app.otho.model.ChatItem
 import com.app.otho.model.ChatMessage
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.credentials.CredentialManager
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.CustomCredential
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.app.otho.network.ChatApiClient
 import com.app.otho.network.AuthApiClient
 import com.app.otho.ui.auth.AuthScreen
@@ -41,8 +46,6 @@ import com.app.otho.ui.profile.ProfileScreen
 import com.app.otho.ui.recents.RecentesScreen
 import com.app.otho.ui.profile.StorageScreen
 import com.app.otho.ui.theme.OthoTheme
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
-import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -107,50 +110,26 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            val googleSignInLauncher = rememberLauncherForActivityResult(
-                contract = ActivityResultContracts.StartActivityForResult()
-            ) { result ->
-                if (result.resultCode == Activity.RESULT_OK) {
-                    val task = com.google.android.gms.auth.api.signin.GoogleSignIn.getSignedInAccountFromIntent(result.data)
-                    try {
-                        val account = task.getResult(com.google.android.gms.common.api.ApiException::class.java)
-                        val email = account?.email ?: ""
-                        val name = account?.displayName ?: ""
-                        val idToken = account?.idToken ?: ""
-                        if (email.isNotBlank()) {
-                            currentEmail = email
-                            currentUserName = if (name.isNotBlank()) name else "Usuário Google"
-                            currentGoogleIdToken = idToken
-                            currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
-                        } else {
-                            Toast.makeText(this@MainActivity, "Não foi possível obter o e-mail da conta do Google.", Toast.LENGTH_SHORT).show()
-                        }
-                    } catch (e: com.google.android.gms.common.api.ApiException) {
-                        val reason = when (e.statusCode) {
-                            12501 -> "Usuário cancelou o login (12501)"
-                            7 -> "Sem conexão com a internet (7)"
-                            10 -> "Erro de configuração no Google Console / SHA-1 (10)"
-                            else -> "Erro (${e.statusCode}): ${e}"
-                        }
-                        Toast.makeText(this@MainActivity, "Google Sign-In falhou: $reason", Toast.LENGTH_LONG).show()
-                    }
-                } else {
-                    Toast.makeText(this@MainActivity, "Google cancelado (ResultCode: ${result.resultCode})", Toast.LENGTH_SHORT).show()
-                }
-            }
-
             OthoTheme(darkTheme = isDarkTheme) {
                 when (currentScreen) {
                     AppScreen.AUTH_WELCOME -> {
                         AuthScreen(
                             isDarkTheme = isDarkTheme,
                             onGoogleClick = {
-                                val gso = com.google.android.gms.auth.api.signin.GoogleSignInOptions.Builder(com.google.android.gms.auth.api.signin.GoogleSignInOptions.DEFAULT_SIGN_IN)
-                                    .requestIdToken(WEB_CLIENT_ID)
-                                    .requestEmail()
-                                    .build()
-                                val client = com.google.android.gms.auth.api.signin.GoogleSignIn.getClient(this@MainActivity, gso)
-                                googleSignInLauncher.launch(client.signInIntent)
+                                coroutineScope.launch {
+                                    handleGoogleSignIn(
+                                        context = this@MainActivity,
+                                        onSuccess = { email, name, idToken ->
+                                            currentEmail = email
+                                            currentUserName = name
+                                            currentGoogleIdToken = idToken
+                                            currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
+                                        },
+                                        onError = { errorMsg ->
+                                            Toast.makeText(this@MainActivity, errorMsg, Toast.LENGTH_LONG).show()
+                                        }
+                                    )
+                                }
                             },
                             onEmailClick = {
                                 currentScreen = AppScreen.AUTH_ENTER_EMAIL
@@ -420,6 +399,56 @@ class MainActivity : ComponentActivity() {
 }
 
 private const val WEB_CLIENT_ID = "135815534628-8vj94nko2fenum4m7d2bqq8up24ivsoi.apps.googleusercontent.com"
+
+private suspend fun handleGoogleSignIn(
+    context: android.content.Context,
+    onSuccess: (email: String, name: String, idToken: String) -> Unit,
+    onError: (message: String) -> Unit
+) {
+    try {
+        val googleIdOption = GetGoogleIdOption.Builder()
+            .setServerClientId(WEB_CLIENT_ID)
+            .setFilterByAuthorizedAccounts(false)
+            .setAutoSelectEnabled(false)
+            .build()
+
+        val request = GetCredentialRequest.Builder()
+            .addCredentialOption(googleIdOption)
+            .build()
+
+        val credentialManager = CredentialManager.create(context)
+        val result = credentialManager.getCredential(context, request)
+        val credential = result.credential
+
+        if (credential is CustomCredential &&
+            credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+        ) {
+            val googleIdTokenCredential = GoogleIdTokenCredential.createFrom(credential.data)
+            val email = googleIdTokenCredential.id
+            val rawName = googleIdTokenCredential.displayName
+            val idToken = googleIdTokenCredential.idToken
+            val displayName = if (!rawName.isNullOrBlank() && rawName != "Usuário Google") rawName else ""
+            if (email.contains("@")) {
+                withContext(Dispatchers.Main) {
+                    onSuccess(email, displayName, idToken)
+                }
+            } else {
+                withContext(Dispatchers.Main) {
+                    onError("Não foi possível obter o e-mail da conta do Google.")
+                }
+            }
+        } else {
+            withContext(Dispatchers.Main) {
+                onError("Credencial do Google não reconhecida.")
+            }
+        }
+    } catch (e: Exception) {
+        val detail = e.localizedMessage ?: e.message ?: "Cancelado ou indisponível"
+        withContext(Dispatchers.Main) {
+            onError("Google Sign-In: $detail")
+        }
+    }
+}
 
 private fun formatIsoToDisplay(isoDate: String): String {
     return try {
