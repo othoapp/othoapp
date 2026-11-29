@@ -465,24 +465,24 @@ export class ChatService {
 
   async updateChat(chatId: string, title?: string, isPinned?: boolean) {
     try {
-      const payload: any = {};
+      const payload: any = { id: chatId };
       if (title !== undefined) payload.title = title;
       if (isPinned !== undefined) payload.is_pinned = isPinned;
 
       const url = this.supabaseService.getUrl();
       const key = this.supabaseService.getKey();
-      const res = await fetch(`${url}/rest/v1/chats?id=eq.${chatId}`, {
-        method: 'PATCH',
+      const res = await fetch(`${url}/rest/v1/chats?on_conflict=id`, {
+        method: 'POST',
         headers: {
           'apikey': key,
           'Authorization': `Bearer ${key}`,
           'Content-Type': 'application/json',
-          'Prefer': 'return=representation',
+          'Prefer': 'resolution=merge-duplicates,return=representation',
         },
         body: JSON.stringify(payload),
       });
       if (!res.ok) throw new Error(await res.text());
-      this.logger.log(`Chat ${chatId} atualizado no Supabase.`);
+      this.logger.log(`Chat ${chatId} atualizado/upserted no Supabase com sucesso.`);
       return { success: true };
     } catch (err: any) {
       this.logger.error(`Erro ao atualizar chat no Supabase: ${err.message}`);
