@@ -135,7 +135,7 @@ class MainActivity : ComponentActivity() {
                         Toast.makeText(this@MainActivity, "Google Sign-In falhou: $reason", Toast.LENGTH_LONG).show()
                     }
                 } else {
-                    Toast.makeText(this@MainActivity, "Login com o Google cancelado.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, "Google cancelado (ResultCode: ${result.resultCode})", Toast.LENGTH_SHORT).show()
                 }
             }
 
@@ -150,9 +150,7 @@ class MainActivity : ComponentActivity() {
                                     .requestEmail()
                                     .build()
                                 val client = com.google.android.gms.auth.api.signin.GoogleSignIn.getClient(this@MainActivity, gso)
-                                client.signOut().addOnCompleteListener {
-                                    googleSignInLauncher.launch(client.signInIntent)
-                                }
+                                googleSignInLauncher.launch(client.signInIntent)
                             },
                             onEmailClick = {
                                 currentScreen = AppScreen.AUTH_ENTER_EMAIL
