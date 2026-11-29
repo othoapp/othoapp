@@ -129,34 +129,37 @@ export class ChatService {
     // Salvar conversa e mensagens no Supabase
     try {
       const activeChatId = chatId || 'chat_' + Date.now();
-      const activeAiId = aiId || 'otho_main';
       const chatTitle = cleanMessage.substring(0, 28) || 'Nova conversa';
 
-      await this.supabaseService.from('chats').upsert({
+      const chatRes = await this.supabaseService.from('chats').upsert({
         id: activeChatId,
         title: chatTitle,
-        ai_id: activeAiId,
-        is_pinned: false,
-        email: userEmail || null,
-      });
+      }, 'id');
+      if (chatRes.error) {
+        this.logger.error(`Erro Supabase ao salvar chat: ${JSON.stringify(chatRes.error)}`);
+      }
 
-      await this.supabaseService.from('messages').insert({
+      const msg1Res = await this.supabaseService.from('messages').insert({
         chat_id: activeChatId,
         is_user: true,
         text: cleanMessage,
-        image_url: imageBase64 || null,
       });
+      if (msg1Res.error) {
+        this.logger.error(`Erro Supabase ao salvar mensagem do usuario: ${JSON.stringify(msg1Res.error)}`);
+      }
 
-      await this.supabaseService.from('messages').insert({
+      const msg2Res = await this.supabaseService.from('messages').insert({
         chat_id: activeChatId,
         is_user: false,
         text: responseData.reply,
-        image_url: responseData.imageUrl || null,
       });
+      if (msg2Res.error) {
+        this.logger.error(`Erro Supabase ao salvar resposta da IA: ${JSON.stringify(msg2Res.error)}`);
+      }
 
       this.logger.log(`Conversa ${activeChatId} e mensagens salvas no Supabase com sucesso.`);
     } catch (sbErr: any) {
-      this.logger.warn(`Aviso: Falha ao salvar no Supabase: ${sbErr.message}`);
+      this.logger.error(`Excecao ao salvar no Supabase: ${sbErr.message}`, sbErr.stack);
     }
 
     return responseData;

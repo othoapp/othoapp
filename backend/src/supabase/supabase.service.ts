@@ -53,9 +53,9 @@ export class SupabaseService {
           return { data: null, error: err };
         }
       },
-      upsert: async (data: any) => {
+      upsert: async (data: any, onConflictCol = 'id') => {
         try {
-          const res = await fetch(`${this.url}/rest/v1/${table}?on_conflict=email`, {
+          const res = await fetch(`${this.url}/rest/v1/${table}?on_conflict=${onConflictCol}`, {
             method: 'POST',
             headers: {
               ...headers,
