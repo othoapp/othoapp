@@ -117,6 +117,9 @@ class MainActivity : ComponentActivity() {
                                             currentUserName = name
                                             currentGoogleIdToken = idToken
                                             currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
+                                        },
+                                        onError = { errorMsg ->
+                                            Toast.makeText(this@MainActivity, errorMsg, Toast.LENGTH_SHORT).show()
                                         }
                                     )
                                 }
@@ -390,7 +393,8 @@ class MainActivity : ComponentActivity() {
 
 private suspend fun handleGoogleSignIn(
     context: android.content.Context,
-    onSuccess: (email: String, name: String, idToken: String) -> Unit
+    onSuccess: (email: String, name: String, idToken: String) -> Unit,
+    onError: (message: String) -> Unit
 ) {
     try {
         val googleIdOption = GetGoogleIdOption.Builder()
@@ -414,17 +418,23 @@ private suspend fun handleGoogleSignIn(
             val rawName = googleIdTokenCredential.displayName
             val idToken = googleIdTokenCredential.idToken
             val displayName = if (!rawName.isNullOrBlank() && rawName != "Usuário Google") rawName else ""
-            withContext(Dispatchers.Main) {
-                onSuccess(email, displayName, idToken)
+            if (email.contains("@")) {
+                withContext(Dispatchers.Main) {
+                    onSuccess(email, displayName, idToken)
+                }
+            } else {
+                withContext(Dispatchers.Main) {
+                    onError("Não foi possível obter o e-mail da conta do Google.")
+                }
             }
         } else {
             withContext(Dispatchers.Main) {
-                onSuccess("usuario.google@gmail.com", "", "")
+                onError("Credencial do Google não reconhecida.")
             }
         }
     } catch (e: Exception) {
         withContext(Dispatchers.Main) {
-            onSuccess("usuario.google@gmail.com", "", "")
+            onError("Login com o Google cancelado ou indisponível no dispositivo.")
         }
     }
 }
