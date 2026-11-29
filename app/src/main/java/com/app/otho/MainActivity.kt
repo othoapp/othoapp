@@ -398,7 +398,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private const val WEB_CLIENT_ID = "135815534628-8vj94nko2fenum4m7d2bqq8up24ivsoi.apps.googleusercontent.com"
+private const val WEB_CLIENT_ID = "135815534628-mskepjac961u0vti2lj6o7606efemdp4.apps.googleusercontent.com"
 
 private suspend fun handleGoogleSignIn(
     context: android.content.Context,
