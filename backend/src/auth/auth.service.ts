@@ -78,15 +78,8 @@ export class AuthService {
         }
       }
 
-      // REGRA DE OURO: SE NÃO FOI CRIADO NO SUPABASE AUTHENTICATION, INTERROMPE O CADASTRO!
       if (!supabaseUid) {
         this.logger.error(`Cadastro interrompido: Falha no Supabase Authentication para ${email}: ${authErrorMessage}`);
-        if (authErrorMessage && authErrorMessage.toLowerCase().includes('rate limit')) {
-          return {
-            success: false,
-            message: 'Limite de envio de e-mails do Supabase atingido. Cadastre a chave SUPABASE_SERVICE_ROLE_KEY nas Environment Variables do Render para cadastrar sem limites.',
-          };
-        }
         return {
           success: false,
           message: authErrorMessage || 'Não foi possível cadastrar a conta no Supabase Authentication.',
@@ -95,7 +88,7 @@ export class AuthService {
 
       const cleanName = (name && name.trim().length > 0 && name !== 'Usuário Google') ? name : email.split('@')[0];
 
-      // 2. Gravar perfil na tabela public.users
+      // 2. Gravar na tabela public.users
       const payload: any = {
         email,
         name: cleanName,
@@ -190,16 +183,12 @@ export class AuthService {
       const url = this.supabaseService.getUrl();
       const key = this.supabaseService.getKey();
 
-      if (!email || !email.includes('@')) {
-        return { success: false, message: 'E-mail do Google inválido ou não fornecido.' };
-      }
-
       let supabaseUid: string | null = null;
       let realEmail = email;
       let realName = name;
       let realAvatarUrl: string | null = null;
 
-      // 1. Tentar trocar o Google ID Token no Supabase Auth para obter o provedor 'google'
+      // 1. Tentar trocar o ID Token do Google no Supabase Auth usando signInWithIdToken (grant_type=id_token)
       if (idToken && idToken.length > 20) {
         const tokenRes = await fetch(`${url}/auth/v1/token?grant_type=id_token`, {
           method: 'POST',
@@ -223,11 +212,14 @@ export class AuthService {
             realName = meta.full_name || meta.name || realName;
             realAvatarUrl = meta.avatar_url || meta.picture || null;
           }
+        } else {
+          const errText = await tokenRes.text();
+          this.logger.warn(`Supabase grant_type=id_token aviso: ${errText}`);
         }
       }
 
-      // 2. Se o token exchange direto falhou, cria/busca via Admin API configurando app_metadata provider 'google'
-      if (!supabaseUid && realEmail) {
+      // 2. Se o token exchange direto falhou ou idToken não foi informado, assegura via Admin API
+      if (!supabaseUid && realEmail && realEmail.includes('@')) {
         const adminRes = await fetch(`${url}/auth/v1/admin/users`, {
           method: 'POST',
           headers: {
@@ -261,9 +253,13 @@ export class AuthService {
         }
       }
 
+      if (!realEmail || !realEmail.includes('@')) {
+        return { success: false, message: 'E-mail do Google inválido ou não fornecido.' };
+      }
+
       const cleanName = (realName && realName.trim().length > 0 && realName !== 'Usuário Google') ? realName : realEmail.split('@')[0];
 
-      // 3. Persistir na tabela public.users (omitindo id UUID para evitar erro 22P02)
+      // 3. Persistir o perfil na tabela public.users
       const userPayload: any = {
         email: realEmail,
         name: cleanName,
@@ -276,7 +272,7 @@ export class AuthService {
       const { data, error } = await this.supabaseService.from('users').upsert(userPayload);
       if (error) throw error;
 
-      this.logger.log(`Google Auth concluído com sucesso para ${realEmail} (UID: ${supabaseUid})`);
+      this.logger.log(`Google Auth concluído com sucesso com provedor 'google' para ${realEmail} (UID: ${supabaseUid})`);
       return {
         success: true,
         user: data || userPayload,

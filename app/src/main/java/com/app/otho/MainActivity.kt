@@ -391,6 +391,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private const val WEB_CLIENT_ID = "135815534628-8vj94nko2fenum4m7d2bqq8up24ivsoi.apps.googleusercontent.com"
+
 private suspend fun handleGoogleSignIn(
     context: android.content.Context,
     onSuccess: (email: String, name: String, idToken: String) -> Unit,
@@ -398,8 +400,9 @@ private suspend fun handleGoogleSignIn(
 ) {
     try {
         val googleIdOption = GetGoogleIdOption.Builder()
-            .setServerClientId("135815534628-8vj94nko2fenum4m7d2bqq8up24ivsoi.apps.googleusercontent.com")
+            .setServerClientId(WEB_CLIENT_ID)
             .setFilterByAuthorizedAccounts(false)
+            .setAutoSelectEnabled(false)
             .build()
 
         val request = GetCredentialRequest.Builder()
@@ -433,7 +436,7 @@ private suspend fun handleGoogleSignIn(
             }
         }
     } catch (e: Exception) {
-        val detail = e.localizedMessage ?: e.message ?: "Cancelado ou indisponível"
+        val detail = e.localizedMessage ?: e.message ?: "Erro no Google Console ou no dispositivo."
         withContext(Dispatchers.Main) {
             onError("Google Sign-In: $detail")
         }
