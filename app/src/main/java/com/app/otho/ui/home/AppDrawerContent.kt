@@ -365,10 +365,16 @@ fun AppDrawerContent(
                             textColor = textColor,
                             onClick = {
                                 selectedChat?.let { chat ->
-                                    chat.isPinned = !chat.isPinned
+                                    val newPinned = !chat.isPinned
+                                    val index = chatHistory.indexOfFirst { it.id == chat.id }
+                                    if (index != -1) {
+                                        chatHistory[index] = chat.copy(isPinned = newPinned)
+                                    } else {
+                                        chat.isPinned = newPinned
+                                    }
                                     saveDrawerHistory()
                                     scope.launch {
-                                        ChatApiClient.updateChat(chat.id, isPinned = chat.isPinned)
+                                        ChatApiClient.updateChat(chat.id, isPinned = newPinned)
                                     }
                                 }
                                 showActionDialog = false
@@ -440,7 +446,12 @@ fun AppDrawerContent(
                         onClick = {
                             if (newChatName.isNotBlank() && selectedChat != null) {
                                 selectedChat?.let { chat ->
-                                    chat.title = newChatName
+                                    val index = chatHistory.indexOfFirst { it.id == chat.id }
+                                    if (index != -1) {
+                                        chatHistory[index] = chat.copy(title = newChatName)
+                                    } else {
+                                        chat.title = newChatName
+                                    }
                                     saveDrawerHistory()
                                     scope.launch {
                                         ChatApiClient.updateChat(chat.id, title = newChatName)
