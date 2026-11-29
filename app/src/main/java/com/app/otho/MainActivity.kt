@@ -85,29 +85,10 @@ class MainActivity : ComponentActivity() {
             val savedBirthDate = remember { prefs.getString("birth_date", "") ?: "" }
             val savedAvatarUrl = remember { prefs.getString("avatar_url", "") ?: "" }
 
+            val savedLocalChats = remember { ChatHistoryManager.loadLocalChats(this@MainActivity) }
             var isDarkTheme by remember { mutableStateOf(false) }
             var selectedTextSize by remember { mutableStateOf("Regular") }
-            var activeChatId by remember { mutableStateOf("1") }
-            val chatMessagesMap = remember {
-                val map = mutableStateMapOf<String, List<ChatMessage>>()
-                val saved = ChatHistoryManager.loadLocalChats(this@MainActivity)
-                for (c in saved) {
-                    map[c.id] = c.messages.map { m ->
-                        ChatMessage(text = m.text, isUser = m.isUser, imageUrl = m.imageUrl)
-                    }
-                }
-                map
-            }
-            var activeChatMessages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
-            var currentScreen by remember { mutableStateOf(if (savedEmail.isNotBlank()) AppScreen.HOME else AppScreen.AUTH_WELCOME) }
-            var currentEmail by remember { mutableStateOf(savedEmail) }
-            var currentUserName by remember { mutableStateOf(savedName) }
-            var currentBirthDate by remember { mutableStateOf(savedBirthDate) }
-            var currentAvatarUrl by remember { mutableStateOf(savedAvatarUrl) }
-            var currentGoogleIdToken by remember { mutableStateOf("") }
-            val coroutineScope = rememberCoroutineScope()
-
-            val savedLocalChats = remember { ChatHistoryManager.loadLocalChats(this@MainActivity) }
+            var activeChatId by remember { mutableStateOf(savedLocalChats.firstOrNull()?.id ?: "1") }
             val chatHistory = remember {
                 val list = mutableStateListOf<ChatItem>()
                 if (savedLocalChats.isNotEmpty()) {
@@ -119,6 +100,23 @@ class MainActivity : ComponentActivity() {
                 }
                 list
             }
+            val chatMessagesMap = remember {
+                val map = mutableStateMapOf<String, List<ChatMessage>>()
+                for (c in savedLocalChats) {
+                    map[c.id] = c.messages.map { m ->
+                        ChatMessage(text = m.text, isUser = m.isUser, imageUrl = m.imageUrl)
+                    }
+                }
+                map
+            }
+            var activeChatMessages by remember { mutableStateOf<List<ChatMessage>>(chatMessagesMap[activeChatId] ?: emptyList()) }
+            var currentScreen by remember { mutableStateOf(if (savedEmail.isNotBlank()) AppScreen.HOME else AppScreen.AUTH_WELCOME) }
+            var currentEmail by remember { mutableStateOf(savedEmail) }
+            var currentUserName by remember { mutableStateOf(savedName) }
+            var currentBirthDate by remember { mutableStateOf(savedBirthDate) }
+            var currentAvatarUrl by remember { mutableStateOf(savedAvatarUrl) }
+            var currentGoogleIdToken by remember { mutableStateOf("") }
+            val coroutineScope = rememberCoroutineScope()
 
             OthoTheme(darkTheme = isDarkTheme) {
                 when (currentScreen) {
@@ -273,13 +271,15 @@ class MainActivity : ComponentActivity() {
                             textSize = selectedTextSize,
                             initialMessages = activeChatMessages,
                             onMessagesChange = { newMessages ->
-                                chatMessagesMap[activeChatId] = newMessages
                                 if (newMessages.isNotEmpty()) {
+                                    chatMessagesMap[activeChatId] = newMessages
                                     val firstUserMsg = newMessages.firstOrNull { it.isUser }?.text ?: newMessages.first().text
                                     val title = if (firstUserMsg.length > 28) firstUserMsg.substring(0, 25) + "..." else firstUserMsg
                                     val item = chatHistory.find { it.id == activeChatId }
                                     if (item != null) {
-                                        item.title = title
+                                        if (item.title == "Nova conversa" || item.title.isBlank()) {
+                                            item.title = title
+                                        }
                                     } else {
                                         chatHistory.add(0, ChatItem(activeChatId, title))
                                     }
