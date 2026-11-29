@@ -123,7 +123,27 @@ class MainActivity : ComponentActivity() {
                                             currentEmail = email
                                             currentUserName = name
                                             currentGoogleIdToken = idToken
-                                            currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
+                                            coroutineScope.launch {
+                                                try {
+                                                    val res = AuthApiClient.googleAuth(email, name, idToken, null)
+                                                    if (res.success && res.user != null) {
+                                                        currentUserName = res.user.name ?: name
+                                                        currentBirthDate = res.user.birth_date ?: ""
+                                                        currentAvatarUrl = res.user.avatar_url ?: ""
+                                                        saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
+                                                        
+                                                        if (currentBirthDate.isBlank()) {
+                                                            currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
+                                                        } else {
+                                                            currentScreen = AppScreen.HOME
+                                                        }
+                                                    } else {
+                                                        currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
+                                                    }
+                                                } catch (e: Exception) {
+                                                    currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
+                                                }
+                                            }
                                         },
                                         onError = { errorMsg ->
                                             Toast.makeText(this@MainActivity, errorMsg, Toast.LENGTH_LONG).show()
