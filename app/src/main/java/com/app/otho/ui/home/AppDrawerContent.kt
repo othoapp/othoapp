@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.app.otho.R
 import com.app.otho.model.ChatItem
+import com.app.otho.model.ChatMessage
 import com.app.otho.ui.recents.ChatMenuItem
 import com.app.otho.ui.theme.OthoTheme
 
@@ -69,6 +70,7 @@ fun AppDrawerContent(
     avatarUrl: String? = null,
     isDarkTheme: Boolean = false,
     chatHistory: SnapshotStateList<ChatItem>,
+    chatMessagesMap: Map<String, List<ChatMessage>> = emptyMap(),
     onProfileClick: () -> Unit = {},
     onLibraryClick: () -> Unit = {},
     onSeeAllChatsClick: () -> Unit = {},
@@ -83,13 +85,19 @@ fun AppDrawerContent(
 
     fun saveDrawerHistory() {
         val currentSaved = ChatHistoryManager.loadLocalChats(context)
-        val mapMessages = currentSaved.associate { it.id to it.messages }
+        val diskMap = currentSaved.associate { it.id to it.messages }
         val newSessions = chatHistory.map { ch ->
+            val memMsgs = chatMessagesMap[ch.id]
+            val messagesToSave = if (!memMsgs.isNullOrEmpty()) {
+                memMsgs.map { m -> com.app.otho.data.ChatMessageItem(isUser = m.isUser, text = m.text, imageUrl = m.imageUrl) }.toMutableList()
+            } else {
+                (diskMap[ch.id] ?: emptyList()).toMutableList()
+            }
             ChatSessionItem(
                 id = ch.id,
                 title = ch.title,
                 isPinned = ch.isPinned,
-                messages = (mapMessages[ch.id] ?: emptyList()).toMutableList()
+                messages = messagesToSave
             )
         }
         ChatHistoryManager.saveLocalChats(context, newSessions)

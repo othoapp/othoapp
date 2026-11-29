@@ -229,6 +229,7 @@ fun MainHomeScreen(
     initialMessages: List<ChatMessage> = emptyList(),
     onMessagesChange: (List<ChatMessage>) -> Unit = {},
     chatHistory: SnapshotStateList<ChatItem> = remember { mutableStateListOf() },
+    chatMessagesMap: Map<String, List<ChatMessage>> = emptyMap(),
     onProfileClick: () -> Unit = {},
     onLibraryClick: () -> Unit = {},
     onSeeAllChatsClick: () -> Unit = {},
@@ -358,6 +359,7 @@ fun MainHomeScreen(
                     avatarUrl = avatarUrl,
                     isDarkTheme = isDarkTheme,
                     chatHistory = chatHistory,
+                    chatMessagesMap = chatMessagesMap,
                     onProfileClick = {
                         scope.launch { drawerState.close() }
                         onProfileClick()

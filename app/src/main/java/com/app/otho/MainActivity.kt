@@ -300,6 +300,7 @@ class MainActivity : ComponentActivity() {
                             userEmail = if (currentEmail.isNotEmpty()) currentEmail else "klebson@email.com",
                             avatarUrl = currentAvatarUrl.ifEmpty { null },
                             chatHistory = chatHistory,
+                            chatMessagesMap = chatMessagesMap,
                             onProfileClick = { currentScreen = AppScreen.PROFILE },
                             onLibraryClick = { currentScreen = AppScreen.LIBRARY },
                             onSeeAllChatsClick = { currentScreen = AppScreen.RECENTES },
