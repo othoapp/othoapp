@@ -34,6 +34,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import com.app.otho.data.ChatHistoryManager
+import com.app.otho.data.ChatSessionItem
 import com.app.otho.network.ChatApiClient
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.snapshots.SnapshotStateList
@@ -76,6 +79,21 @@ fun AppDrawerContent(
     var showRenameDialog by remember { mutableStateOf(false) }
     var newChatName by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    fun saveDrawerHistory() {
+        val currentSaved = ChatHistoryManager.loadLocalChats(context)
+        val mapMessages = currentSaved.associate { it.id to it.messages }
+        val newSessions = chatHistory.map { ch ->
+            ChatSessionItem(
+                id = ch.id,
+                title = ch.title,
+                isPinned = ch.isPinned,
+                messages = (mapMessages[ch.id] ?: emptyList()).toMutableList()
+            )
+        }
+        ChatHistoryManager.saveLocalChats(context, newSessions)
+    }
 
     val sortedChats = chatHistory.sortedByDescending { it.isPinned }
 
@@ -340,6 +358,7 @@ fun AppDrawerContent(
                             onClick = {
                                 selectedChat?.let { chat ->
                                     chat.isPinned = !chat.isPinned
+                                    saveDrawerHistory()
                                     scope.launch {
                                         ChatApiClient.updateChat(chat.id, isPinned = chat.isPinned)
                                     }
@@ -366,6 +385,7 @@ fun AppDrawerContent(
                             onClick = {
                                 selectedChat?.let { chat ->
                                     chatHistory.remove(chat)
+                                    saveDrawerHistory()
                                     scope.launch {
                                         ChatApiClient.deleteChat(chat.id)
                                     }
@@ -413,6 +433,7 @@ fun AppDrawerContent(
                             if (newChatName.isNotBlank() && selectedChat != null) {
                                 selectedChat?.let { chat ->
                                     chat.title = newChatName
+                                    saveDrawerHistory()
                                     scope.launch {
                                         ChatApiClient.updateChat(chat.id, title = newChatName)
                                     }
