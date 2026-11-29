@@ -43,10 +43,11 @@ dependencies {
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.lifecycle.runtime.ktx)
 
-    // Google Credential Manager dependencies
+    // Google Sign-In & Credential Manager dependencies
     implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    implementation("com.google.android.gms:play-services-auth:21.2.0")
 
     // Coil 3 for image loading
     implementation("io.coil-kt.coil3:coil-compose:3.6.3")
