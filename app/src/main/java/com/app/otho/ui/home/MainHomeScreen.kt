@@ -253,6 +253,9 @@ fun MainHomeScreen(
     var editingImageBase64 by remember { mutableStateOf<String?>(null) }
     var isRecording by remember { mutableStateOf(false) }
     var messages by remember { mutableStateOf(initialMessages) }
+    LaunchedEffect(initialMessages) {
+        messages = initialMessages
+    }
     LaunchedEffect(messages) {
         onMessagesChange(messages)
     }
