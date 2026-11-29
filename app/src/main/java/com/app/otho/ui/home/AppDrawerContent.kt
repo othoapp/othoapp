@@ -266,7 +266,7 @@ fun AppDrawerContent(
                         }
                     }
 
-                    if (chatHistory.size > 4) {
+                    if (visibleChats.size > 4) {
                         Spacer(modifier = Modifier.height(12.dp))
 
                         // Button: Ver todos
