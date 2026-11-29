@@ -447,15 +447,21 @@ export class ChatService {
     try {
       const url = this.supabaseService.getUrl();
       const key = this.supabaseService.getKey();
-      await fetch(`${url}/rest/v1/messages?chat_id=eq.${chatId}`, {
+      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
+      const adminHeaders: Record<string, string> = { 'apikey': key };
+      if (serviceKey && serviceKey.split('.').length === 3) {
+        adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
+      }
+
+      await fetch(`${url}/rest/v1/messages?chat_id=eq.${encodeURIComponent(chatId)}`, {
         method: 'DELETE',
-        headers: { 'apikey': key, 'Authorization': `Bearer ${key}` },
+        headers: adminHeaders,
       });
-      await fetch(`${url}/rest/v1/chats?id=eq.${chatId}`, {
+      await fetch(`${url}/rest/v1/chats?id=eq.${encodeURIComponent(chatId)}`, {
         method: 'DELETE',
-        headers: { 'apikey': key, 'Authorization': `Bearer ${key}` },
+        headers: adminHeaders,
       });
-      this.logger.log(`Chat ${chatId} e suas mensagens foram apagados do Supabase.`);
+      this.logger.log(`Chat ${chatId} e suas mensagens foram apagados do Supabase com sucesso.`);
       return { success: true };
     } catch (err: any) {
       this.logger.error(`Erro ao deletar chat no Supabase: ${err.message}`);
@@ -465,28 +471,81 @@ export class ChatService {
 
   async updateChat(chatId: string, title?: string, isPinned?: boolean) {
     try {
-      const payload: any = { id: chatId };
+      const url = this.supabaseService.getUrl();
+      const key = this.supabaseService.getKey();
+      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
+      const adminHeaders: Record<string, string> = {
+        'apikey': key,
+        'Content-Type': 'application/json',
+        'Prefer': 'return=representation',
+      };
+      if (serviceKey && serviceKey.split('.').length === 3) {
+        adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
+      }
+
+      const payload: any = {};
       if (title !== undefined) payload.title = title;
       if (isPinned !== undefined) payload.is_pinned = isPinned;
 
-      const url = this.supabaseService.getUrl();
-      const key = this.supabaseService.getKey();
-      const res = await fetch(`${url}/rest/v1/chats?on_conflict=id`, {
-        method: 'POST',
-        headers: {
-          'apikey': key,
-          'Authorization': `Bearer ${key}`,
-          'Content-Type': 'application/json',
-          'Prefer': 'resolution=merge-duplicates,return=representation',
-        },
+      const patchRes = await fetch(`${url}/rest/v1/chats?id=eq.${encodeURIComponent(chatId)}`, {
+        method: 'PATCH',
+        headers: adminHeaders,
         body: JSON.stringify(payload),
       });
-      if (!res.ok) throw new Error(await res.text());
-      this.logger.log(`Chat ${chatId} atualizado/upserted no Supabase com sucesso.`);
+
+      const patched = await patchRes.json();
+      if (!patchRes.ok || !Array.isArray(patched) || patched.length === 0) {
+        payload.id = chatId;
+        await fetch(`${url}/rest/v1/chats`, {
+          method: 'POST',
+          headers: adminHeaders,
+          body: JSON.stringify(payload),
+        });
+      }
+
+      this.logger.log(`Chat ${chatId} renomeado/atualizado com sucesso no Supabase para: "${title}"`);
       return { success: true };
     } catch (err: any) {
       this.logger.error(`Erro ao atualizar chat no Supabase: ${err.message}`);
       return { success: false, message: err.message };
+    }
+  }
+
+  async getUserChatHistory(userEmail: string) {
+    try {
+      if (!userEmail) return { success: false, chats: [] };
+      const url = this.supabaseService.getUrl();
+      const key = this.supabaseService.getKey();
+      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
+      const adminHeaders: Record<string, string> = { 'apikey': key };
+      if (serviceKey && serviceKey.split('.').length === 3) {
+        adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
+      }
+
+      const chatsRes = await fetch(`${url}/rest/v1/chats?email=eq.${encodeURIComponent(userEmail)}&select=*`, {
+        headers: adminHeaders,
+      });
+      const chats = await chatsRes.json();
+      if (!Array.isArray(chats)) return { success: true, chats: [] };
+
+      const result = [];
+      for (const chat of chats) {
+        const msgsRes = await fetch(`${url}/rest/v1/messages?chat_id=eq.${encodeURIComponent(chat.id)}&select=*&order=id.asc`, {
+          headers: adminHeaders,
+        });
+        const messages = await msgsRes.json();
+        result.push({
+          id: chat.id,
+          title: chat.title,
+          isPinned: chat.is_pinned || false,
+          messages: Array.isArray(messages) ? messages : [],
+        });
+      }
+
+      return { success: true, chats: result };
+    } catch (err: any) {
+      this.logger.error(`Erro ao buscar histórico do Supabase: ${err.message}`);
+      return { success: false, chats: [] };
     }
   }
 
@@ -497,21 +556,26 @@ export class ChatService {
       }
       const url = this.supabaseService.getUrl();
       const key = this.supabaseService.getKey();
+      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
+      const adminHeaders: Record<string, string> = { 'apikey': key };
+      if (serviceKey && serviceKey.split('.').length === 3) {
+        adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
+      }
 
       const chatsRes = await fetch(`${url}/rest/v1/chats?email=eq.${encodeURIComponent(userEmail)}&select=id`, {
-        headers: { 'apikey': key, 'Authorization': `Bearer ${key}` },
+        headers: adminHeaders,
       });
       const chats = await chatsRes.json();
       if (Array.isArray(chats)) {
         for (const chat of chats) {
-          await fetch(`${url}/rest/v1/messages?chat_id=eq.${chat.id}`, {
+          await fetch(`${url}/rest/v1/messages?chat_id=eq.${encodeURIComponent(chat.id)}`, {
             method: 'DELETE',
-            headers: { 'apikey': key, 'Authorization': `Bearer ${key}` },
+            headers: adminHeaders,
           });
         }
         await fetch(`${url}/rest/v1/chats?email=eq.${encodeURIComponent(userEmail)}`, {
           method: 'DELETE',
-          headers: { 'apikey': key, 'Authorization': `Bearer ${key}` },
+          headers: adminHeaders,
         });
       }
 

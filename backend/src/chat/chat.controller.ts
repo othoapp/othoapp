@@ -1,4 +1,4 @@
-import { Controller, Post, Delete, Patch, Body, Param, Get, HttpCode, HttpStatus } from '@nestjs/common';
+import { Controller, Post, Delete, Patch, Body, Param, Get, Query, HttpCode, HttpStatus } from '@nestjs/common';
 import { ChatService } from './chat.service';
 
 @Controller('chat')
@@ -15,6 +15,11 @@ export class ChatController {
     @Body('aiId') aiId?: string,
   ) {
     return await this.chatService.handleMessage(message, imageBase64, chatId, userEmail, aiId);
+  }
+
+  @Get('history')
+  async getHistory(@Query('email') email: string) {
+    return await this.chatService.getUserChatHistory(email);
   }
 
   @Delete(':id')
@@ -35,8 +40,8 @@ export class ChatController {
 
   @Delete('all/history')
   @HttpCode(HttpStatus.OK)
-  async clearAllChats() {
-    return await this.chatService.clearAllChats();
+  async clearAllChats(@Body('userEmail') userEmail?: string) {
+    return await this.chatService.clearAllChats(userEmail);
   }
 
   @Get('status')
