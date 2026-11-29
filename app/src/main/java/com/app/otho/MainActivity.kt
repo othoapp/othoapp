@@ -88,7 +88,16 @@ class MainActivity : ComponentActivity() {
             var isDarkTheme by remember { mutableStateOf(false) }
             var selectedTextSize by remember { mutableStateOf("Regular") }
             var activeChatId by remember { mutableStateOf("1") }
-            val chatMessagesMap = remember { mutableStateMapOf<String, List<ChatMessage>>() }
+            val chatMessagesMap = remember {
+                val map = mutableStateMapOf<String, List<ChatMessage>>()
+                val saved = ChatHistoryManager.loadLocalChats(this@MainActivity)
+                for (c in saved) {
+                    map[c.id] = c.messages.map { m ->
+                        ChatMessage(text = m.text, isUser = m.isUser, imageUrl = m.imageUrl)
+                    }
+                }
+                map
+            }
             var activeChatMessages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
             var currentScreen by remember { mutableStateOf(if (savedEmail.isNotBlank()) AppScreen.HOME else AppScreen.AUTH_WELCOME) }
             var currentEmail by remember { mutableStateOf(savedEmail) }
