@@ -38,7 +38,7 @@ object ChatHistoryManager {
             val json = file.readText()
             val type = object : TypeToken<List<ChatSessionItem>>() {}.type
             gson.fromJson<List<ChatSessionItem>>(json, type) ?: emptyList()
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             emptyList()
         }
     }
@@ -49,5 +49,33 @@ object ChatHistoryManager {
             val json = gson.toJson(chats)
             file.writeText(json)
         } catch (_: Exception) {}
+    }
+
+    fun updateChatTitle(context: Context, chatId: String, newTitle: String) {
+        val chats = loadLocalChats(context).toMutableList()
+        val existing = chats.find { it.id == chatId }
+        if (existing != null) {
+            existing.title = newTitle
+            existing.updatedAt = System.currentTimeMillis()
+        } else {
+            chats.add(0, ChatSessionItem(id = chatId, title = newTitle))
+        }
+        saveLocalChats(context, chats)
+    }
+
+    fun updateChatPin(context: Context, chatId: String, isPinned: Boolean) {
+        val chats = loadLocalChats(context).toMutableList()
+        val existing = chats.find { it.id == chatId }
+        if (existing != null) {
+            existing.isPinned = isPinned
+            existing.updatedAt = System.currentTimeMillis()
+            saveLocalChats(context, chats)
+        }
+    }
+
+    fun deleteChat(context: Context, chatId: String) {
+        val chats = loadLocalChats(context).toMutableList()
+        chats.removeAll { it.id == chatId }
+        saveLocalChats(context, chats)
     }
 }

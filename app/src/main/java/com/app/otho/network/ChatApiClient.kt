@@ -139,12 +139,13 @@ object ChatApiClient {
         }
     }
 
-    suspend fun updateChat(chatId: String, title: String? = null, isPinned: Boolean? = null) {
+    suspend fun updateChat(chatId: String, title: String? = null, isPinned: Boolean? = null, userEmail: String? = null) {
         withContext(Dispatchers.IO) {
             try {
                 val map = mutableMapOf<String, Any?>()
                 if (title != null) map["title"] = title
                 if (isPinned != null) map["isPinned"] = isPinned
+                if (userEmail != null) map["userEmail"] = userEmail
                 RetrofitClient.apiService.updateChat(chatId, map)
             } catch (_: Exception) {}
         }

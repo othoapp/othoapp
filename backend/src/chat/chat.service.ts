@@ -469,7 +469,7 @@ export class ChatService {
     }
   }
 
-  async updateChat(chatId: string, title?: string, isPinned?: boolean) {
+  async updateChat(chatId: string, title?: string, isPinned?: boolean, userEmail?: string) {
     try {
       const url = this.supabaseService.getUrl();
       const key = this.supabaseService.getKey();
@@ -486,6 +486,7 @@ export class ChatService {
       const payload: any = {};
       if (title !== undefined) payload.title = title;
       if (isPinned !== undefined) payload.is_pinned = isPinned;
+      if (userEmail !== undefined) payload.email = userEmail;
 
       const patchRes = await fetch(`${url}/rest/v1/chats?id=eq.${encodeURIComponent(chatId)}`, {
         method: 'PATCH',
@@ -496,14 +497,18 @@ export class ChatService {
       const patched = await patchRes.json();
       if (!patchRes.ok || !Array.isArray(patched) || patched.length === 0) {
         payload.id = chatId;
-        await fetch(`${url}/rest/v1/chats`, {
+        const postRes = await fetch(`${url}/rest/v1/chats`, {
           method: 'POST',
           headers: adminHeaders,
           body: JSON.stringify(payload),
         });
+        if (!postRes.ok) {
+          const errText = await postRes.text();
+          this.logger.error(`Supabase POST error em chats: ${errText}`);
+        }
       }
 
-      this.logger.log(`Chat ${chatId} renomeado/atualizado com sucesso no Supabase para: "${title}"`);
+      this.logger.log(`Chat ${chatId} renomeado/atualizado com sucesso no Supabase para: "${title}" (Email: ${userEmail})`);
       return { success: true };
     } catch (err: any) {
       this.logger.error(`Erro ao atualizar chat no Supabase: ${err.message}`);

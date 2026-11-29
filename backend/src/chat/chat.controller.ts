@@ -34,8 +34,9 @@ export class ChatController {
     @Param('id') chatId: string,
     @Body('title') title?: string,
     @Body('isPinned') isPinned?: boolean,
+    @Body('userEmail') userEmail?: string,
   ) {
-    return await this.chatService.updateChat(chatId, title, isPinned);
+    return await this.chatService.updateChat(chatId, title, isPinned, userEmail);
   }
 
   @Delete('all/history')

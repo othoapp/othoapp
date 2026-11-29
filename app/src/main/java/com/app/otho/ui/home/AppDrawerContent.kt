@@ -374,7 +374,7 @@ fun AppDrawerContent(
                                     }
                                     saveDrawerHistory()
                                     scope.launch {
-                                        ChatApiClient.updateChat(chat.id, isPinned = newPinned)
+                                        ChatApiClient.updateChat(chat.id, isPinned = newPinned, userEmail = userEmail)
                                     }
                                 }
                                 showActionDialog = false
@@ -454,7 +454,7 @@ fun AppDrawerContent(
                                     }
                                     saveDrawerHistory()
                                     scope.launch {
-                                        ChatApiClient.updateChat(chat.id, title = newChatName)
+                                        ChatApiClient.updateChat(chat.id, title = newChatName, userEmail = userEmail)
                                     }
                                 }
                             }
