@@ -33,6 +33,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import com.app.otho.network.ChatApiClient
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +75,7 @@ fun AppDrawerContent(
     var showActionDialog by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var newChatName by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
 
     val sortedChats = chatHistory.sortedByDescending { it.isPinned }
 
@@ -336,6 +340,9 @@ fun AppDrawerContent(
                             onClick = {
                                 selectedChat?.let { chat ->
                                     chat.isPinned = !chat.isPinned
+                                    scope.launch {
+                                        ChatApiClient.updateChat(chat.id, isPinned = chat.isPinned)
+                                    }
                                 }
                                 showActionDialog = false
                                 selectedChat = null
@@ -357,7 +364,12 @@ fun AppDrawerContent(
                             title = "Excluir",
                             textColor = Color(0xFFEF4444),
                             onClick = {
-                                chatHistory.remove(selectedChat)
+                                selectedChat?.let { chat ->
+                                    chatHistory.remove(chat)
+                                    scope.launch {
+                                        ChatApiClient.deleteChat(chat.id)
+                                    }
+                                }
                                 showActionDialog = false
                                 selectedChat = null
                             }
@@ -399,7 +411,12 @@ fun AppDrawerContent(
                     TextButton(
                         onClick = {
                             if (newChatName.isNotBlank() && selectedChat != null) {
-                                selectedChat?.title = newChatName
+                                selectedChat?.let { chat ->
+                                    chat.title = newChatName
+                                    scope.launch {
+                                        ChatApiClient.updateChat(chat.id, title = newChatName)
+                                    }
+                                }
                             }
                             showRenameDialog = false
                             selectedChat = null

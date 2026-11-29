@@ -6,7 +6,10 @@ import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.Body
+import retrofit2.http.DELETE
+import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.Path
 import java.util.concurrent.TimeUnit
 
 data class ChatRequest(
@@ -67,6 +70,15 @@ interface OthoApiService {
     @POST("chat/message")
     suspend fun sendMessage(@Body request: ChatRequest): ChatResponse
 
+    @DELETE("chat/{id}")
+    suspend fun deleteChat(@Path("id") chatId: String): retrofit2.Response<Void>
+
+    @PATCH("chat/{id}")
+    suspend fun updateChat(@Path("id") chatId: String, @Body body: Map<String, Any?>): retrofit2.Response<Void>
+
+    @DELETE("chat/all/history")
+    suspend fun clearHistory(): retrofit2.Response<Void>
+
     @POST("auth/check-email")
     suspend fun checkEmail(@Body request: AuthRequest): CheckEmailResponse
 
@@ -119,6 +131,29 @@ object ChatApiClient {
             throw IllegalStateException("Empty reply from server")
         }
         return replyText ?: "Imagem gerada com sucesso."
+    }
+
+    suspend fun deleteChat(chatId: String) {
+        withContext(Dispatchers.IO) {
+            try { RetrofitClient.apiService.deleteChat(chatId) } catch (_: Exception) {}
+        }
+    }
+
+    suspend fun updateChat(chatId: String, title: String? = null, isPinned: Boolean? = null) {
+        withContext(Dispatchers.IO) {
+            try {
+                val map = mutableMapOf<String, Any?>()
+                if (title != null) map["title"] = title
+                if (isPinned != null) map["isPinned"] = isPinned
+                RetrofitClient.apiService.updateChat(chatId, map)
+            } catch (_: Exception) {}
+        }
+    }
+
+    suspend fun clearHistory() {
+        withContext(Dispatchers.IO) {
+            try { RetrofitClient.apiService.clearHistory() } catch (_: Exception) {}
+        }
     }
 }
 

@@ -442,4 +442,71 @@ export class ChatService {
 
     return null;
   }
+
+  async deleteChat(chatId: string) {
+    try {
+      const url = this.supabaseService.getUrl();
+      const key = this.supabaseService.getKey();
+      await fetch(`${url}/rest/v1/messages?chat_id=eq.${chatId}`, {
+        method: 'DELETE',
+        headers: { 'apikey': key, 'Authorization': `Bearer ${key}` },
+      });
+      await fetch(`${url}/rest/v1/chats?id=eq.${chatId}`, {
+        method: 'DELETE',
+        headers: { 'apikey': key, 'Authorization': `Bearer ${key}` },
+      });
+      this.logger.log(`Chat ${chatId} e suas mensagens foram apagados do Supabase.`);
+      return { success: true };
+    } catch (err: any) {
+      this.logger.error(`Erro ao deletar chat no Supabase: ${err.message}`);
+      return { success: false, message: err.message };
+    }
+  }
+
+  async updateChat(chatId: string, title?: string, isPinned?: boolean) {
+    try {
+      const payload: any = {};
+      if (title !== undefined) payload.title = title;
+      if (isPinned !== undefined) payload.is_pinned = isPinned;
+
+      const url = this.supabaseService.getUrl();
+      const key = this.supabaseService.getKey();
+      const res = await fetch(`${url}/rest/v1/chats?id=eq.${chatId}`, {
+        method: 'PATCH',
+        headers: {
+          'apikey': key,
+          'Authorization': `Bearer ${key}`,
+          'Content-Type': 'application/json',
+          'Prefer': 'return=representation',
+        },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      this.logger.log(`Chat ${chatId} atualizado no Supabase.`);
+      return { success: true };
+    } catch (err: any) {
+      this.logger.error(`Erro ao atualizar chat no Supabase: ${err.message}`);
+      return { success: false, message: err.message };
+    }
+  }
+
+  async clearAllChats() {
+    try {
+      const url = this.supabaseService.getUrl();
+      const key = this.supabaseService.getKey();
+      await fetch(`${url}/rest/v1/messages`, {
+        method: 'DELETE',
+        headers: { 'apikey': key, 'Authorization': `Bearer ${key}` },
+      });
+      await fetch(`${url}/rest/v1/chats`, {
+        method: 'DELETE',
+        headers: { 'apikey': key, 'Authorization': `Bearer ${key}` },
+      });
+      this.logger.log('Todo o historico de chats e mensagens foi limpo do Supabase.');
+      return { success: true };
+    } catch (err: any) {
+      this.logger.error(`Erro ao limpar historico no Supabase: ${err.message}`);
+      return { success: false, message: err.message };
+    }
+  }
 }
