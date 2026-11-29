@@ -126,7 +126,13 @@ class MainActivity : ComponentActivity() {
                             Toast.makeText(this@MainActivity, "Não foi possível obter o e-mail da conta do Google.", Toast.LENGTH_SHORT).show()
                         }
                     } catch (e: com.google.android.gms.common.api.ApiException) {
-                        Toast.makeText(this@MainActivity, "Google Sign-In falhou (Código: ${e.statusCode}): ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+                        val reason = when (e.statusCode) {
+                            12501 -> "Usuário cancelou o login (12501)"
+                            7 -> "Sem conexão com a internet (7)"
+                            10 -> "Erro de configuração no Google Console / SHA-1 (10)"
+                            else -> "Erro (${e.statusCode}): ${e}"
+                        }
+                        Toast.makeText(this@MainActivity, "Google Sign-In falhou: $reason", Toast.LENGTH_LONG).show()
                     }
                 } else {
                     Toast.makeText(this@MainActivity, "Login com o Google cancelado.", Toast.LENGTH_SHORT).show()
