@@ -1247,7 +1247,7 @@ fun MainHomeScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(40.dp)
+                                        .height(48.dp)
                                         .padding(horizontal = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
@@ -1379,7 +1379,7 @@ fun MainHomeScreen(
                                         }
                                     }
                                 }
-                            }
+                            } else {
 
                             if (editingImageBase64 != null) {
                                 Row(
@@ -1612,6 +1612,7 @@ fun MainHomeScreen(
                         }
                     }
                 }
+            }
 
                 // Attachment Popup Menu matching reference image
                 if (showAttachmentDialog) {
