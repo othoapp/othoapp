@@ -503,7 +503,7 @@ export class ChatService {
     });
     if (!response.ok) {
       const errText = await response.text();
-      throw new Error(`OpenRouter Text (${modelName}) error (${response.status}):`${errText});
+      throw new Error(`OpenRouter Text (${modelName}) error (${response.status}): ${errText}`);
     }
     const data: any = await response.json();
     return data.choices?.[0]?.message?.content || null;
