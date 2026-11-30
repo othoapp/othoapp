@@ -116,6 +116,7 @@ class MainActivity : ComponentActivity() {
             var currentBirthDate by remember { mutableStateOf(savedBirthDate) }
             var currentAvatarUrl by remember { mutableStateOf(savedAvatarUrl) }
             var currentGoogleIdToken by remember { mutableStateOf("") }
+            var currentUserToken by remember { mutableStateOf("") }
             val coroutineScope = rememberCoroutineScope()
 
             OthoTheme(darkTheme = isDarkTheme) {
@@ -192,6 +193,7 @@ class MainActivity : ComponentActivity() {
                                             currentUserName = res.user.name ?: currentEmail.substringBefore("@")
                                             currentBirthDate = res.user.birth_date ?: ""
                                             currentAvatarUrl = res.user.avatar_url ?: ""
+                                            currentUserToken = res.token ?: ""
                                             saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
                                             currentScreen = AppScreen.HOME
                                         } else {
@@ -221,6 +223,7 @@ class MainActivity : ComponentActivity() {
                                             currentUserName = res.user?.name ?: name
                                             currentBirthDate = res.user?.birth_date ?: birthDate
                                             currentAvatarUrl = res.user?.avatar_url ?: ""
+                                            currentUserToken = res.token ?: ""
                                             saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
                                             currentScreen = AppScreen.HOME
                                         } else {
@@ -249,6 +252,7 @@ class MainActivity : ComponentActivity() {
                                             currentUserName = res.user?.name ?: name
                                             currentBirthDate = res.user?.birth_date ?: birthDate
                                             currentAvatarUrl = res.user?.avatar_url ?: ""
+                                            currentUserToken = res.token ?: ""
                                             saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
                                             currentScreen = AppScreen.HOME
                                         } else {
