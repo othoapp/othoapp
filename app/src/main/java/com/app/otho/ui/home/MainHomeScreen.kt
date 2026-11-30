@@ -1438,25 +1438,11 @@ fun MainHomeScreen(
                                             isLoading = false
                                         }
                                     } else if (!hasContent && !isLoading) {
-                                        val permissionCheck = androidx.core.content.ContextCompat.checkSelfPermission(
-                                            context,
-                                            android.Manifest.permission.RECORD_AUDIO
-                                        )
-                                        if (permissionCheck == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
-                                                putExtra(RecognizerIntent.EXTRA_PROMPT, "Ouvindo... Fale agora com o Otho")
-                                            }
-                                            try {
-                                                isRecording = true
-                                                speechLauncher.launch(intent)
-                                            } catch (_: Exception) {
-                                                isRecording = false
-                                                Toast.makeText(context, "Reconhecimento de voz indisponível neste dispositivo.", Toast.LENGTH_SHORT).show()
-                                            }
+                                        isRecording = !isRecording
+                                        if (isRecording) {
+                                            Toast.makeText(context, "Ouvindo... Fale sua mensagem para o Otho", Toast.LENGTH_SHORT).show()
                                         } else {
-                                            permissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                                            Toast.makeText(context, "Gravação encerrada", Toast.LENGTH_SHORT).show()
                                         }
                                     }
                                 },
