@@ -126,46 +126,42 @@ export class ChatService {
       }
     }
 
-    // Salvar conversa e mensagens no Supabase com colunas estritamente existentes
+    // Salvar conversa e mensagens no Supabase com proteção de título
     try {
       const activeChatId = chatId || 'chat_' + Date.now();
       const url = this.supabaseService.getUrl();
       const key = this.supabaseService.getKey();
+      const serviceKey = userToken || process.env.SUPABASE_SERVICE_ROLE_KEY || key;
 
-      const headers: Record<string, string> = {
-        'apikey': key,
-        'Authorization': `Bearer ${key}`,
-        'Content-Type': 'application/json',
-        'Prefer': 'return=representation',
-      };
+      const adminHeaders: Record<string, string> = { 'apikey': key, 'Content-Type': 'application/json', 'Prefer': 'return=representation' };
+      if (serviceKey && (serviceKey.split('.').length === 3 || userToken)) {
+        adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
+      }
 
-      // 1. Buscar se o chat já existe para não sobrescrever o título renomeado pelo usuário
+      // 1. Buscar se o chat já existe no Supabase para NUNCA sobrescrever o título renomeado pelo usuário
       const chatLookupRes = await fetch(`${url}/rest/v1/chats?id=eq.${encodeURIComponent(activeChatId)}&select=*`, {
-        headers,
+        headers: adminHeaders,
       });
       const chatLookupRows = await chatLookupRes.json();
       const existingChat = Array.isArray(chatLookupRows) && chatLookupRows.length > 0 ? chatLookupRows[0] : null;
 
-      const chatTitle = (existingChat && existingChat.title && existingChat.title !== 'Nova conversa')
-        ? existingChat.title
-        : (cleanMessage.substring(0, 28) || 'Nova conversa');
-
       if (!existingChat) {
+        const initialTitle = cleanMessage.substring(0, 28) || 'Nova conversa';
         await fetch(`${url}/rest/v1/chats`, {
           method: 'POST',
-          headers,
+          headers: adminHeaders,
           body: JSON.stringify({
             id: activeChatId,
-            title: chatTitle,
+            title: initialTitle,
             is_pinned: false,
           }),
         });
       }
 
-      // 2. Gravar mensagem do usuário e resposta da IA na tabela messages
+      // 2. Gravar mensagens na tabela messages (sem alterar o título da tabela chats)
       await fetch(`${url}/rest/v1/messages`, {
         method: 'POST',
-        headers,
+        headers: adminHeaders,
         body: JSON.stringify({
           chat_id: activeChatId,
           is_user: true,
@@ -176,7 +172,7 @@ export class ChatService {
 
       await fetch(`${url}/rest/v1/messages`, {
         method: 'POST',
-        headers,
+        headers: adminHeaders,
         body: JSON.stringify({
           chat_id: activeChatId,
           is_user: false,
@@ -185,7 +181,7 @@ export class ChatService {
         }),
       });
 
-      this.logger.log(`Conversa ${activeChatId} ("${chatTitle}") e mensagens salvas no Supabase com sucesso.`);
+      this.logger.log(`Mensagens salvas no Supabase para o chat ${activeChatId} com sucesso.`);
     } catch (sbErr: any) {
       this.logger.error(`Excecao ao salvar no Supabase: ${sbErr.message}`, sbErr.stack);
     }
@@ -197,13 +193,19 @@ export class ChatService {
     try {
       const url = this.supabaseService.getUrl();
       const key = this.supabaseService.getKey();
+      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
+      const adminHeaders: Record<string, string> = { 'apikey': key };
+      if (serviceKey && serviceKey.split('.').length === 3) {
+        adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
+      }
+
       await fetch(`${url}/rest/v1/messages?chat_id=eq.${encodeURIComponent(chatId)}`, {
         method: 'DELETE',
-        headers: { 'apikey': key, 'Authorization': `Bearer ${key}` },
+        headers: adminHeaders,
       });
       await fetch(`${url}/rest/v1/chats?id=eq.${encodeURIComponent(chatId)}`, {
         method: 'DELETE',
-        headers: { 'apikey': key, 'Authorization': `Bearer ${key}` },
+        headers: adminHeaders,
       });
       this.logger.log(`Chat ${chatId} e suas mensagens foram apagados do Supabase com sucesso.`);
       return { success: true };
@@ -217,12 +219,15 @@ export class ChatService {
     try {
       const url = this.supabaseService.getUrl();
       const key = this.supabaseService.getKey();
-      const headers: Record<string, string> = {
+      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
+      const adminHeaders: Record<string, string> = {
         'apikey': key,
-        'Authorization': `Bearer ${key}`,
         'Content-Type': 'application/json',
         'Prefer': 'return=representation',
       };
+      if (serviceKey && serviceKey.split('.').length === 3) {
+        adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
+      }
 
       const payload: any = {};
       if (title !== undefined) payload.title = title;
@@ -230,18 +235,22 @@ export class ChatService {
 
       const patchRes = await fetch(`${url}/rest/v1/chats?id=eq.${encodeURIComponent(chatId)}`, {
         method: 'PATCH',
-        headers,
+        headers: adminHeaders,
         body: JSON.stringify(payload),
       });
 
       const patched = await patchRes.json();
       if (!patchRes.ok || !Array.isArray(patched) || patched.length === 0) {
         payload.id = chatId;
-        await fetch(`${url}/rest/v1/chats`, {
+        const postRes = await fetch(`${url}/rest/v1/chats`, {
           method: 'POST',
-          headers,
+          headers: adminHeaders,
           body: JSON.stringify(payload),
         });
+        if (!postRes.ok) {
+          const errText = await postRes.text();
+          this.logger.error(`Supabase POST error em chats: ${errText}`);
+        }
       }
 
       this.logger.log(`Chat ${chatId} renomeado/atualizado com sucesso no Supabase para: "${title}"`);
@@ -257,10 +266,14 @@ export class ChatService {
       if (!userEmail) return { success: false, chats: [] };
       const url = this.supabaseService.getUrl();
       const key = this.supabaseService.getKey();
-      const headers: Record<string, string> = { 'apikey': key, 'Authorization': `Bearer ${key}` };
+      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
+      const adminHeaders: Record<string, string> = { 'apikey': key };
+      if (serviceKey && serviceKey.split('.').length === 3) {
+        adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
+      }
 
-      const chatsRes = await fetch(`${url}/rest/v1/chats?select=*`, {
-        headers,
+      const chatsRes = await fetch(`${url}/rest/v1/chats?email=eq.${encodeURIComponent(userEmail)}&select=*`, {
+        headers: adminHeaders,
       });
       const chats = await chatsRes.json();
       if (!Array.isArray(chats)) return { success: true, chats: [] };
@@ -268,7 +281,7 @@ export class ChatService {
       const result = [];
       for (const chat of chats) {
         const msgsRes = await fetch(`${url}/rest/v1/messages?chat_id=eq.${encodeURIComponent(chat.id)}&select=*&order=id.asc`, {
-          headers,
+          headers: adminHeaders,
         });
         const messages = await msgsRes.json();
         result.push({
@@ -288,20 +301,35 @@ export class ChatService {
 
   async clearAllChats(userEmail?: string) {
     try {
+      if (!userEmail) {
+        return { success: false, message: 'E-mail do usuário não fornecido.' };
+      }
       const url = this.supabaseService.getUrl();
       const key = this.supabaseService.getKey();
-      const headers: Record<string, string> = { 'apikey': key, 'Authorization': `Bearer ${key}` };
+      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
+      const adminHeaders: Record<string, string> = { 'apikey': key };
+      if (serviceKey && serviceKey.split('.').length === 3) {
+        adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
+      }
 
-      await fetch(`${url}/rest/v1/messages`, {
-        method: 'DELETE',
-        headers,
+      const chatsRes = await fetch(`${url}/rest/v1/chats?email=eq.${encodeURIComponent(userEmail)}&select=id`, {
+        headers: adminHeaders,
       });
-      await fetch(`${url}/rest/v1/chats`, {
-        method: 'DELETE',
-        headers,
-      });
+      const chats = await chatsRes.json();
+      if (Array.isArray(chats)) {
+        for (const chat of chats) {
+          await fetch(`${url}/rest/v1/messages?chat_id=eq.${encodeURIComponent(chat.id)}`, {
+            method: 'DELETE',
+            headers: adminHeaders,
+          });
+        }
+        await fetch(`${url}/rest/v1/chats?email=eq.${encodeURIComponent(userEmail)}`, {
+          method: 'DELETE',
+          headers: adminHeaders,
+        });
+      }
 
-      this.logger.log('Histórico limpo no Supabase com sucesso.');
+      this.logger.log(`Histórico limpo no Supabase apenas para o usuário: ${userEmail}`);
       return { success: true };
     } catch (err: any) {
       this.logger.error(`Erro ao limpar histórico no Supabase: ${err.message}`);
