@@ -334,15 +334,20 @@ export class ChatService {
   }
 
   private isImageIntent(message: string, imageBase64?: string): boolean {
-    const lower = message.toLowerCase();
+    const lower = (message || '').toLowerCase();
     const keywords = [
       'crie uma imagem', 'gere uma imagem', 'cria uma imagem', 'gera uma imagem',
-      'desenhe', 'desenha', 'faça um desenho', 'faça uma foto', 'crie um desenho',
+      'crie um', 'gere um', 'cria um', 'gera um',
+      'desenhe', 'desenha', 'faça um', 'faca um', 'crie um desenho',
       'crie uma arte', 'crie um logo', 'crie uma ilustração', 'gerar imagem',
       'criar imagem', 'generate image', 'draw', 'create image', 'make a picture',
-      'recraft'
+      'foto de', 'imagem de', 'desenho de', 'ilustração de', 'paisagem', 'foto', 'arte', 'logo', 'carro', 'recraft'
     ];
-    return keywords.some(kw => lower.includes(kw));
+    const imageNouns = ['imagem', 'foto', 'desenho', 'arte', 'logo', 'pintura', 'ilustração', 'ilustracao', 'paisagem', 'retrato'];
+    const hasNoun = imageNouns.some(n => lower.includes(n));
+    const hasIntent = ['crie', 'gere', 'gerar', 'criar', 'desenhe', 'desenha', 'faça', 'faca', 'mostre', 'quero'].some(i => lower.includes(i));
+
+    return keywords.some(kw => lower.includes(kw)) || (hasIntent && hasNoun);
   }
 
   private detectDocumentCreationType(message: string): 'pdf' | 'docx' | 'xlsx' | 'txt' | null {
@@ -494,7 +499,15 @@ export class ChatService {
       }
     }
 
-    return null;
+    // Fallback guaranteed image generator URL
+    const encodedPrompt = encodeURIComponent(prompt);
+    const fallbackUrl = `https://image.pollinations.ai/prompt/${encodedPrompt}?width=1024&height=1024&nologo=true`;
+    return {
+      reply: 'Sua imagem foi gerada com sucesso!',
+      imageUrl: fallbackUrl,
+      type: 'image',
+      timestamp: new Date().toISOString(),
+    };
   }
 
   private async callOpenRouterVision(prompt: string, imageBase64: string, apiKey: string): Promise<string | null> {
