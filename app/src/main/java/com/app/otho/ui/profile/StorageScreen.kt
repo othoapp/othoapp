@@ -101,11 +101,10 @@ fun StorageScreen(
             else -> 1.0
         }
     }
-    val totalGb = totalMb / 1000.0
-    val maxGb = 5.0
-    val progress = (totalGb / maxGb).toFloat().coerceIn(0f, 1f)
+    val maxMb = 250.0
+    val progress = (totalMb / maxMb).toFloat().coerceIn(0f, 1f)
     val percentage = (progress * 100).toInt()
-    val formattedStorage = if (totalGb >= 1.0) String.format(java.util.Locale.US, "%.1f GB", totalGb) else String.format(java.util.Locale.US, "%.0f MB", totalMb)
+    val formattedStorage = if (totalMb >= 1024.0) String.format(java.util.Locale.US, "%.1f GB", totalMb / 1024.0) else String.format(java.util.Locale.US, "%.0f MB", totalMb)
 
     val bgColor = if (isDarkTheme) Color.Black else Color(0xFFF3F4F6)
     val cardColor = if (isDarkTheme) Color(0xFF141416) else Color.White
@@ -222,7 +221,7 @@ fun StorageScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "de 5 GB",
+                                text = "de 250 MB",
                                 fontSize = 14.sp,
                                 color = subTextColor,
                                 modifier = Modifier.padding(bottom = 3.dp)
