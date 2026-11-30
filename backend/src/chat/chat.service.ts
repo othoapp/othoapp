@@ -156,41 +156,51 @@ export class ChatService {
       } catch (err: any) {}
     }
 
-    // 5. Chamada Multimodal ao OpenRouter com todo o histórico de texto e imagens
+    // 5. Chamada ao OpenRouter utilizando o modelo solicitado heygen/heygen-voice-1-turbo:free com fallback para nemotron
     if (!responseData) {
-      try {
-        const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${openRouterApiKey}`,
-            'Content-Type': 'application/json',
-            'HTTP-Referer': 'https://othoapp.onrender.com',
-            'X-Title': 'Otho Chat AI',
-          },
-          body: JSON.stringify({
-            model: 'nvidia/nemotron-3.5-super-vl:free',
-            messages: openRouterMessages,
-          }),
-        });
+      const modelsToTry = [
+        'heygen/heygen-voice-1-turbo:free',
+        'nvidia/nemotron-3.5-super-vl:free'
+      ];
 
-        if (!response.ok) {
-          const errText = await response.text();
-          throw new Error(`OpenRouter multimodal error (${response.status}): ${errText}`);
+      for (const modelName of modelsToTry) {
+        try {
+          const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${openRouterApiKey}`,
+              'Content-Type': 'application/json',
+              'HTTP-Referer': 'https://othoapp.onrender.com',
+              'X-Title': 'Otho Chat AI',
+            },
+            body: JSON.stringify({
+              model: modelName,
+              messages: openRouterMessages,
+            }),
+          });
+
+          if (!response.ok) continue;
+
+          const data: any = await response.json();
+          const replyText = data.choices?.[0]?.message?.content || '';
+          if (replyText) {
+            const imageUrl = this.extractUrlFromMarkdown(replyText);
+            responseData = {
+              reply: replyText.trim(),
+              imageUrl: imageUrl || undefined,
+              type: imageUrl ? 'image' : 'text',
+              timestamp: new Date().toISOString(),
+            };
+            break;
+          }
+        } catch (err: any) {
+          // try next model
         }
+      }
 
-        const data: any = await response.json();
-        const replyText = data.choices?.[0]?.message?.content || 'Sem resposta da IA.';
-        const imageUrl = this.extractUrlFromMarkdown(replyText);
-
+      if (!responseData) {
         responseData = {
-          reply: replyText.trim(),
-          imageUrl: imageUrl || undefined,
-          type: imageUrl ? 'image' : 'text',
-          timestamp: new Date().toISOString(),
-        };
-      } catch (err: any) {
-        responseData = {
-          reply: `Não foi possível obter resposta da IA Otho: ${err.message}`,
+          reply: 'Não foi possível obter resposta do modelo de IA no momento.',
           timestamp: new Date().toISOString(),
         };
       }
@@ -543,34 +553,39 @@ export class ChatService {
   }
 
   private async callOpenRouterText(prompt: string, modelName: string, apiKey: string): Promise<string | null> {
-    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-        'HTTP-Referer': 'https://othoapp.onrender.com',
-        'X-Title': 'Otho ID App',
-      },
-      body: JSON.stringify({
-        model: modelName,
-        messages: [
-          {
-            role: 'system',
-            content: 'Você é o Otho, um assistente de IA extremamente inteligente, amigável e direto. Responda em português de forma clara e útil.'
+    const models = ['heygen/heygen-voice-1-turbo:free', modelName, 'nvidia/nemotron-3.5-super-vl:free'];
+    for (const m of models) {
+      try {
+        const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+            'HTTP-Referer': 'https://othoapp.onrender.com',
+            'X-Title': 'Otho ID App',
           },
-          {
-            role: 'user',
-            content: prompt
-          }
-        ],
-      }),
-    });
-    if (!response.ok) {
-      const errText = await response.text();
-      throw new Error(`OpenRouter Text (${modelName}) error (${response.status}): ${errText}`);
+          body: JSON.stringify({
+            model: m,
+            messages: [
+              {
+                role: 'system',
+                content: 'Você é o Otho, um assistente de IA extremamente inteligente, amigável e direto. Responda em português de forma clara e útil.'
+              },
+              {
+                role: 'user',
+                content: prompt
+              }
+            ],
+          }),
+        });
+        if (response.ok) {
+          const data: any = await response.json();
+          const content = data.choices?.[0]?.message?.content;
+          if (content) return content;
+        }
+      } catch (e) {}
     }
-    const data: any = await response.json();
-    return data.choices?.[0]?.message?.content || null;
+    return null;
   }
 
   private extractUrlFromMarkdown(text: string): string | null {
