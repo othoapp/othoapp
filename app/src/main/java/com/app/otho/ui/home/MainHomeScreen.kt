@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaRecorder
+import java.io.File
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -446,6 +448,24 @@ fun MainHomeScreen(
     var editingImageBase64 by remember { mutableStateOf<String?>(null) }
     var fullscreenImageBase64 by remember { mutableStateOf<String?>(null) }
     var isRecording by remember { mutableStateOf(false) }
+    var audioRecorder by remember { mutableStateOf<MediaRecorder?>(null) }
+    var recordedAudioFile by remember { mutableStateOf<File?>(null) }
+    val audioAmplitudes = remember { mutableStateListOf<Float>(0.2f, 0.5f, 0.3f, 0.7f, 0.4f, 0.6f) }
+
+    LaunchedEffect(isRecording) {
+        if (isRecording) {
+            audioAmplitudes.clear()
+            audioAmplitudes.addAll(listOf(0.2f, 0.4f, 0.3f, 0.5f))
+            while (isRecording) {
+                kotlinx.coroutines.delay(100)
+                val amp = try { audioRecorder?.maxAmplitude ?: 0 } catch (_: Exception) { 0 }
+                val norm = (amp / 32767f).coerceIn(0.1f, 1f)
+                audioAmplitudes.add(norm)
+                if (audioAmplitudes.size > 20) audioAmplitudes.removeAt(0)
+            }
+        }
+    }
+
     var messages by remember { mutableStateOf(initialMessages) }
     LaunchedEffect(initialMessages) {
         messages = initialMessages
@@ -473,17 +493,28 @@ fun MainHomeScreen(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted ->
         if (isGranted) {
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "Ouvindo... Fale agora com o Otho")
-            }
             try {
+                val file = File(context.cacheDir, "audio_${System.currentTimeMillis()}.m4a")
+                recordedAudioFile = file
+                val rec = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    MediaRecorder(context)
+                } else {
+                    @Suppress("DEPRECATION")
+                    MediaRecorder()
+                }.apply {
+                    setAudioSource(MediaRecorder.AudioSource.MIC)
+                    setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                    setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                    setOutputFile(file.absolutePath)
+                    prepare()
+                    start()
+                }
+                audioRecorder = rec
                 isRecording = true
-                speechLauncher.launch(intent)
-            } catch (_: Exception) {
+                Toast.makeText(context, "Gravando áudio...", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
                 isRecording = false
-                Toast.makeText(context, "Reconhecimento de voz indisponível neste dispositivo.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Erro ao iniciar gravação: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
             }
         } else {
             Toast.makeText(context, "Permissão de microfone negada.", Toast.LENGTH_SHORT).show()
@@ -1438,11 +1469,36 @@ fun MainHomeScreen(
                                             isLoading = false
                                         }
                                     } else if (!hasContent && !isLoading) {
-                                        isRecording = !isRecording
-                                        if (isRecording) {
-                                            Toast.makeText(context, "Ouvindo... Fale sua mensagem para o Otho", Toast.LENGTH_SHORT).show()
+                                        val permissionCheck = androidx.core.content.ContextCompat.checkSelfPermission(
+                                            context,
+                                            android.Manifest.permission.RECORD_AUDIO
+                                        )
+                                        if (permissionCheck == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                            try {
+                                                val file = File(context.cacheDir, "audio_${System.currentTimeMillis()}.m4a")
+                                                recordedAudioFile = file
+                                                val rec = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                                    MediaRecorder(context)
+                                                } else {
+                                                    @Suppress("DEPRECATION")
+                                                    MediaRecorder()
+                                                }.apply {
+                                                    setAudioSource(MediaRecorder.AudioSource.MIC)
+                                                    setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                                                    setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                                                    setOutputFile(file.absolutePath)
+                                                    prepare()
+                                                    start()
+                                                }
+                                                audioRecorder = rec
+                                                isRecording = true
+                                                Toast.makeText(context, "Gravando áudio...", Toast.LENGTH_SHORT).show()
+                                            } catch (e: Exception) {
+                                                isRecording = false
+                                                Toast.makeText(context, "Erro ao iniciar gravação: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                                            }
                                         } else {
-                                            Toast.makeText(context, "Gravação encerrada", Toast.LENGTH_SHORT).show()
+                                            permissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
                                         }
                                     }
                                 },
