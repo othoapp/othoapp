@@ -13,13 +13,32 @@ export class ChatController {
     @Body('chatId') chatId?: string,
     @Body('userEmail') userEmail?: string,
     @Body('aiId') aiId?: string,
+    @Body('userToken') userToken?: string,
   ) {
-    return await this.chatService.handleMessage(message, imageBase64, chatId, userEmail, aiId);
+    return await this.chatService.handleMessage(message, imageBase64, chatId, userEmail, aiId, userToken);
+  }
+
+  @Get('conversations')
+  async getConversations(@Query('userEmail') userEmail: string, @Query('email') email?: string) {
+    const targetEmail = userEmail || email || '';
+    return await this.chatService.getUserConversations(targetEmail);
+  }
+
+  @Get(':id/messages')
+  async getMessages(@Param('id') chatId: string) {
+    return await this.chatService.getMessages(chatId);
   }
 
   @Get('history')
-  async getHistory(@Query('email') email: string) {
-    return await this.chatService.getUserChatHistory(email);
+  async getHistory(@Query('email') email: string, @Query('userEmail') userEmail?: string) {
+    const targetEmail = userEmail || email || '';
+    return await this.chatService.getUserChatHistory(targetEmail);
+  }
+
+  @Delete('all/history')
+  @HttpCode(HttpStatus.OK)
+  async clearAllChats(@Body('userEmail') userEmail?: string) {
+    return await this.chatService.clearAllChats(userEmail);
   }
 
   @Delete(':id')
@@ -37,12 +56,6 @@ export class ChatController {
     @Body('userEmail') userEmail?: string,
   ) {
     return await this.chatService.updateChat(chatId, title, isPinned, userEmail);
-  }
-
-  @Delete('all/history')
-  @HttpCode(HttpStatus.OK)
-  async clearAllChats(@Body('userEmail') userEmail?: string) {
-    return await this.chatService.clearAllChats(userEmail);
   }
 
   @Get('status')

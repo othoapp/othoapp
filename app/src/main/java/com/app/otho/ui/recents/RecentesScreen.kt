@@ -1,5 +1,6 @@
 package com.app.otho.ui.recents
 
+import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -32,11 +33,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -44,8 +47,16 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.app.otho.R
+import com.app.otho.data.ChatHistoryManager
+import com.app.otho.data.ChatMessageItem
+import com.app.otho.data.ChatSessionItem
 import com.app.otho.model.ChatItem
+import com.app.otho.model.ChatMessage
+import com.app.otho.network.ChatApiClient
 import com.app.otho.ui.theme.OthoTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -53,6 +64,8 @@ fun RecentesScreen(
     modifier: Modifier = Modifier,
     isDarkTheme: Boolean = false,
     chatHistory: SnapshotStateList<ChatItem>,
+    chatMessagesMap: Map<String, List<ChatMessage>> = emptyMap(),
+    userEmail: String = "",
     onBackClick: () -> Unit = {},
     onChatClick: (ChatItem) -> Unit = {}
 ) {
@@ -61,6 +74,28 @@ fun RecentesScreen(
     var showActionDialog by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var newChatName by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    fun saveRecentesHistory() {
+        val currentSaved = ChatHistoryManager.loadLocalChats(context)
+        val diskMap = currentSaved.associate { it.id to it.messages }
+        val newSessions = chatHistory.map { ch ->
+            val memMsgs = chatMessagesMap[ch.id]
+            val messagesToSave = if (!memMsgs.isNullOrEmpty()) {
+                memMsgs.map { m -> ChatMessageItem(isUser = m.isUser, text = m.text, imageUrl = m.imageUrl) }.toMutableList()
+            } else {
+                (diskMap[ch.id] ?: emptyList()).toMutableList()
+            }
+            ChatSessionItem(
+                id = ch.id,
+                title = ch.title,
+                isPinned = ch.isPinned,
+                messages = messagesToSave
+            )
+        }
+        ChatHistoryManager.saveLocalChats(context, newSessions)
+    }
 
     val bgColor = if (isDarkTheme) Color.Black else Color(0xFFF9FAFB)
     val cardColor = if (isDarkTheme) Color(0xFF141416) else Color(0xFFFFFFFF)
@@ -239,6 +274,10 @@ fun RecentesScreen(
                         onClick = {
                             selectedChat?.let { chat ->
                                 chat.isPinned = !chat.isPinned
+                                saveRecentesHistory()
+                                scope.launch {
+                                    ChatApiClient.updateChat(chat.id, isPinned = chat.isPinned, userEmail = userEmail)
+                                }
                             }
                             showActionDialog = false
                             selectedChat = null
@@ -250,6 +289,7 @@ fun RecentesScreen(
                         title = "Renomear",
                         textColor = textColor,
                         onClick = {
+                            newChatName = selectedChat?.title ?: ""
                             showActionDialog = false
                             showRenameDialog = true
                         }
@@ -260,7 +300,13 @@ fun RecentesScreen(
                         title = "Excluir",
                         textColor = Color(0xFFEF4444),
                         onClick = {
-                            chatHistory.remove(selectedChat)
+                            selectedChat?.let { chat ->
+                                chatHistory.remove(chat)
+                                saveRecentesHistory()
+                                scope.launch {
+                                    ChatApiClient.deleteChat(chat.id)
+                                }
+                            }
                             showActionDialog = false
                             selectedChat = null
                         }
@@ -302,7 +348,23 @@ fun RecentesScreen(
                 TextButton(
                     onClick = {
                         if (newChatName.isNotBlank() && selectedChat != null) {
-                            selectedChat?.title = newChatName
+                            selectedChat?.let { chat ->
+                                val index = chatHistory.indexOfFirst { it.id == chat.id }
+                                if (index != -1) {
+                                    chatHistory[index] = chat.copy(title = newChatName)
+                                } else {
+                                    chat.title = newChatName
+                                }
+                                saveRecentesHistory()
+                                scope.launch {
+                                    val (success, errorMsg) = ChatApiClient.updateChat(chat.id, title = newChatName, userEmail = userEmail)
+                                    if (!success) {
+                                        withContext(Dispatchers.Main) {
+                                            Toast.makeText(context, "Erro ao atualizar: ${errorMsg ?: "Erro no servidor"}", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                }
+                            }
                         }
                         showRenameDialog = false
                         selectedChat = null

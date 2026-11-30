@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
 import android.util.Base64
 import android.widget.Toast
@@ -18,6 +19,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,12 +39,15 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -58,26 +64,29 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.ui.tooling.preview.Preview
 import coil3.compose.AsyncImage
 import com.app.otho.R
 import com.app.otho.model.ChatItem
@@ -85,7 +94,9 @@ import com.app.otho.model.ChatMessage
 import com.app.otho.network.ChatResponse
 import com.app.otho.ui.theme.OthoTheme
 import com.mikepenz.markdown.m3.Markdown
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 
 
@@ -218,6 +229,188 @@ private fun uriToBase64(context: Context, uri: Uri): String? {
     }
 }
 
+data class PendingAttachment(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val name: String,
+    val uri: Uri? = null,
+    val base64: String? = null,
+    val mimeType: String = "",
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null
+)
+
+private fun getFileNameFromUri(context: Context, uri: Uri): String {
+    var name = "Arquivo"
+    try {
+        context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (nameIndex != -1) {
+                    val displayName = cursor.getString(nameIndex)
+                    if (!displayName.isNullOrBlank()) {
+                        name = displayName
+                    }
+                }
+            }
+        }
+    } catch (_: Exception) {}
+    if (name == "Arquivo") {
+        uri.path?.let { path ->
+            val cut = path.lastIndexOf('/')
+            if (cut != -1) {
+                name = path.substring(cut + 1)
+            }
+        }
+    }
+    return name
+}
+
+private fun getMimeTypeFromUri(context: Context, uri: Uri): String {
+    return context.contentResolver.getType(uri) ?: "application/octet-stream"
+}
+
+@Composable
+fun AttachmentPreviewCard(
+    attachment: PendingAttachment,
+    isDarkTheme: Boolean,
+    textColor: Color,
+    subTextColor: Color,
+    onRemove: () -> Unit,
+    onRetry: () -> Unit,
+    onFullscreen: (String) -> Unit
+) {
+    val isImage = attachment.mimeType.startsWith("image/") || attachment.name.endsWith(".jpg", true) || attachment.name.endsWith(".png", true) || attachment.name.endsWith(".jpeg", true) || attachment.name.endsWith(".webp", true)
+    val isPdf = attachment.mimeType == "application/pdf" || attachment.name.endsWith(".pdf", true)
+
+    val cardBg = if (isDarkTheme) Color(0xFF1C1C1E) else Color(0xFFF3F4F6)
+    val borderColor = if (isDarkTheme) Color(0xFF2C2C2E) else Color(0xFFE5E7EB)
+
+    Box(
+        modifier = Modifier
+            .size(if (isImage) 72.dp else 160.dp, 72.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(cardBg)
+            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
+            .clickable {
+                if (isImage && !attachment.base64.isNullOrBlank()) {
+                    onFullscreen(attachment.base64!!)
+                }
+            }
+    ) {
+        if (isImage) {
+            if (!attachment.base64.isNullOrBlank()) {
+                AsyncImage(
+                    model = "data:${attachment.mimeType};base64,${attachment.base64}",
+                    contentDescription = attachment.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_gallery),
+                        contentDescription = null,
+                        tint = subTextColor,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isPdf) Color(0xFFEF4444).copy(alpha = 0.15f) else Color(0xFF22C55E).copy(alpha = 0.15f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = when {
+                            isPdf -> "PDF"
+                            else -> {
+                                val ext = attachment.name.substringAfterLast('.', "DOC").uppercase()
+                                if (ext.length > 4) ext.substring(0, 4) else ext
+                            }
+                        },
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isPdf) Color(0xFFEF4444) else Color(0xFF22C55E)
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = attachment.name,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = textColor,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        if (attachment.isLoading) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.4f)),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(24.dp),
+                    color = Color.White,
+                    strokeWidth = 2.dp
+                )
+            }
+        } else if (attachment.errorMessage != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.5f))
+                    .clickable { onRetry() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_delete),
+                    contentDescription = "Erro, clique para tentar novamente",
+                    tint = Color.Red,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(3.dp)
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.7f))
+                .clickable(onClick = onRemove),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "✕",
+                fontSize = 13.sp,
+                color = Color.White,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
 @Composable
 fun MainHomeScreen(
     modifier: Modifier = Modifier,
@@ -249,9 +442,9 @@ fun MainHomeScreen(
     }
     var messageText by remember { mutableStateOf("") }
     var showAttachmentDialog by remember { mutableStateOf(false) }
-    var pendingAttachmentName by remember { mutableStateOf<String?>(null) }
-    var pendingAttachmentBase64 by remember { mutableStateOf<String?>(null) }
+    val pendingAttachments = remember { mutableStateListOf<PendingAttachment>() }
     var editingImageBase64 by remember { mutableStateOf<String?>(null) }
+    var fullscreenImageBase64 by remember { mutableStateOf<String?>(null) }
     var isRecording by remember { mutableStateOf(false) }
     var messages by remember { mutableStateOf(initialMessages) }
     LaunchedEffect(initialMessages) {
@@ -302,28 +495,123 @@ fun MainHomeScreen(
     ) { bitmap ->
         showAttachmentDialog = false
         if (bitmap != null) {
-            pendingAttachmentName = "Foto da Câmera"
-            pendingAttachmentBase64 = bitmapToBase64(bitmap)
+            scope.launch {
+                val name = "Foto_${System.currentTimeMillis()}.jpg"
+                val id = java.util.UUID.randomUUID().toString()
+                val pending = PendingAttachment(
+                    id = id,
+                    name = name,
+                    base64 = null,
+                    mimeType = "image/jpeg",
+                    isLoading = true
+                )
+                pendingAttachments.add(pending)
+
+                val b64 = withContext(Dispatchers.IO) {
+                    bitmapToBase64(bitmap)
+                }
+
+                val index = pendingAttachments.indexOfFirst { it.id == id }
+                if (index != -1) {
+                    if (b64 != null) {
+                        pendingAttachments[index] = pendingAttachments[index].copy(
+                            base64 = b64,
+                            isLoading = false
+                        )
+                    } else {
+                        pendingAttachments[index] = pendingAttachments[index].copy(
+                            isLoading = false,
+                            errorMessage = "Erro ao processar foto"
+                        )
+                    }
+                }
+            }
         }
     }
 
     val galleryLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri ->
+        contract = ActivityResultContracts.GetMultipleContents()
+    ) { uris ->
         showAttachmentDialog = false
-        if (uri != null) {
-            pendingAttachmentName = "Imagem da Galeria"
-            pendingAttachmentBase64 = uriToBase64(context, uri)
+        if (uris.isNotEmpty()) {
+            scope.launch {
+                for (uri in uris) {
+                    val name = getFileNameFromUri(context, uri)
+                    val mimeType = getMimeTypeFromUri(context, uri)
+                    val id = java.util.UUID.randomUUID().toString()
+                    val pending = PendingAttachment(
+                        id = id,
+                        name = name,
+                        uri = uri,
+                        base64 = null,
+                        mimeType = mimeType,
+                        isLoading = true
+                    )
+                    pendingAttachments.add(pending)
+
+                    val b64 = withContext(Dispatchers.IO) {
+                        uriToBase64(context, uri)
+                    }
+
+                    val index = pendingAttachments.indexOfFirst { it.id == id }
+                    if (index != -1) {
+                        if (b64 != null) {
+                            pendingAttachments[index] = pendingAttachments[index].copy(
+                                base64 = b64,
+                                isLoading = false
+                            )
+                        } else {
+                            pendingAttachments[index] = pendingAttachments[index].copy(
+                                isLoading = false,
+                                errorMessage = "Erro ao carregar imagem"
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 
     val fileLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
         showAttachmentDialog = false
-        if (uri != null) {
-            pendingAttachmentName = "Arquivo ou Documento"
-            pendingAttachmentBase64 = uriToBase64(context, uri)
+        if (uris.isNotEmpty()) {
+            scope.launch {
+                for (uri in uris) {
+                    val name = getFileNameFromUri(context, uri)
+                    val mimeType = getMimeTypeFromUri(context, uri)
+                    val id = java.util.UUID.randomUUID().toString()
+                    val pending = PendingAttachment(
+                        id = id,
+                        name = name,
+                        uri = uri,
+                        base64 = null,
+                        mimeType = mimeType,
+                        isLoading = true
+                    )
+                    pendingAttachments.add(pending)
+
+                    val b64 = withContext(Dispatchers.IO) {
+                        uriToBase64(context, uri)
+                    }
+
+                    val index = pendingAttachments.indexOfFirst { it.id == id }
+                    if (index != -1) {
+                        if (b64 != null) {
+                            pendingAttachments[index] = pendingAttachments[index].copy(
+                                base64 = b64,
+                                isLoading = false
+                            )
+                        } else {
+                            pendingAttachments[index] = pendingAttachments[index].copy(
+                                isLoading = false,
+                                errorMessage = "Erro ao carregar arquivo"
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -390,13 +678,18 @@ fun MainHomeScreen(
                     .fillMaxSize()
                     .imePadding()
             ) {
+                var topBarHeight by remember { mutableStateOf(0) }
+                val density = LocalDensity.current
+                val topBarHeightDp = with(density) { topBarHeight.toDp() }
+
                 // Top Bar (Solid header covering status bar, compact padding below icons)
                 val topBarBgColor = if (isDarkTheme) Color.Black else Color.White
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.TopCenter)
-                        .zIndex(1f),
+                        .zIndex(1f)
+                        .onGloballyPositioned { topBarHeight = it.size.height },
                     color = topBarBgColor,
                     shadowElevation = 1.dp
                 ) {
@@ -473,7 +766,12 @@ fun MainHomeScreen(
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(top = 80.dp, bottom = 100.dp, start = 20.dp, end = 20.dp),
+                            contentPadding = PaddingValues(
+                                top = if (topBarHeightDp > 0.dp) topBarHeightDp + 12.dp else 100.dp,
+                                bottom = 100.dp,
+                                start = 20.dp,
+                                end = 20.dp
+                            ),
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             items(messages) { msg ->
@@ -942,93 +1240,92 @@ fun MainHomeScreen(
                         }
                     }
 
-                    if (pendingAttachmentName != null) {
-                        Surface(
-                            modifier = Modifier
-                                .padding(bottom = 8.dp, start = 4.dp, end = 4.dp)
-                                .height(40.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (isDarkTheme) Color(0xFF27272A) else Color(0xFFE5E7EB)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_attachment),
-                                    contentDescription = null,
-                                    tint = subTextColor,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = pendingAttachmentName ?: "",
-                                    fontSize = 13.sp,
-                                    color = textColor,
-                                    maxLines = 1,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                IconButton(
-                                    onClick = {
-                                        pendingAttachmentName = null
-                                        pendingAttachmentBase64 = null
-                                    },
-                                    modifier = Modifier.size(24.dp)
-                                ) {
-                                    Icon(
-                                        painter = painterResource(id = R.drawable.ic_delete),
-                                        contentDescription = "Remover anexo",
-                                        tint = subTextColor,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 56.dp, max = 140.dp),
+                            .heightIn(min = 56.dp, max = 220.dp),
                         shape = RoundedCornerShape(24.dp),
                         color = inputBgColor,
                         shadowElevation = if (isDarkTheme) 0.dp else 2.dp,
                         border = if (isDarkTheme) null else BorderStroke(1.dp, Color(0xFFE5E7EB))
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.Bottom
+                                .padding(horizontal = 8.dp, vertical = 8.dp)
                         ) {
-                            IconButton(
-                                onClick = { showAttachmentDialog = true },
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_attachment),
-                                    contentDescription = "Anexar arquivo",
-                                    tint = if (isDarkTheme) Color(0xFF9CA3AF) else Color(0xFF4B5563),
-                                    modifier = Modifier.size(22.dp)
-                                )
+                            if (pendingAttachments.isNotEmpty()) {
+                                LazyRow(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 8.dp, start = 4.dp, end = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    items(pendingAttachments, key = { it.id }) { attachment ->
+                                        AttachmentPreviewCard(
+                                            attachment = attachment,
+                                            isDarkTheme = isDarkTheme,
+                                            textColor = textColor,
+                                            subTextColor = subTextColor,
+                                            onRemove = { pendingAttachments.remove(attachment) },
+                                            onRetry = {
+                                                scope.launch {
+                                                    val index = pendingAttachments.indexOfFirst { it.id == attachment.id }
+                                                    if (index != -1) {
+                                                        pendingAttachments[index] = attachment.copy(isLoading = true, errorMessage = null)
+                                                        val b64 = if (attachment.uri != null) {
+                                                            withContext(Dispatchers.IO) { uriToBase64(context, attachment.uri) }
+                                                        } else null
+                                                        val updatedIndex = pendingAttachments.indexOfFirst { it.id == attachment.id }
+                                                        if (updatedIndex != -1) {
+                                                            if (b64 != null) {
+                                                                pendingAttachments[updatedIndex] = pendingAttachments[updatedIndex].copy(base64 = b64, isLoading = false)
+                                                            } else {
+                                                                pendingAttachments[updatedIndex] = pendingAttachments[updatedIndex].copy(isLoading = false, errorMessage = "Falha ao carregar")
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            onFullscreen = { b64 ->
+                                                fullscreenImageBase64 = b64
+                                            }
+                                        )
+                                    }
+                                }
                             }
 
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(horizontal = 4.dp, vertical = 8.dp),
-                                contentAlignment = Alignment.CenterStart
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.Bottom
                             ) {
-                                if (messageText.isEmpty()) {
-                                    Text(
-                                        text = "Pergunte ao Otho",
-                                        fontSize = (16 * fontScale).sp,
-                                        color = if (isDarkTheme) Color(0xFF8E8E93) else Color(0xFF9CA3AF)
+                                IconButton(
+                                    onClick = { showAttachmentDialog = true },
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_attachment),
+                                        contentDescription = "Anexar arquivo",
+                                        tint = if (isDarkTheme) Color(0xFF9CA3AF) else Color(0xFF4B5563),
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 }
-                                BasicTextField(
-                                    value = messageText,
+
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                                    contentAlignment = Alignment.CenterStart
+                                ) {
+                                    if (messageText.isEmpty()) {
+                                        Text(
+                                            text = "Pergunte ao Otho",
+                                            fontSize = (16 * fontScale).sp,
+                                            color = if (isDarkTheme) Color(0xFF8E8E93) else Color(0xFF9CA3AF)
+                                        )
+                                    }
+                                    BasicTextField(
+                                        value = messageText,
                                     onValueChange = { messageText = it },
                                     textStyle = TextStyle(
                                         fontSize = (16 * fontScale).sp,
@@ -1042,32 +1339,44 @@ fun MainHomeScreen(
                                 )
                             }
 
-                            val hasContent = messageText.isNotBlank() || pendingAttachmentName != null
+                            val hasContent = messageText.isNotBlank() || pendingAttachments.isNotEmpty() || editingImageBase64 != null
 
                             IconButton(
                                 onClick = {
                                     if (hasContent && !isLoading) {
+                                        if (pendingAttachments.any { it.isLoading }) {
+                                            Toast.makeText(context, "Aguarde o carregamento dos anexos...", Toast.LENGTH_SHORT).show()
+                                            return@IconButton
+                                        }
+                                        if (pendingAttachments.any { it.errorMessage != null }) {
+                                            Toast.makeText(context, "Remova ou tente novamente os arquivos com erro.", Toast.LENGTH_SHORT).show()
+                                            return@IconButton
+                                        }
+
                                         val textToSend = buildString {
-                                            if (pendingAttachmentName != null) {
-                                                append("📎 [Anexo: $pendingAttachmentName]\n")
+                                            if (pendingAttachments.isNotEmpty()) {
+                                                val names = pendingAttachments.joinToString(", ") { it.name }
+                                                append("📎 [Anexos: $names]\n")
                                             }
                                             append(messageText.trim())
                                         }.trim()
 
-                                        val imageBase64ToSend = editingImageBase64 ?: pendingAttachmentBase64 ?: run {
-                                            // Se o texto parecer uma edição de imagem, utiliza automaticamente a última imagem da conversa
-                                            val lower = textToSend.lowercase()
-                                            val isEditingIntent = listOf("mude", "altere", "remova", "adicione", "coloque", "edite", "estilo", "fundo").any { lower.contains(it) }
-                                            if (isEditingIntent) {
-                                                messages.lastOrNull { !it.isUser && (!it.imageUrl.isNullOrBlank() || !it.imageBase64.isNullOrBlank()) }?.let { it.imageBase64 ?: it.imageUrl }
-                                            } else {
-                                                null
+                                        val imageBase64ToSend = editingImageBase64 
+                                            ?: pendingAttachments.firstOrNull { it.mimeType.startsWith("image/") && it.base64 != null }?.base64 
+                                            ?: pendingAttachments.firstOrNull { it.base64 != null }?.base64 
+                                            ?: run {
+                                                // Se o texto parecer uma edição de imagem, utiliza automaticamente a última imagem da conversa
+                                                val lower = textToSend.lowercase()
+                                                val isEditingIntent = listOf("mude", "altere", "remova", "adicione", "coloque", "edite", "estilo", "fundo").any { lower.contains(it) }
+                                                if (isEditingIntent) {
+                                                    messages.lastOrNull { !it.isUser && (!it.imageUrl.isNullOrBlank() || !it.imageBase64.isNullOrBlank()) }?.let { it.imageBase64 ?: it.imageUrl }
+                                                } else {
+                                                    null
+                                                }
                                             }
-                                        }
 
                                         messageText = ""
-                                        pendingAttachmentName = null
-                                        pendingAttachmentBase64 = null
+                                        pendingAttachments.clear()
                                         editingImageBase64 = null
 
                                         val imageKeywords = listOf(
@@ -1077,7 +1386,7 @@ fun MainHomeScreen(
                                             "criar imagem", "generate image", "draw", "create image", "make a picture",
                                             "foto de", "imagem de", "desenho de", "ilustração de", "paisagem", "foto", "arte", "logo", "carro", "recraft"
                                         )
-                                        val isImg = imageKeywords.any { textToSend.lowercase().contains(it) } || editingImageBase64 != null || pendingAttachmentBase64 != null
+                                        val isImg = imageKeywords.any { textToSend.lowercase().contains(it) } || editingImageBase64 != null || pendingAttachments.any { it.mimeType.startsWith("image/") }
                                         loadingText = if (isImg) "Otho está criando..." else "Otho está digitando..."
 
                                         messages = messages + ChatMessage(text = textToSend, isUser = true)
@@ -1139,88 +1448,135 @@ fun MainHomeScreen(
                                         }
                                     }
                                 },
-                                modifier = Modifier.size(40.dp)
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(if (hasContent) (if (isDarkTheme) Color.White else Color.Black) else Color.Transparent)
                             ) {
                                 Icon(
                                     painter = painterResource(
-                                        id = if (hasContent) R.drawable.ic_send else R.drawable.ic_mic
+                                        id = if (hasContent) R.drawable.ic_arrow_up else R.drawable.ic_mic
                                     ),
                                     contentDescription = if (hasContent) "Enviar" else "Áudio",
-                                    tint = if (hasContent) Color(0xFF22C55E) else iconColor,
-                                    modifier = Modifier.size(22.dp)
+                                    tint = if (hasContent) (if (isDarkTheme) Color.Black else Color.White) else iconColor,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
+                        }
+                    }
+                }
+
+                // Attachment Popup Menu matching reference image
+                if (showAttachmentDialog) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable { showAttachmentDialog = false },
+                        contentAlignment = Alignment.BottomStart
+                    ) {
+                        Surface(
+                            modifier = Modifier
+                                .padding(start = 24.dp, bottom = 80.dp)
+                                .width(220.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (isDarkTheme) Color(0xFF1C1C1E) else Color(0xFFFFFFFF),
+                            shadowElevation = 8.dp,
+                            border = if (isDarkTheme) null else BorderStroke(1.dp, Color(0xFFE5E7EB))
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 8.dp)
+                            ) {
+                                AttachmentMenuItem(
+                                    iconRes = R.drawable.ic_camera,
+                                    title = "Câmera",
+                                    textColor = textColor,
+                                    onClick = {
+                                        try {
+                                            cameraLauncher.launch(null)
+                                        } catch (_: Exception) {
+                                            showAttachmentDialog = false
+                                        }
+                                    }
+                                )
+                                HorizontalDivider(color = if (isDarkTheme) Color(0xFF27272A) else Color(0xFFE5E7EB), thickness = 1.dp)
+                                AttachmentMenuItem(
+                                    iconRes = R.drawable.ic_gallery,
+                                    title = "Galeria",
+                                    textColor = textColor,
+                                    onClick = {
+                                        try {
+                                            galleryLauncher.launch("image/*")
+                                        } catch (_: Exception) {
+                                            showAttachmentDialog = false
+                                        }
+                                    }
+                                )
+                                HorizontalDivider(color = if (isDarkTheme) Color(0xFF27272A) else Color(0xFFE5E7EB), thickness = 1.dp)
+                                AttachmentMenuItem(
+                                    iconRes = R.drawable.ic_folder,
+                                    title = "Arquivos",
+                                    textColor = textColor,
+                                    onClick = {
+                                        try {
+                                            fileLauncher.launch(arrayOf("*/*"))
+                                        } catch (_: Exception) {
+                                            showAttachmentDialog = false
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Fullscreen Image Preview Overlay
+                if (fullscreenImageBase64 != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .zIndex(100f)
+                            .background(Color.Black.copy(alpha = 0.95f))
+                            .clickable { fullscreenImageBase64 = null },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            AsyncImage(
+                                model = "data:image/jpeg;base64,$fullscreenImageBase64",
+                                contentDescription = "Visualização ampliada",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+
+                        IconButton(
+                            onClick = { fullscreenImageBase64 = null },
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(24.dp)
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.6f))
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_delete),
+                                contentDescription = "Fechar",
+                                tint = Color.White,
+                                modifier = Modifier.size(24.dp)
+                            )
                         }
                     }
                 }
             }
         }
     }
-
-    // Attachment Popup Menu matching reference image
-    if (showAttachmentDialog) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable { showAttachmentDialog = false },
-            contentAlignment = Alignment.BottomStart
-        ) {
-            Surface(
-                modifier = Modifier
-                    .padding(start = 24.dp, bottom = 80.dp)
-                    .width(220.dp),
-                shape = RoundedCornerShape(16.dp),
-                color = if (isDarkTheme) Color(0xFF1C1C1E) else Color(0xFFFFFFFF),
-                shadowElevation = 8.dp,
-                border = if (isDarkTheme) null else BorderStroke(1.dp, Color(0xFFE5E7EB))
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp)
-                ) {
-                    AttachmentMenuItem(
-                        iconRes = R.drawable.ic_camera,
-                        title = "Câmera",
-                        textColor = textColor,
-                        onClick = {
-                            try {
-                                cameraLauncher.launch(null)
-                            } catch (_: Exception) {
-                                showAttachmentDialog = false
-                            }
-                        }
-                    )
-                    HorizontalDivider(color = if (isDarkTheme) Color(0xFF27272A) else Color(0xFFE5E7EB), thickness = 1.dp)
-                    AttachmentMenuItem(
-                        iconRes = R.drawable.ic_gallery,
-                        title = "Galeria",
-                        textColor = textColor,
-                        onClick = {
-                            try {
-                                galleryLauncher.launch("image/*")
-                            } catch (_: Exception) {
-                                showAttachmentDialog = false
-                            }
-                        }
-                    )
-                    HorizontalDivider(color = if (isDarkTheme) Color(0xFF27272A) else Color(0xFFE5E7EB), thickness = 1.dp)
-                    AttachmentMenuItem(
-                        iconRes = R.drawable.ic_folder,
-                        title = "Arquivos",
-                        textColor = textColor,
-                        onClick = {
-                            try {
-                                fileLauncher.launch(arrayOf("*/*"))
-                            } catch (_: Exception) {
-                                showAttachmentDialog = false
-                            }
-                        }
-                    )
-                }
-            }
-        }
-    }
+}
 }
 
 @Composable

@@ -3,6 +3,7 @@ import PDFDocument from 'pdfkit';
 import { Document, Packer, Paragraph, TextRun } from 'docx';
 import * as XLSX from 'xlsx';
 import { SupabaseService } from '../supabase/supabase.service';
+import { DatabaseService } from '../database/database.service';
 
 export interface ChatResponseData {
   reply: string;
@@ -20,7 +21,10 @@ export interface ChatResponseData {
 export class ChatService {
   private readonly logger = new Logger(ChatService.name);
 
-  constructor(private readonly supabaseService: SupabaseService) {}
+  constructor(
+    private readonly supabaseService: SupabaseService,
+    private readonly databaseService: DatabaseService,
+  ) {}
 
   async handleMessage(message: string, imageBase64?: string, chatId?: string, userEmail?: string, aiId?: string, userToken?: string): Promise<ChatResponseData> {
     const openRouterApiKey = (process.env.Open_Router || process.env.OPENROUTER_API_KEY || '').trim();
@@ -126,64 +130,35 @@ export class ChatService {
       }
     }
 
-    // Salvar conversa e mensagens no Supabase com proteção de título
+    // Salvar conversa e mensagens no Neon PostgreSQL
     try {
       const activeChatId = chatId || 'chat_' + Date.now();
-      const url = this.supabaseService.getUrl();
-      const key = this.supabaseService.getKey();
-      const serviceKey = userToken || process.env.SUPABASE_SERVICE_ROLE_KEY || key;
+      const email = userEmail || 'usuario@email.com';
 
-      const adminHeaders: Record<string, string> = { 'apikey': key, 'Content-Type': 'application/json', 'Prefer': 'return=representation' };
-      if (serviceKey && (serviceKey.split('.').length === 3 || userToken)) {
-        adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
-      }
+      const chatTitle = cleanMessage.length > 28 ? cleanMessage.substring(0, 25) + '...' : (cleanMessage || 'Nova conversa');
 
-      // 1. Buscar se o chat já existe no Supabase para NUNCA sobrescrever o título renomeado pelo usuário
-      const chatLookupRes = await fetch(`${url}/rest/v1/chats?id=eq.${encodeURIComponent(activeChatId)}&select=*`, {
-        headers: adminHeaders,
-      });
-      const chatLookupRows = await chatLookupRes.json();
-      const existingChat = Array.isArray(chatLookupRows) && chatLookupRows.length > 0 ? chatLookupRows[0] : null;
+      await this.databaseService.query(
+        `INSERT INTO chat_conversations (id, user_email, title, updated_at)
+         VALUES ($1, $2, $3, NOW())
+         ON CONFLICT (id) DO UPDATE SET updated_at = NOW()`,
+        [activeChatId, email, chatTitle]
+      );
 
-      if (!existingChat) {
-        const initialTitle = cleanMessage.substring(0, 28) || 'Nova conversa';
-        await fetch(`${url}/rest/v1/chats`, {
-          method: 'POST',
-          headers: adminHeaders,
-          body: JSON.stringify({
-            id: activeChatId,
-            title: initialTitle,
-            is_pinned: false,
-          }),
-        });
-      }
+      await this.databaseService.query(
+        `INSERT INTO chat_messages (conversation_id, is_user, text, image_url)
+         VALUES ($1, true, $2, $3)`,
+        [activeChatId, cleanMessage, imageBase64 || null]
+      );
 
-      // 2. Gravar mensagens na tabela messages (sem alterar o título da tabela chats)
-      await fetch(`${url}/rest/v1/messages`, {
-        method: 'POST',
-        headers: adminHeaders,
-        body: JSON.stringify({
-          chat_id: activeChatId,
-          is_user: true,
-          text: cleanMessage,
-          image_url: imageBase64 || null,
-        }),
-      });
+      await this.databaseService.query(
+        `INSERT INTO chat_messages (conversation_id, is_user, text, image_url)
+         VALUES ($1, false, $2, $3)`,
+        [activeChatId, responseData.reply, responseData.imageUrl || null]
+      );
 
-      await fetch(`${url}/rest/v1/messages`, {
-        method: 'POST',
-        headers: adminHeaders,
-        body: JSON.stringify({
-          chat_id: activeChatId,
-          is_user: false,
-          text: responseData.reply,
-          image_url: responseData.imageUrl || null,
-        }),
-      });
-
-      this.logger.log(`Mensagens salvas no Supabase para o chat ${activeChatId} com sucesso.`);
-    } catch (sbErr: any) {
-      this.logger.error(`Excecao ao salvar no Supabase: ${sbErr.message}`, sbErr.stack);
+      this.logger.log(`Conversa ${activeChatId} ("${chatTitle}") e mensagens salvas no Neon PostgreSQL com sucesso.`);
+    } catch (dbErr: any) {
+      this.logger.error(`Exceção ao salvar no Neon PostgreSQL: ${dbErr.message}`, dbErr.stack);
     }
 
     return responseData;
@@ -191,148 +166,105 @@ export class ChatService {
 
   async deleteChat(chatId: string) {
     try {
-      const url = this.supabaseService.getUrl();
-      const key = this.supabaseService.getKey();
-      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
-      const adminHeaders: Record<string, string> = { 'apikey': key };
-      if (serviceKey && serviceKey.split('.').length === 3) {
-        adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
-      }
-
-      await fetch(`${url}/rest/v1/messages?chat_id=eq.${encodeURIComponent(chatId)}`, {
-        method: 'DELETE',
-        headers: adminHeaders,
-      });
-      await fetch(`${url}/rest/v1/chats?id=eq.${encodeURIComponent(chatId)}`, {
-        method: 'DELETE',
-        headers: adminHeaders,
-      });
-      this.logger.log(`Chat ${chatId} e suas mensagens foram apagados do Supabase com sucesso.`);
+      await this.databaseService.query(`DELETE FROM chat_conversations WHERE id = $1`, [chatId]);
+      this.logger.log(`Chat ${chatId} e suas mensagens foram apagados do Neon PostgreSQL com sucesso.`);
       return { success: true };
     } catch (err: any) {
-      this.logger.error(`Erro ao deletar chat no Supabase: ${err.message}`);
+      this.logger.error(`Erro ao deletar chat no Neon PostgreSQL: ${err.message}`);
       return { success: false, message: err.message };
     }
   }
 
   async updateChat(chatId: string, title?: string, isPinned?: boolean, userEmail?: string) {
     try {
-      const url = this.supabaseService.getUrl();
-      const key = this.supabaseService.getKey();
-      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
-      const adminHeaders: Record<string, string> = {
-        'apikey': key,
-        'Content-Type': 'application/json',
-        'Prefer': 'return=representation',
-      };
-      if (serviceKey && serviceKey.split('.').length === 3) {
-        adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
+      if (title !== undefined) {
+        await this.databaseService.query(
+          `UPDATE chat_conversations SET title = $1, updated_at = NOW() WHERE id = $2`,
+          [title, chatId]
+        );
       }
-
-      const payload: any = {};
-      if (title !== undefined) payload.title = title;
-      if (isPinned !== undefined) payload.is_pinned = isPinned;
-
-      const patchRes = await fetch(`${url}/rest/v1/chats?id=eq.${encodeURIComponent(chatId)}`, {
-        method: 'PATCH',
-        headers: adminHeaders,
-        body: JSON.stringify(payload),
-      });
-
-      const patched = await patchRes.json();
-      if (!patchRes.ok || !Array.isArray(patched) || patched.length === 0) {
-        payload.id = chatId;
-        const postRes = await fetch(`${url}/rest/v1/chats`, {
-          method: 'POST',
-          headers: adminHeaders,
-          body: JSON.stringify(payload),
-        });
-        if (!postRes.ok) {
-          const errText = await postRes.text();
-          this.logger.error(`Supabase POST error em chats: ${errText}`);
-        }
+      if (isPinned !== undefined) {
+        await this.databaseService.query(
+          `UPDATE chat_conversations SET is_pinned = $1 WHERE id = $2`,
+          [isPinned, chatId]
+        );
       }
-
-      this.logger.log(`Chat ${chatId} renomeado/atualizado com sucesso no Supabase para: "${title}"`);
-      return { success: true };
+      this.logger.log(`Chat ${chatId} atualizado no Neon PostgreSQL: title="${title}", isPinned=${isPinned}`);
+      return { success: true, message: 'Conversa atualizada no Neon PostgreSQL' };
     } catch (err: any) {
-      this.logger.error(`Erro ao atualizar chat no Supabase: ${err.message}`);
+      this.logger.error(`Erro ao atualizar chat no Neon PostgreSQL: ${err.message}`, err.stack);
       return { success: false, message: err.message };
+    }
+  }
+
+  async getUserConversations(userEmail: string) {
+    try {
+      if (!userEmail) return [];
+      const res = await this.databaseService.query(
+        `SELECT id, user_email as "userEmail", title, is_pinned as "isPinned", created_at as "createdAt", updated_at as "updatedAt"
+         FROM chat_conversations
+         WHERE user_email = $1
+         ORDER BY is_pinned DESC, updated_at DESC`,
+        [userEmail]
+      );
+      return res.rows;
+    } catch (err: any) {
+      this.logger.error(`Erro ao buscar conversas no Neon PostgreSQL: ${err.message}`);
+      return [];
+    }
+  }
+
+  async getMessages(chatId: string) {
+    try {
+      const res = await this.databaseService.query(
+        `SELECT id, conversation_id as "conversationId", is_user as "isUser", text, image_url as "imageUrl", timestamp
+         FROM chat_messages
+         WHERE conversation_id = $1
+         ORDER BY timestamp ASC`,
+        [chatId]
+      );
+      return res.rows;
+    } catch (err: any) {
+      this.logger.error(`Erro ao buscar mensagens no Neon PostgreSQL: ${err.message}`);
+      return [];
     }
   }
 
   async getUserChatHistory(userEmail: string) {
     try {
       if (!userEmail) return { success: false, chats: [] };
-      const url = this.supabaseService.getUrl();
-      const key = this.supabaseService.getKey();
-      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
-      const adminHeaders: Record<string, string> = { 'apikey': key };
-      if (serviceKey && serviceKey.split('.').length === 3) {
-        adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
-      }
 
-      const chatsRes = await fetch(`${url}/rest/v1/chats?email=eq.${encodeURIComponent(userEmail)}&select=*`, {
-        headers: adminHeaders,
-      });
-      const chats = await chatsRes.json();
-      if (!Array.isArray(chats)) return { success: true, chats: [] };
-
+      const conversations = await this.getUserConversations(userEmail);
       const result = [];
-      for (const chat of chats) {
-        const msgsRes = await fetch(`${url}/rest/v1/messages?chat_id=eq.${encodeURIComponent(chat.id)}&select=*&order=id.asc`, {
-          headers: adminHeaders,
-        });
-        const messages = await msgsRes.json();
+
+      for (const chat of conversations) {
+        const messages = await this.getMessages(chat.id);
         result.push({
           id: chat.id,
           title: chat.title,
-          isPinned: chat.is_pinned || false,
-          messages: Array.isArray(messages) ? messages : [],
+          isPinned: chat.isPinned || false,
+          messages: messages,
         });
       }
 
       return { success: true, chats: result };
     } catch (err: any) {
-      this.logger.error(`Erro ao buscar histórico do Supabase: ${err.message}`);
+      this.logger.error(`Erro ao buscar histórico do Neon PostgreSQL: ${err.message}`);
       return { success: false, chats: [] };
     }
   }
 
   async clearAllChats(userEmail?: string) {
     try {
-      if (!userEmail) {
-        return { success: false, message: 'E-mail do usuário não fornecido.' };
+      if (userEmail) {
+        await this.databaseService.query(`DELETE FROM chat_conversations WHERE user_email = $1`, [userEmail]);
+      } else {
+        await this.databaseService.query(`DELETE FROM chat_conversations`);
       }
-      const url = this.supabaseService.getUrl();
-      const key = this.supabaseService.getKey();
-      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
-      const adminHeaders: Record<string, string> = { 'apikey': key };
-      if (serviceKey && serviceKey.split('.').length === 3) {
-        adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
-      }
-
-      const chatsRes = await fetch(`${url}/rest/v1/chats?email=eq.${encodeURIComponent(userEmail)}&select=id`, {
-        headers: adminHeaders,
-      });
-      const chats = await chatsRes.json();
-      if (Array.isArray(chats)) {
-        for (const chat of chats) {
-          await fetch(`${url}/rest/v1/messages?chat_id=eq.${encodeURIComponent(chat.id)}`, {
-            method: 'DELETE',
-            headers: adminHeaders,
-          });
-        }
-        await fetch(`${url}/rest/v1/chats?email=eq.${encodeURIComponent(userEmail)}`, {
-          method: 'DELETE',
-          headers: adminHeaders,
-        });
-      }
-
-      this.logger.log(`Histórico limpo no Supabase apenas para o usuário: ${userEmail}`);
+      this.logger.log('Histórico limpo no Neon PostgreSQL com sucesso.');
       return { success: true };
     } catch (err: any) {
-      this.logger.error(`Erro ao limpar histórico no Supabase: ${err.message}`);
+      this.logger.error(`Erro ao limpar histórico no Neon PostgreSQL: ${err.message}`);
       return { success: false, message: err.message };
     }
   }
@@ -403,92 +335,107 @@ export class ChatService {
 
   private async generatePdf(title: string, text: string): Promise<string> {
     return new Promise((resolve, reject) => {
-      const doc = new PDFDocument({ margin: 40 });
-      const chunks: Buffer[] = [];
-      doc.on('data', (chunk) => chunks.push(chunk));
-      doc.on('end', () => {
-        const buf = Buffer.concat(chunks);
-        resolve(`data:application/pdf;base64,${buf.toString('base64')}`);
-      });
-      doc.on('error', (err) => reject(err));
+      try {
+        const doc = new PDFDocument({ margin: 50 });
+        const buffers: Buffer[] = [];
 
-      doc.fontSize(20).text(title, { align: 'center' });
-      doc.moveDown(1.5);
-      doc.fontSize(12).text(text, { align: 'justify' });
-      doc.end();
+        doc.on('data', (chunk: Buffer) => buffers.push(chunk));
+        doc.on('end', () => {
+          const pdfBuffer = Buffer.concat(buffers);
+          resolve(`data:application/pdf;base64,${pdfBuffer.toString('base64')}`);
+        });
+
+        doc.fontSize(20).text(title, { align: 'center' });
+        doc.moveDown(1.5);
+        doc.fontSize(12).text(text, { align: 'justify' });
+        doc.end();
+      } catch (e) {
+        reject(e);
+      }
     });
   }
 
   private async generateDocx(title: string, text: string): Promise<string> {
     const doc = new Document({
-      sections: [{
-        children: [
-          new Paragraph({
-            children: [new TextRun({ text: title, bold: true, size: 28 })],
-          }),
-          new Paragraph({
-            children: [new TextRun({ text: text, size: 24 })],
-          }),
-        ],
-      }],
+      sections: [
+        {
+          properties: {},
+          children: [
+            new Paragraph({
+              children: [new TextRun({ text: title, bold: true, size: 32 })],
+            }),
+            new Paragraph({
+              children: [new TextRun({ text: '\n' })],
+            }),
+            new Paragraph({
+              children: [new TextRun({ text: text, size: 24 })],
+            }),
+          ],
+        },
+      ],
     });
+
     const buffer = await Packer.toBuffer(doc);
-    return `data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,${buffer.toString('base64')}`;
+    return `data:application/vnd.openxmlformats-officedocument.wordprocessingml.document;base64,${buffer.toString('base64')}`;
   }
 
   private generateXlsx(title: string, text: string): string {
-    const wb = XLSX.utils.book_new();
-    const rows = text.split('\n').map(line => [line]);
-    const ws = XLSX.utils.aoa_to_sheet([[title], [], ...rows]);
-    XLSX.utils.book_append_sheet(wb, ws, 'Dados');
-    const buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    const lines = text.split('\n').filter(l => l.trim().length > 0);
+    const data = lines.map(line => [line]);
+    const worksheet = XLSX.utils.aoa_to_sheet([[title], [], ...data]);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Documento');
+    const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
     return `data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,${buffer.toString('base64')}`;
   }
 
-  private async callOpenRouterText(prompt: string, model: string, apiKey: string): Promise<string | null> {
-    const url = 'https://openrouter.ai/api/v1/chat/completions';
-
-    const response = await fetch(url, {
+  private async callOpenRouterImage(prompt: string, apiKey: string): Promise<ChatResponseData | null> {
+    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
         'HTTP-Referer': 'https://othoapp.onrender.com',
-        'X-Title': 'Otho AI',
+        'X-Title': 'Otho Chat AI',
       },
       body: JSON.stringify({
-        model: model,
-        messages: [
-          {
-            role: 'user',
-            content: prompt,
-          },
-        ],
+        model: 'recraft/recraft-v4.1-flash-v2:free',
+        messages: [{ role: 'user', content: prompt }],
       }),
-      signal: AbortSignal.timeout(35000),
     });
 
     if (!response.ok) {
       const errText = await response.text();
-      throw new Error(`HTTP ${response.status}: ${errText}`);
+      throw new Error(`OpenRouter Recraft Image error (${response.status}): ${errText}`);
     }
 
-    const data = await response.json();
-    return data?.choices?.[0]?.message?.content || null;
+    const data: any = await response.json();
+    const content = data.choices?.[0]?.message?.content;
+    const imageUrl = this.extractUrlFromMarkdown(content);
+
+    if (imageUrl) {
+      return {
+        reply: 'Sua imagem foi gerada com sucesso!',
+        imageUrl: imageUrl,
+        type: 'image',
+        timestamp: new Date().toISOString(),
+      };
+    }
+
+    return null;
   }
 
   private async callOpenRouterVision(prompt: string, imageBase64: string, apiKey: string): Promise<string | null> {
-    const url = 'https://openrouter.ai/api/v1/chat/completions';
-    const cleanB64 = imageBase64.includes(',') ? imageBase64.substring(imageBase64.indexOf(',') + 1) : imageBase64;
-    const dataUrl = imageBase64.startsWith('data:') ? imageBase64 : `data:image/jpeg;base64,${cleanB64}`;
+    const cleanB64 = imageBase64.includes(',') ? imageBase64.split(',')[1] : imageBase64;
+    const imageUrl = `data:image/jpeg;base64,${cleanB64}`;
 
-    const response = await fetch(url, {
+    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
         'HTTP-Referer': 'https://othoapp.onrender.com',
-        'X-Title': 'Otho AI',
+        'X-Title': 'Otho Chat AI',
       },
       body: JSON.stringify({
         model: 'nvidia/nemotron-3.5-super-vl:free',
@@ -496,125 +443,59 @@ export class ChatService {
           {
             role: 'user',
             content: [
-              { type: 'text', text: (!prompt || prompt.trim() === '') ? 'Descreva e analise esta imagem.' : prompt },
-              { type: 'image_url', image_url: { url: dataUrl } },
-            ],
-          },
+              { type: 'text', text: prompt || 'Analise e descreva esta imagem em detalhes em português.' },
+              { type: 'image_url', image_url: { url: imageUrl } }
+            ]
+          }
         ],
       }),
-      signal: AbortSignal.timeout(45000),
     });
 
     if (!response.ok) {
       const errText = await response.text();
-      throw new Error(`HTTP ${response.status}: ${errText}`);
+      throw new Error(`OpenRouter Vision error (${response.status}): ${errText}`);
     }
 
-    const data = await response.json();
-    return data?.choices?.[0]?.message?.content || null;
+    const data: any = await response.json();
+    return data.choices?.[0]?.message?.content || null;
   }
 
-  private async callOpenRouterImage(prompt: string, apiKey: string): Promise<ChatResponseData | null> {
-    let rawImageUrl: string | null = null;
-
-    try {
-      const imgRes = await fetch('https://openrouter.ai/api/v1/images/generations', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-          'HTTP-Referer': 'https://othoapp.onrender.com',
-          'X-Title': 'Otho AI',
-        },
-        body: JSON.stringify({
-          model: 'recraft/recraft-v4.1-flash-v2:free',
-          prompt: prompt,
-          n: 1,
-        }),
-        signal: AbortSignal.timeout(45000),
-      });
-
-      if (imgRes.ok) {
-        const imgData = await imgRes.json();
-        rawImageUrl = imgData?.data?.[0]?.url || imgData?.data?.[0]?.b64_json || null;
-      }
-    } catch (e: any) {
-      this.logger.warn(`OpenRouter /images/generations recraft falhou: ${e.message}`);
-    }
-
-    if (!rawImageUrl) {
-      const url = 'https://openrouter.ai/api/v1/chat/completions';
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-          'HTTP-Referer': 'https://othoapp.onrender.com',
-          'X-Title': 'Otho AI',
-        },
-        body: JSON.stringify({
-          model: 'recraft/recraft-v4.1-flash-v2:free',
-          messages: [
-            {
-              role: 'user',
-              content: prompt,
-            },
-          ],
-        }),
-        signal: AbortSignal.timeout(45000),
-      });
-
-      if (!response.ok) {
-        const errText = await response.text();
-        throw new Error(`HTTP ${response.status}: ${errText}`);
-      }
-
-      const data = await response.json();
-      const content = data?.choices?.[0]?.message?.content || '';
-
-      const markdownMatch = content.match(/\!\[.*?\]\((https?:\/\/[^\s)]+)\)/);
-      const directUrlMatch = content.match(/(https?:\/\/[^\s)]+\.(?:png|jpg|jpeg|webp|gif|svg))/i);
-      const anyHttpMatch = content.match(/(https?:\/\/[^\s)]+)/i);
-
-      rawImageUrl = markdownMatch?.[1] || directUrlMatch?.[1] || (anyHttpMatch?.[1] ? anyHttpMatch[1] : null);
-    }
-
-    if (rawImageUrl) {
-      let finalImageUrl = rawImageUrl;
-      let finalBase64: string | null = null;
-
-      if (rawImageUrl.startsWith('http')) {
-        try {
-          const downloadRes = await fetch(rawImageUrl, {
-            headers: { 'Authorization': `Bearer ${apiKey}` },
-            signal: AbortSignal.timeout(30000),
-          });
-          if (downloadRes.ok) {
-            const buffer = await downloadRes.arrayBuffer();
-            const b64 = Buffer.from(buffer).toString('base64');
-            finalBase64 = b64;
-            finalImageUrl = `data:image/png;base64,${b64}`;
+  private async callOpenRouterText(prompt: string, modelName: string, apiKey: string): Promise<string | null> {
+    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        'HTTP-Referer': 'https://othoapp.onrender.com',
+        'X-Title': 'Otho Chat AI',
+      },
+      body: JSON.stringify({
+        model: modelName,
+        messages: [
+          {
+            role: 'system',
+            content: 'Você é o Otho, um assistente de IA extremamente inteligente, amigável e direto. Responda em português de forma clara e útil.'
+          },
+          {
+            role: 'user',
+            content: prompt
           }
-        } catch (downloadErr: any) {
-          this.logger.warn(`Falha ao converter imagem para base64: ${downloadErr.message}`);
-        }
-      } else if (!rawImageUrl.startsWith('data:')) {
-        finalBase64 = rawImageUrl;
-        finalImageUrl = `data:image/png;base64,${rawImageUrl}`;
-      } else {
-        finalBase64 = rawImageUrl.substring(rawImageUrl.indexOf(',') + 1);
-        finalImageUrl = rawImageUrl;
-      }
+        ],
+      }),
+    });
 
-      return {
-        reply: `Aqui está a imagem gerada para: "${prompt}"`,
-        imageUrl: finalImageUrl,
-        imageBase64: finalBase64,
-        type: 'image',
-        timestamp: new Date().toISOString(),
-      };
+    if (!response.ok) {
+      const errText = await response.text();
+      throw new Error(`OpenRouter Text (${modelName}) error (${response.status}): ${errText}`);
     }
 
-    return null;
+    const data: any = await response.json();
+    return data.choices?.[0]?.message?.content || null;
+  }
+
+  private extractUrlFromMarkdown(text: string): string | null {
+    if (!text) return null;
+    const urlMatch = text.match(/https?:\/\/[^\s\)\"]+/);
+    return urlMatch ? urlMatch[0] : null;
   }
 }

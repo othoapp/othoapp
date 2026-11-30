@@ -15,10 +15,10 @@ export class SupabaseService {
   }
 
   from(table: string, userToken?: string) {
-    const bearer = userToken ? `Bearer ${userToken}` : `Bearer ${this.key}`;
+    const bearerToken = userToken || process.env.SUPABASE_SERVICE_ROLE_KEY || this.key;
     const headers: Record<string, string> = {
       'apikey': this.key,
-      'Authorization': bearer,
+      'Authorization': `Bearer ${bearerToken}`,
     };
 
     return {
@@ -45,7 +45,10 @@ export class SupabaseService {
             },
             body: JSON.stringify(data),
           });
-          if (!res.ok) throw new Error(await res.text());
+          if (!res.ok) {
+            const errText = await res.text();
+            throw new Error(errText);
+          }
           const json = await res.json();
           return { data: Array.isArray(json) ? json[0] : json, error: null };
         } catch (err: any) {
@@ -64,7 +67,10 @@ export class SupabaseService {
             },
             body: JSON.stringify(data),
           });
-          if (!res.ok) throw new Error(await res.text());
+          if (!res.ok) {
+            const errText = await res.text();
+            throw new Error(errText);
+          }
           const json = await res.json();
           return { data: Array.isArray(json) ? json[0] : json, error: null };
         } catch (err: any) {

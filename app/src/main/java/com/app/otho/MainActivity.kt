@@ -119,6 +119,28 @@ class MainActivity : ComponentActivity() {
             var currentUserToken by remember { mutableStateOf("") }
             val coroutineScope = rememberCoroutineScope()
 
+            androidx.compose.runtime.LaunchedEffect(currentEmail) {
+                if (currentEmail.isNotBlank()) {
+                    val remoteConversations = ChatApiClient.getConversations(currentEmail)
+                    if (remoteConversations.isNotEmpty()) {
+                        chatHistory.clear()
+                        for (conv in remoteConversations) {
+                            chatHistory.add(ChatItem(conv.id, conv.title, conv.isPinned))
+                            val remoteMsgs = ChatApiClient.getMessages(conv.id)
+                            if (remoteMsgs.isNotEmpty()) {
+                                chatMessagesMap[conv.id] = remoteMsgs.map { m ->
+                                    ChatMessage(text = m.text ?: "", isUser = m.isUser, imageUrl = m.imageUrl)
+                                }
+                            }
+                        }
+                        if (activeChatId == "1" || !chatHistory.any { it.id == activeChatId }) {
+                            activeChatId = chatHistory.first().id
+                            activeChatMessages = chatMessagesMap[activeChatId] ?: emptyList()
+                        }
+                    }
+                }
+            }
+
             OthoTheme(darkTheme = isDarkTheme) {
                 when (currentScreen) {
                     AppScreen.AUTH_WELCOME -> {
@@ -433,6 +455,7 @@ class MainActivity : ComponentActivity() {
                     AppScreen.LIBRARY -> {
                         LibraryScreen(
                             isDarkTheme = isDarkTheme,
+                            userEmail = currentEmail,
                             onBackClick = { currentScreen = AppScreen.HOME }
                         )
                     }
@@ -440,6 +463,8 @@ class MainActivity : ComponentActivity() {
                         RecentesScreen(
                             isDarkTheme = isDarkTheme,
                             chatHistory = chatHistory,
+                            chatMessagesMap = chatMessagesMap,
+                            userEmail = currentEmail,
                             onBackClick = { currentScreen = AppScreen.HOME },
                             onChatClick = { chatItem ->
                                 activeChatId = chatItem.id

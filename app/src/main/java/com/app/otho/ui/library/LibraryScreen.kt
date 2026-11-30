@@ -1,6 +1,9 @@
 package com.app.otho.ui.library
 
+import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,10 +19,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -27,10 +32,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,14 +53,21 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.app.otho.R
+import com.app.otho.network.ChatApiClient
+import com.app.otho.network.LibraryFileDto
 import com.app.otho.ui.theme.OthoTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class LibraryFile(
+    val id: String = java.util.UUID.randomUUID().toString(),
     val name: String,
     val size: String,
     val date: String,
     val type: FileType,
     val badgeText: String? = null,
+    val fileUrl: String = "",
     val cardColor: Color = Color(0xFF1E1E22)
 )
 
@@ -65,8 +79,12 @@ enum class FileType {
 fun LibraryScreen(
     modifier: Modifier = Modifier,
     isDarkTheme: Boolean = false,
+    userEmail: String = "",
     onBackClick: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("Todos") }
 
@@ -77,13 +95,78 @@ fun LibraryScreen(
 
     val files = remember {
         mutableStateListOf(
-            LibraryFile("paisagem.jpg", "2,4 MB", "Hoje", FileType.IMAGE),
-            LibraryFile("logo.png", "145 KB", "Ontem", FileType.LOGO),
-            LibraryFile("projeto_vuppo.pdf", "1,8 MB", "Ontem", FileType.PDF, "PDF", Color(0xFFFFFFFF)),
-            LibraryFile("dados.xlsx", "24 KB", "2 dias atrás", FileType.EXCEL, "X", Color(0xFF10B981)),
-            LibraryFile("apresentacao.pptx", "3,1 MB", "3 dias atrás", FileType.PPT, "P", Color(0xFFF97316)),
-            LibraryFile("hamburguer.png", "1,2 MB", "3 dias atrás", FileType.IMAGE)
+            LibraryFile("1", "paisagem.jpg", "2,4 MB", "Hoje", FileType.IMAGE),
+            LibraryFile("2", "logo.png", "145 KB", "Ontem", FileType.LOGO),
+            LibraryFile("3", "projeto_vuppo.pdf", "1,8 MB", "Ontem", FileType.PDF, "PDF", "", Color(0xFFFFFFFF)),
+            LibraryFile("4", "dados.xlsx", "24 KB", "2 dias atrás", FileType.EXCEL, "X", "", Color(0xFF10B981)),
+            LibraryFile("5", "apresentacao.pptx", "3,1 MB", "3 dias atrás", FileType.PPT, "P", "", Color(0xFFF97316)),
+            LibraryFile("6", "hamburguer.png", "1,2 MB", "3 dias atrás", FileType.IMAGE)
         )
+    }
+
+    LaunchedEffect(userEmail) {
+        if (userEmail.isNotBlank()) {
+            val remoteFiles = ChatApiClient.getLibraryFiles(userEmail)
+            if (remoteFiles.isNotEmpty()) {
+                files.clear()
+                remoteFiles.forEach { dto ->
+                    val fileType = when (dto.fileType.uppercase()) {
+                        "IMAGE" -> FileType.IMAGE
+                        "LOGO" -> FileType.LOGO
+                        "PDF" -> FileType.PDF
+                        "EXCEL", "XLSX", "XLS" -> FileType.EXCEL
+                        "PPT", "PPTX" -> FileType.PPT
+                        else -> FileType.IMAGE
+                    }
+                    files.add(
+                        LibraryFile(
+                            id = dto.id,
+                            name = dto.name,
+                            size = dto.fileSize,
+                            date = dto.createdAt ?: "Hoje",
+                            type = fileType,
+                            badgeText = dto.badgeText,
+                            fileUrl = dto.fileUrl
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null && userEmail.isNotBlank()) {
+            scope.launch {
+                val b64 = withContext(Dispatchers.IO) {
+                    try {
+                        val isStream = context.contentResolver.openInputStream(uri)
+                        val bytes = isStream?.readBytes()
+                        isStream?.close()
+                        if (bytes != null) android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP) else null
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+                if (b64 != null) {
+                    val fileName = uri.lastPathSegment ?: "arquivo_enviado"
+                    val fileType = if (fileName.endsWith(".pdf", true)) "PDF" else if (fileName.endsWith(".xlsx", true)) "EXCEL" else "IMAGE"
+                    val uploaded = ChatApiClient.uploadLibraryFile(
+                        userEmail = userEmail,
+                        name = fileName,
+                        fileType = fileType,
+                        fileSize = "1.5 MB",
+                        fileBase64 = b64,
+                        badgeText = if (fileType == "PDF") "PDF" else null
+                    )
+                    if (uploaded != null) {
+                        files.add(0, LibraryFile(id = uploaded.id, name = uploaded.name, size = uploaded.fileSize, date = "Agora", type = FileType.IMAGE, fileUrl = uploaded.fileUrl))
+                        Toast.makeText(context, "Arquivo enviado para o Neon Object Storage!", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
     }
 
     val filteredFiles = files.filter { file ->
@@ -98,7 +181,21 @@ fun LibraryScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = bgColor
+        containerColor = bgColor,
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { filePickerLauncher.launch("*/*") },
+                containerColor = if (isDarkTheme) Color.White else Color.Black,
+                contentColor = if (isDarkTheme) Color.Black else Color.White,
+                shape = CircleShape
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_new_chat),
+                    contentDescription = "Enviar Arquivo",
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        }
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -209,12 +306,15 @@ fun LibraryScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                items(filteredFiles, key = { it.name }) { file ->
+                items(filteredFiles, key = { it.id }) { file ->
                     FileRowItem(
                         file = file,
                         isDarkTheme = isDarkTheme,
                         onDelete = {
-                            files.remove(file)
+                            scope.launch {
+                                ChatApiClient.deleteLibraryFile(file.id)
+                                files.remove(file)
+                            }
                         }
                     )
                 }
@@ -341,7 +441,7 @@ fun FileRowItem(
                     },
                     onClick = {
                         expanded = false
-                        Toast.makeText(context, "Download concluído: ${file.name}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Download em andamento: ${file.name}", Toast.LENGTH_SHORT).show()
                     }
                 )
                 HorizontalDivider(color = if (isDarkTheme) Color(0xFF27272A) else Color(0xFFE5E7EB), thickness = 1.dp)

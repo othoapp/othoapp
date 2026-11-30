@@ -39,6 +39,8 @@ import com.app.otho.data.ChatHistoryManager
 import com.app.otho.data.ChatSessionItem
 import com.app.otho.network.ChatApiClient
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -225,7 +227,7 @@ fun AppDrawerContent(
 
                 Spacer(modifier = Modifier.height(24.dp))
 
-                val visibleChats = sortedChats.filter { it.title.isNotBlank() }
+                val visibleChats = sortedChats.filter { it.title != "Nova conversa" && it.title.isNotBlank() }
 
                 if (visibleChats.isNotEmpty()) {
                     // Chats Section
@@ -387,6 +389,7 @@ fun AppDrawerContent(
                             title = "Renomear",
                             textColor = textColor,
                             onClick = {
+                                newChatName = selectedChat?.title ?: ""
                                 showActionDialog = false
                                 showRenameDialog = true
                             }
@@ -454,7 +457,12 @@ fun AppDrawerContent(
                                     }
                                     saveDrawerHistory()
                                     scope.launch {
-                                        ChatApiClient.updateChat(chat.id, title = newChatName, userEmail = userEmail)
+                                        val (success, errorMsg) = ChatApiClient.updateChat(chat.id, title = newChatName, userEmail = userEmail)
+                                        if (!success) {
+                                            withContext(Dispatchers.Main) {
+                                                android.widget.Toast.makeText(context, "Erro ao atualizar: ${errorMsg ?: "Erro no servidor"}", android.widget.Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
                                     }
                                 }
                             }
