@@ -35,6 +35,11 @@ export class ChatController {
     return await this.chatService.getUserChatHistory(targetEmail);
   }
 
+  @Get('debug-schema')
+  async getDebugSchema() {
+    return await this.chatService.getDebugSchema();
+  }
+
   @Delete('all/history')
   @HttpCode(HttpStatus.OK)
   async clearAllChats(@Body('userEmail') userEmail?: string) {

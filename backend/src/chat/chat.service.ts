@@ -254,6 +254,20 @@ export class ChatService {
     }
   }
 
+  async getDebugSchema() {
+    try {
+      const res = await this.databaseService.query(
+        `SELECT table_name, column_name, data_type
+         FROM information_schema.columns
+         WHERE table_schema = 'public'
+         ORDER BY table_name, ordinal_position`
+      );
+      return { success: true, columns: res.rows };
+    } catch (err: any) {
+      return { success: false, error: err.message };
+    }
+  }
+
   async clearAllChats(userEmail?: string) {
     try {
       if (userEmail) {
