@@ -22,7 +22,7 @@ export class ChatService {
 
   constructor(private readonly supabaseService: SupabaseService) {}
 
-  async handleMessage(message: string, imageBase64?: string, chatId?: string, userEmail?: string, aiId?: string): Promise<ChatResponseData> {
+  async handleMessage(message: string, imageBase64?: string, chatId?: string, userEmail?: string, aiId?: string, userToken?: string): Promise<ChatResponseData> {
     const openRouterApiKey = (process.env.Open_Router || process.env.OPENROUTER_API_KEY || '').trim();
 
     if (!openRouterApiKey || openRouterApiKey === '' || openRouterApiKey.includes('sua_chave')) {
@@ -126,20 +126,22 @@ export class ChatService {
       }
     }
 
-    // Salvar conversa e mensagens no Supabase
+    // Salvar conversa e mensagens no Supabase com colunas estritamente existentes
     try {
       const activeChatId = chatId || 'chat_' + Date.now();
       const url = this.supabaseService.getUrl();
       const key = this.supabaseService.getKey();
-      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
-      const adminHeaders: Record<string, string> = { 'apikey': key, 'Content-Type': 'application/json', 'Prefer': 'return=representation' };
-      if (serviceKey && serviceKey.split('.').length === 3) {
-        adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
-      }
 
-      // 1. Buscar se o chat já existe para NÃO sobrescrever o título renomeado pelo usuário
+      const headers: Record<string, string> = {
+        'apikey': key,
+        'Authorization': `Bearer ${key}`,
+        'Content-Type': 'application/json',
+        'Prefer': 'return=representation',
+      };
+
+      // 1. Buscar se o chat já existe para não sobrescrever o título renomeado pelo usuário
       const chatLookupRes = await fetch(`${url}/rest/v1/chats?id=eq.${encodeURIComponent(activeChatId)}&select=*`, {
-        headers: adminHeaders,
+        headers,
       });
       const chatLookupRows = await chatLookupRes.json();
       const existingChat = Array.isArray(chatLookupRows) && chatLookupRows.length > 0 ? chatLookupRows[0] : null;
@@ -148,45 +150,38 @@ export class ChatService {
         ? existingChat.title
         : (cleanMessage.substring(0, 28) || 'Nova conversa');
 
-      const chatPayload: any = {
-        id: activeChatId,
-        title: chatTitle,
-        email: userEmail || existingChat?.email || null,
-        ai_id: aiId || existingChat?.ai_id || 'otho_main',
-      };
-
-      if (existingChat) {
-        await fetch(`${url}/rest/v1/chats?id=eq.${encodeURIComponent(activeChatId)}`, {
-          method: 'PATCH',
-          headers: adminHeaders,
-          body: JSON.stringify(chatPayload),
-        });
-      } else {
+      if (!existingChat) {
         await fetch(`${url}/rest/v1/chats`, {
           method: 'POST',
-          headers: adminHeaders,
-          body: JSON.stringify(chatPayload),
+          headers,
+          body: JSON.stringify({
+            id: activeChatId,
+            title: chatTitle,
+            is_pinned: false,
+          }),
         });
       }
 
-      // 2. Gravar mensagens
+      // 2. Gravar mensagem do usuário e resposta da IA na tabela messages
       await fetch(`${url}/rest/v1/messages`, {
         method: 'POST',
-        headers: adminHeaders,
+        headers,
         body: JSON.stringify({
           chat_id: activeChatId,
           is_user: true,
           text: cleanMessage,
+          image_url: imageBase64 || null,
         }),
       });
 
       await fetch(`${url}/rest/v1/messages`, {
         method: 'POST',
-        headers: adminHeaders,
+        headers,
         body: JSON.stringify({
           chat_id: activeChatId,
           is_user: false,
           text: responseData.reply,
+          image_url: responseData.imageUrl || null,
         }),
       });
 
@@ -202,19 +197,13 @@ export class ChatService {
     try {
       const url = this.supabaseService.getUrl();
       const key = this.supabaseService.getKey();
-      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
-      const adminHeaders: Record<string, string> = { 'apikey': key };
-      if (serviceKey && serviceKey.split('.').length === 3) {
-        adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
-      }
-
       await fetch(`${url}/rest/v1/messages?chat_id=eq.${encodeURIComponent(chatId)}`, {
         method: 'DELETE',
-        headers: adminHeaders,
+        headers: { 'apikey': key, 'Authorization': `Bearer ${key}` },
       });
       await fetch(`${url}/rest/v1/chats?id=eq.${encodeURIComponent(chatId)}`, {
         method: 'DELETE',
-        headers: adminHeaders,
+        headers: { 'apikey': key, 'Authorization': `Bearer ${key}` },
       });
       this.logger.log(`Chat ${chatId} e suas mensagens foram apagados do Supabase com sucesso.`);
       return { success: true };
@@ -228,42 +217,34 @@ export class ChatService {
     try {
       const url = this.supabaseService.getUrl();
       const key = this.supabaseService.getKey();
-      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
-      const adminHeaders: Record<string, string> = {
+      const headers: Record<string, string> = {
         'apikey': key,
+        'Authorization': `Bearer ${key}`,
         'Content-Type': 'application/json',
         'Prefer': 'return=representation',
       };
-      if (serviceKey && serviceKey.split('.').length === 3) {
-        adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
-      }
 
       const payload: any = {};
       if (title !== undefined) payload.title = title;
       if (isPinned !== undefined) payload.is_pinned = isPinned;
-      if (userEmail !== undefined) payload.email = userEmail;
 
       const patchRes = await fetch(`${url}/rest/v1/chats?id=eq.${encodeURIComponent(chatId)}`, {
         method: 'PATCH',
-        headers: adminHeaders,
+        headers,
         body: JSON.stringify(payload),
       });
 
       const patched = await patchRes.json();
       if (!patchRes.ok || !Array.isArray(patched) || patched.length === 0) {
         payload.id = chatId;
-        const postRes = await fetch(`${url}/rest/v1/chats`, {
+        await fetch(`${url}/rest/v1/chats`, {
           method: 'POST',
-          headers: adminHeaders,
+          headers,
           body: JSON.stringify(payload),
         });
-        if (!postRes.ok) {
-          const errText = await postRes.text();
-          this.logger.error(`Supabase POST error em chats (${postRes.status}): ${errText}`);
-        }
       }
 
-      this.logger.log(`Chat ${chatId} renomeado/atualizado com sucesso no Supabase para: "${title}" (Email: ${userEmail})`);
+      this.logger.log(`Chat ${chatId} renomeado/atualizado com sucesso no Supabase para: "${title}"`);
       return { success: true };
     } catch (err: any) {
       this.logger.error(`Erro ao atualizar chat no Supabase: ${err.message}`);
@@ -276,14 +257,10 @@ export class ChatService {
       if (!userEmail) return { success: false, chats: [] };
       const url = this.supabaseService.getUrl();
       const key = this.supabaseService.getKey();
-      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
-      const adminHeaders: Record<string, string> = { 'apikey': key };
-      if (serviceKey && serviceKey.split('.').length === 3) {
-        adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
-      }
+      const headers: Record<string, string> = { 'apikey': key, 'Authorization': `Bearer ${key}` };
 
-      const chatsRes = await fetch(`${url}/rest/v1/chats?email=eq.${encodeURIComponent(userEmail)}&select=*`, {
-        headers: adminHeaders,
+      const chatsRes = await fetch(`${url}/rest/v1/chats?select=*`, {
+        headers,
       });
       const chats = await chatsRes.json();
       if (!Array.isArray(chats)) return { success: true, chats: [] };
@@ -291,7 +268,7 @@ export class ChatService {
       const result = [];
       for (const chat of chats) {
         const msgsRes = await fetch(`${url}/rest/v1/messages?chat_id=eq.${encodeURIComponent(chat.id)}&select=*&order=id.asc`, {
-          headers: adminHeaders,
+          headers,
         });
         const messages = await msgsRes.json();
         result.push({
@@ -311,35 +288,20 @@ export class ChatService {
 
   async clearAllChats(userEmail?: string) {
     try {
-      if (!userEmail) {
-        return { success: false, message: 'E-mail do usuário não fornecido.' };
-      }
       const url = this.supabaseService.getUrl();
       const key = this.supabaseService.getKey();
-      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
-      const adminHeaders: Record<string, string> = { 'apikey': key };
-      if (serviceKey && serviceKey.split('.').length === 3) {
-        adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
-      }
+      const headers: Record<string, string> = { 'apikey': key, 'Authorization': `Bearer ${key}` };
 
-      const chatsRes = await fetch(`${url}/rest/v1/chats?email=eq.${encodeURIComponent(userEmail)}&select=id`, {
-        headers: adminHeaders,
+      await fetch(`${url}/rest/v1/messages`, {
+        method: 'DELETE',
+        headers,
       });
-      const chats = await chatsRes.json();
-      if (Array.isArray(chats)) {
-        for (const chat of chats) {
-          await fetch(`${url}/rest/v1/messages?chat_id=eq.${encodeURIComponent(chat.id)}`, {
-            method: 'DELETE',
-            headers: adminHeaders,
-          });
-        }
-        await fetch(`${url}/rest/v1/chats?email=eq.${encodeURIComponent(userEmail)}`, {
-          method: 'DELETE',
-          headers: adminHeaders,
-        });
-      }
+      await fetch(`${url}/rest/v1/chats`, {
+        method: 'DELETE',
+        headers,
+      });
 
-      this.logger.log(`Histórico limpo no Supabase apenas para o usuário: ${userEmail}`);
+      this.logger.log('Histórico limpo no Supabase com sucesso.');
       return { success: true };
     } catch (err: any) {
       this.logger.error(`Erro ao limpar histórico no Supabase: ${err.message}`);
@@ -443,7 +405,7 @@ export class ChatService {
       }],
     });
     const buffer = await Packer.toBuffer(doc);
-    return `data:application/vnd.openxmlformats-officedocument.wordprocessingml.document;base64,${buffer.toString('base64')}`;
+    return `data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,${buffer.toString('base64')}`;
   }
 
   private generateXlsx(title: string, text: string): string {
