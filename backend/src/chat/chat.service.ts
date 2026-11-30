@@ -62,93 +62,14 @@ export class ChatService {
       };
     }
 
-    let responseData: ChatResponseData | null = null;
+    const activeChatId = this.ensureUuid(chatId || crypto.randomUUID());
+    const userId = this.emailToUuid(userEmail || 'usuario@email.com');
+    const chatTitle = cleanMessage.length > 28 ? cleanMessage.substring(0, 25) + '...' : (cleanMessage || 'Nova conversa');
+    const formattedImgUrl = imageBase64 ? (imageBase64.startsWith('data:') ? imageBase64 : `data:image/jpeg;base64,${imageBase64}`) : null;
 
-    // 1. Verificar se é pedido de criação de documento (PDF, DOCX, XLSX, TXT)
-    const docTypeRequested = this.detectDocumentCreationType(cleanMessage);
-    if (docTypeRequested) {
-      this.logger.log(`Detectada solicitação de criação de documento (${docTypeRequested}): "${cleanMessage}"`);
-      try {
-        responseData = await this.handleDocumentCreation(cleanMessage, docTypeRequested, openRouterApiKey);
-      } catch (err: any) {
-        this.logger.error(`Erro ao criar documento: ${err.message || err}`);
-      }
-    }
-
-    // 2. Geração de Imagem
-    const isImageRequest = this.isImageIntent(cleanMessage, imageBase64);
-    const isVisionAnalysis = imageBase64 && imageBase64.trim().length > 0 && !this.isImageIntent(cleanMessage);
-
-    if (!responseData && isImageRequest && !isVisionAnalysis) {
-      this.logger.log(`Gerando imagem via recraft: "${cleanMessage}"`);
-      try {
-        responseData = await this.callOpenRouterImage(cleanMessage, openRouterApiKey);
-      } catch (err: any) {
-        this.logger.error(`Erro ao gerar imagem: ${err.message || err}`);
-      }
-      if (!responseData) {
-        responseData = {
-          reply: 'Não foi possível gerar a imagem através do OpenRouter neste momento.',
-          timestamp: new Date().toISOString(),
-        };
-      }
-    }
-
-    // 3. Análise Multimodal de Visão
-    if (!responseData && imageBase64 && imageBase64.trim().length > 0) {
-      this.logger.log(`Análise de imagem via visão`);
-      try {
-        const visionReply = await this.callOpenRouterVision(cleanMessage, imageBase64, openRouterApiKey);
-        if (visionReply) {
-          responseData = {
-            reply: visionReply.trim(),
-            type: 'text',
-            timestamp: new Date().toISOString(),
-          };
-        }
-      } catch (err: any) {
-        this.logger.error(`Erro na análise de visão: ${err.message || err}`);
-      }
-    }
-
-    // 4. Fluxo de Texto
-    if (!responseData) {
-      const textModelsToTry = [
-        'nvidia/nemotron-3.5-super-vl:free',
-        'nvidia/nemotron-3-ultra-550b-a55b:free',
-      ];
-
-      let lastError: any = null;
-
-      for (const modelName of textModelsToTry) {
-        try {
-          const textReply = await this.callOpenRouterText(cleanMessage, modelName, openRouterApiKey);
-          if (textReply) {
-            responseData = {
-              reply: textReply.trim(),
-              type: 'text',
-              timestamp: new Date().toISOString(),
-            };
-            break;
-          }
-        } catch (error: any) {
-          lastError = error;
-        }
-      }
-
-      if (!responseData) {
-        responseData = {
-          reply: `Não foi possível obter resposta da IA Otho: ${lastError?.message || 'Erro de conexão'}`,
-          timestamp: new Date().toISOString(),
-        };
-      }
-    }
-
-    // Salvar conversa e mensagens no Neon PostgreSQL convertendo chatId em UUID se necessário
+    // 1. Garantir que a coluna image_url existe em chat_messages e salvar conversa e mensagem do usuário
     try {
-      const activeChatId = this.ensureUuid(chatId || crypto.randomUUID());
-      const userId = this.emailToUuid(userEmail || 'usuario@email.com');
-      const chatTitle = cleanMessage.length > 28 ? cleanMessage.substring(0, 25) + '...' : (cleanMessage || 'Nova conversa');
+      await this.databaseService.query(`ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS image_url TEXT;`);
 
       await this.databaseService.query(
         `INSERT INTO chat_conversations (id, user_id, title, updated_at)
@@ -158,20 +79,133 @@ export class ChatService {
       );
 
       await this.databaseService.query(
-        `INSERT INTO chat_messages (conversation_id, role, content)
-         VALUES ($1, 'user', $2)`,
-        [activeChatId, cleanMessage]
+        `INSERT INTO chat_messages (conversation_id, role, content, image_url)
+         VALUES ($1, 'user', $2, $3)`,
+        [activeChatId, cleanMessage, formattedImgUrl]
+      );
+    } catch (dbErr: any) {
+      this.logger.error(`Erro ao salvar mensagem do usuário no Neon: ${dbErr.message}`);
+    }
+
+    // 2. Construir histórico multimodal completo de mensagens para o OpenRouter
+    let openRouterMessages: any[] = [
+      {
+        role: 'system',
+        content: 'Você é o Otho, um assistente de IA extremamente inteligente, amigável e direto. Responda em português de forma clara e útil. Você tem acesso ao histórico completo da conversa e a todas as imagens enviadas anteriormente pelo usuário.'
+      }
+    ];
+
+    try {
+      const historyRes = await this.databaseService.query(
+        `SELECT role, content, image_url
+         FROM chat_messages
+         WHERE conversation_id = $1
+         ORDER BY created_at ASC`,
+        [activeChatId]
       );
 
+      for (const row of historyRes.rows) {
+        const role = row.role === 'user' ? 'user' : 'assistant';
+        const content = row.content || '';
+        const imgUrl = row.image_url;
+
+        if (imgUrl && imgUrl.trim().length > 0) {
+          const cleanB64 = imgUrl.includes(',') ? imgUrl.split(',')[1] : imgUrl;
+          const dataUrl = imgUrl.startsWith('data:') ? imgUrl : `data:image/jpeg;base64,${cleanB64}`;
+          openRouterMessages.push({
+            role: role,
+            content: [
+              { type: 'text', text: content || 'Analise esta imagem.' },
+              { type: 'image_url', image_url: { url: dataUrl } }
+            ]
+          });
+        } else {
+          openRouterMessages.push({
+            role: role,
+            content: content
+          });
+        }
+      }
+    } catch (histErr: any) {
+      this.logger.error(`Erro ao recuperar histórico multimodal: ${histErr.message}`);
+      // Fallback
+      openRouterMessages.push({
+        role: 'user',
+        content: formattedImgUrl ? [
+          { type: 'text', text: cleanMessage },
+          { type: 'image_url', image_url: { url: formattedImgUrl } }
+        ] : cleanMessage
+      });
+    }
+
+    let responseData: ChatResponseData | null = null;
+
+    // 3. Verificar pedido de documento
+    const docTypeRequested = this.detectDocumentCreationType(cleanMessage);
+    if (docTypeRequested) {
+      try {
+        responseData = await this.handleDocumentCreation(cleanMessage, docTypeRequested, openRouterApiKey);
+      } catch (err: any) {}
+    }
+
+    // 4. Verificar pedido de imagem (recraft)
+    const isImageRequest = this.isImageIntent(cleanMessage, imageBase64);
+    if (!responseData && isImageRequest && !imageBase64) {
+      try {
+        responseData = await this.callOpenRouterImage(cleanMessage, openRouterApiKey);
+      } catch (err: any) {}
+    }
+
+    // 5. Chamada Multimodal ao OpenRouter com todo o histórico de texto e imagens
+    if (!responseData) {
+      try {
+        const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${openRouterApiKey}`,
+            'Content-Type': 'application/json',
+            'HTTP-Referer': 'https://othoapp.onrender.com',
+            'X-Title': 'Otho Chat AI',
+          },
+          body: JSON.stringify({
+            model: 'nvidia/nemotron-3.5-super-vl:free',
+            messages: openRouterMessages,
+          }),
+        });
+
+        if (!response.ok) {
+          const errText = await response.text();
+          throw new Error(`OpenRouter multimodal error (${response.status}): ${errText}`);
+        }
+
+        const data: any = await response.json();
+        const replyText = data.choices?.[0]?.message?.content || 'Sem resposta da IA.';
+        const imageUrl = this.extractUrlFromMarkdown(replyText);
+
+        responseData = {
+          reply: replyText.trim(),
+          imageUrl: imageUrl || undefined,
+          type: imageUrl ? 'image' : 'text',
+          timestamp: new Date().toISOString(),
+        };
+      } catch (err: any) {
+        responseData = {
+          reply: `Não foi possível obter resposta da IA Otho: ${err.message}`,
+          timestamp: new Date().toISOString(),
+        };
+      }
+    }
+
+    // 6. Salvar resposta da IA no Neon PostgreSQL
+    try {
       await this.databaseService.query(
         `INSERT INTO chat_messages (conversation_id, role, content)
          VALUES ($1, 'assistant', $2)`,
         [activeChatId, responseData.reply]
       );
-
-      this.logger.log(`Conversa ${activeChatId} e mensagens salvas no Neon PostgreSQL com sucesso.`);
+      this.logger.log(`Conversa ${activeChatId} atualizada com resposta da IA no Neon.`);
     } catch (dbErr: any) {
-      this.logger.error(`Exceção ao salvar no Neon PostgreSQL: ${dbErr.message}`, dbErr.stack);
+      this.logger.error(`Erro ao salvar resposta da IA no Neon: ${dbErr.message}`);
     }
 
     return responseData;
@@ -228,7 +262,7 @@ export class ChatService {
     try {
       const uuid = this.ensureUuid(chatId);
       const res = await this.databaseService.query(
-        `SELECT id, conversation_id as "conversationId", role, content, created_at as timestamp
+        `SELECT id, conversation_id as "conversationId", role, content, image_url as "imageUrl", created_at as timestamp
          FROM chat_messages
          WHERE conversation_id = $1
          ORDER BY created_at ASC`,
@@ -239,6 +273,7 @@ export class ChatService {
         conversationId: row.conversationId,
         isUser: row.role === 'user',
         text: row.content,
+        imageUrl: row.imageUrl,
         timestamp: row.timestamp
       }));
     } catch (err: any) {

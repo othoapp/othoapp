@@ -794,12 +794,43 @@ fun MainHomeScreen(
                                                     }
                                                 }
                                         ) {
-                                            Text(
-                                                text = msg.text,
-                                                fontSize = (15 * fontScale).sp,
-                                                color = Color.White,
-                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-                                            )
+                                            Column(
+                                                modifier = Modifier.padding(12.dp)
+                                            ) {
+                                                val hasUserImage = !msg.imageUrl.isNullOrBlank() || !msg.imageBase64.isNullOrBlank()
+                                                if (hasUserImage) {
+                                                    val rawModel = msg.imageUrl ?: msg.imageBase64
+                                                    val imgModel = remember(rawModel) {
+                                                        when {
+                                                            rawModel.isNullOrBlank() -> null
+                                                            rawModel.startsWith("http") || rawModel.startsWith("data:") -> rawModel
+                                                            else -> "data:image/png;base64,$rawModel"
+                                                        }
+                                                    }
+                                                    if (imgModel != null) {
+                                                        AsyncImage(
+                                                            model = imgModel,
+                                                            contentDescription = "Imagem enviada",
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .heightIn(max = 220.dp)
+                                                                .clip(RoundedCornerShape(12.dp))
+                                                                .clickable { fullscreenImageBase64 = rawModel },
+                                                            contentScale = ContentScale.Crop
+                                                        )
+                                                        if (msg.text.isNotBlank()) {
+                                                            Spacer(modifier = Modifier.height(8.dp))
+                                                        }
+                                                    }
+                                                }
+                                                if (msg.text.isNotBlank()) {
+                                                    Text(
+                                                        text = msg.text,
+                                                        fontSize = (15 * fontScale).sp,
+                                                        color = Color.White
+                                                    )
+                                                }
+                                            }
                                         }
                                     } else {
                                         Column(
@@ -1353,19 +1384,11 @@ fun MainHomeScreen(
                                             return@IconButton
                                         }
 
-                                        val textToSend = buildString {
-                                            if (pendingAttachments.isNotEmpty()) {
-                                                val names = pendingAttachments.joinToString(", ") { it.name }
-                                                append("📎 [Anexos: $names]\n")
-                                            }
-                                            append(messageText.trim())
-                                        }.trim()
-
+                                        val textToSend = messageText.trim()
                                         val imageBase64ToSend = editingImageBase64 
                                             ?: pendingAttachments.firstOrNull { it.mimeType.startsWith("image/") && it.base64 != null }?.base64 
                                             ?: pendingAttachments.firstOrNull { it.base64 != null }?.base64 
                                             ?: run {
-                                                // Se o texto parecer uma edição de imagem, utiliza automaticamente a última imagem da conversa
                                                 val lower = textToSend.lowercase()
                                                 val isEditingIntent = listOf("mude", "altere", "remova", "adicione", "coloque", "edite", "estilo", "fundo").any { lower.contains(it) }
                                                 if (isEditingIntent) {
@@ -1389,7 +1412,11 @@ fun MainHomeScreen(
                                         val isImg = imageKeywords.any { textToSend.lowercase().contains(it) } || editingImageBase64 != null || pendingAttachments.any { it.mimeType.startsWith("image/") }
                                         loadingText = if (isImg) "Otho está criando..." else "Otho está digitando..."
 
-                                        messages = messages + ChatMessage(text = textToSend, isUser = true)
+                                        messages = messages + ChatMessage(
+                                            text = textToSend,
+                                            isUser = true,
+                                            imageBase64 = imageBase64ToSend
+                                        )
                                         isLoading = true
 
                                         scope.launch {
