@@ -132,51 +132,63 @@ export class ChatService {
       const url = this.supabaseService.getUrl();
       const key = this.supabaseService.getKey();
       const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
-      const adminHeaders: Record<string, string> = { 'apikey': key };
+      const adminHeaders: Record<string, string> = { 'apikey': key, 'Content-Type': 'application/json', 'Prefer': 'return=representation' };
       if (serviceKey && serviceKey.split('.').length === 3) {
         adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
       }
 
-      // 1. Buscar se o chat já existe no Supabase para NÃO sobrescrever o título renomeado pelo usuário
+      // 1. Buscar se o chat já existe para NÃO sobrescrever o título renomeado pelo usuário
       const chatLookupRes = await fetch(`${url}/rest/v1/chats?id=eq.${encodeURIComponent(activeChatId)}&select=*`, {
         headers: adminHeaders,
       });
       const chatLookupRows = await chatLookupRes.json();
       const existingChat = Array.isArray(chatLookupRows) && chatLookupRows.length > 0 ? chatLookupRows[0] : null;
 
-      // Preserva o título renomeado existente se já foi alterado pelo usuário
       const chatTitle = (existingChat && existingChat.title && existingChat.title !== 'Nova conversa')
         ? existingChat.title
         : (cleanMessage.substring(0, 28) || 'Nova conversa');
 
-      const chatRes = await this.supabaseService.from('chats').upsert({
+      const chatPayload: any = {
         id: activeChatId,
         title: chatTitle,
         email: userEmail || existingChat?.email || null,
         ai_id: aiId || existingChat?.ai_id || 'otho_main',
-      }, 'id');
+      };
 
-      if (chatRes.error) {
-        this.logger.error(`Erro Supabase ao salvar chat: ${JSON.stringify(chatRes.error)}`);
+      if (existingChat) {
+        await fetch(`${url}/rest/v1/chats?id=eq.${encodeURIComponent(activeChatId)}`, {
+          method: 'PATCH',
+          headers: adminHeaders,
+          body: JSON.stringify(chatPayload),
+        });
+      } else {
+        await fetch(`${url}/rest/v1/chats`, {
+          method: 'POST',
+          headers: adminHeaders,
+          body: JSON.stringify(chatPayload),
+        });
       }
 
-      const msg1Res = await this.supabaseService.from('messages').insert({
-        chat_id: activeChatId,
-        is_user: true,
-        text: cleanMessage,
+      // 2. Gravar mensagens
+      await fetch(`${url}/rest/v1/messages`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          chat_id: activeChatId,
+          is_user: true,
+          text: cleanMessage,
+        }),
       });
-      if (msg1Res.error) {
-        this.logger.error(`Erro Supabase ao salvar mensagem do usuario: ${JSON.stringify(msg1Res.error)}`);
-      }
 
-      const msg2Res = await this.supabaseService.from('messages').insert({
-        chat_id: activeChatId,
-        is_user: false,
-        text: responseData.reply,
+      await fetch(`${url}/rest/v1/messages`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          chat_id: activeChatId,
+          is_user: false,
+          text: responseData.reply,
+        }),
       });
-      if (msg2Res.error) {
-        this.logger.error(`Erro Supabase ao salvar resposta da IA: ${JSON.stringify(msg2Res.error)}`);
-      }
 
       this.logger.log(`Conversa ${activeChatId} ("${chatTitle}") e mensagens salvas no Supabase com sucesso.`);
     } catch (sbErr: any) {
@@ -247,7 +259,7 @@ export class ChatService {
         });
         if (!postRes.ok) {
           const errText = await postRes.text();
-          this.logger.error(`Supabase POST error em chats: ${errText}`);
+          this.logger.error(`Supabase POST error em chats (${postRes.status}): ${errText}`);
         }
       }
 
@@ -345,42 +357,6 @@ export class ChatService {
       'recraft'
     ];
     return keywords.some(kw => lower.includes(kw));
-  }
-
-  private async callOpenRouterVision(prompt: string, imageBase64: string, apiKey: string): Promise<string | null> {
-    const url = 'https://openrouter.ai/api/v1/chat/completions';
-    const formattedImage = imageBase64.startsWith('data:') ? imageBase64 : `data:image/jpeg;base64,${imageBase64}`;
-
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-        'HTTP-Referer': 'https://othoapp.onrender.com',
-        'X-Title': 'Otho AI',
-      },
-      body: JSON.stringify({
-        model: 'nvidia/nemotron-3.5-super-vl:free',
-        messages: [
-          {
-            role: 'user',
-            content: [
-              { type: 'text', text: prompt || 'Descreva e analise esta imagem em detalhes.' },
-              { type: 'image_url', image_url: { url: formattedImage } },
-            ],
-          },
-        ],
-      }),
-      signal: AbortSignal.timeout(45000),
-    });
-
-    if (!response.ok) {
-      const errText = await response.text();
-      throw new Error(`HTTP ${response.status}: ${errText}`);
-    }
-
-    const data = await response.json();
-    return data?.choices?.[0]?.message?.content || null;
   }
 
   private detectDocumentCreationType(message: string): 'pdf' | 'docx' | 'xlsx' | 'txt' | null {
@@ -500,6 +476,43 @@ export class ChatService {
         ],
       }),
       signal: AbortSignal.timeout(35000),
+    });
+
+    if (!response.ok) {
+      const errText = await response.text();
+      throw new Error(`HTTP ${response.status}: ${errText}`);
+    }
+
+    const data = await response.json();
+    return data?.choices?.[0]?.message?.content || null;
+  }
+
+  private async callOpenRouterVision(prompt: string, imageBase64: string, apiKey: string): Promise<string | null> {
+    const url = 'https://openrouter.ai/api/v1/chat/completions';
+    const cleanB64 = imageBase64.includes(',') ? imageBase64.substring(imageBase64.indexOf(',') + 1) : imageBase64;
+    const dataUrl = imageBase64.startsWith('data:') ? imageBase64 : `data:image/jpeg;base64,${cleanB64}`;
+
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        'HTTP-Referer': 'https://othoapp.onrender.com',
+        'X-Title': 'Otho AI',
+      },
+      body: JSON.stringify({
+        model: 'nvidia/nemotron-3.5-super-vl:free',
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: (!prompt || prompt.trim() === '') ? 'Descreva e analise esta imagem.' : prompt },
+              { type: 'image_url', image_url: { url: dataUrl } },
+            ],
+          },
+        ],
+      }),
+      signal: AbortSignal.timeout(45000),
     });
 
     if (!response.ok) {
