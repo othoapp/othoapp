@@ -430,6 +430,7 @@ class MainActivity : ComponentActivity() {
                     AppScreen.STORAGE -> {
                         StorageScreen(
                             isDarkTheme = isDarkTheme,
+                            userEmail = currentEmail,
                             onBackClick = { currentScreen = AppScreen.DATA_CONTROL }
                         )
                     }

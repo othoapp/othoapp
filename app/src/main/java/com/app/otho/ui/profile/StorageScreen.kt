@@ -31,12 +31,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.app.otho.R
+import com.app.otho.network.ChatApiClient
 import com.app.otho.ui.theme.OthoTheme
+import kotlinx.coroutines.launch
 
 data class StorageFile(
     val id: String,
@@ -51,21 +52,33 @@ data class StorageFile(
 fun StorageScreen(
     modifier: Modifier = Modifier,
     isDarkTheme: Boolean = true,
+    userEmail: String = "",
     onBackClick: () -> Unit = {}
 ) {
     var selectedTab by remember { mutableStateOf("Todos") }
     val tabs = listOf("Todos", "Imagens", "Documentos")
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
-    val files = remember {
-        mutableStateListOf(
-            StorageFile("1", "imagem_ia.jpg", "2,5 MB", "Hoje", true),
-            StorageFile("2", "documento_importante.pdf", "1,8 MB", "Ontem", false),
-            StorageFile("3", "foto_gato.png", "1,2 MB", "Ontem", true),
-            StorageFile("4", "projeto_ia.txt", "980 KB", "2 dias atrás", false),
-            StorageFile("5", "print_tela.png", "756 KB", "3 dias atrás", true),
-            StorageFile("6", "anotacoes.docx", "612 KB", "4 dias atrás", false)
-        )
+    val files = remember { mutableStateListOf<StorageFile>() }
+
+    LaunchedEffect(userEmail) {
+        if (userEmail.isNotBlank()) {
+            val remoteFiles = ChatApiClient.getLibraryFiles(userEmail)
+            files.clear()
+            remoteFiles.forEach { dto ->
+                val isImg = dto.fileType.uppercase() == "IMAGE" || dto.fileType.uppercase() == "LOGO"
+                files.add(
+                    StorageFile(
+                        id = dto.id,
+                        name = dto.name,
+                        size = dto.fileSize,
+                        date = dto.createdAt?.substringBefore("T") ?: "Hoje",
+                        isImage = isImg
+                    )
+                )
+            }
+        }
     }
 
     val selectedFileIds = remember { mutableStateListOf<String>() }
@@ -272,7 +285,7 @@ fun StorageScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Nenhum arquivo encontrado",
+                        text = "Nenhum arquivo no armazenamento",
                         fontSize = 15.sp,
                         color = subTextColor
                     )
@@ -368,94 +381,91 @@ fun StorageScreen(
                 }
             }
         }
+    }
 
-        // Delete Confirmation Dialog
-        if (showDeleteDialog) {
-            Dialog(onDismissRequest = { showDeleteDialog = false }) {
-                Surface(
+    // Delete Confirmation Dialog
+    if (showDeleteDialog) {
+        Dialog(onDismissRequest = { showDeleteDialog = false }) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                shape = RoundedCornerShape(24.dp),
+                color = cardColor
+            ) {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
-                    shape = RoundedCornerShape(24.dp),
-                    color = cardColor
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = "Excluir arquivos",
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = textColor,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = "Tem certeza que deseja excluir ${selectedFileIds.size} item(ns) selecionado(s)?",
-                            fontSize = 14.sp,
-                            color = subTextColor,
-                            textAlign = TextAlign.Center,
-                            lineHeight = 20.sp
-                        )
-                        Spacer(modifier = Modifier.height(24.dp))
-                        Button(
-                            onClick = {
+                    Text(
+                        text = "Excluir arquivos",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textColor,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "Tem certeza que deseja excluir ${selectedFileIds.size} item(ns) selecionado(s)?",
+                        fontSize = 14.sp,
+                        color = subTextColor,
+                        textAlign = TextAlign.Center,
+                        lineHeight = 20.sp
+                    )
+                    Spacer(modifier = Modifier.height(24.dp))
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                for (id in selectedFileIds) {
+                                    ChatApiClient.deleteLibraryFile(id)
+                                }
                                 files.removeAll { selectedFileIds.contains(it.id) }
                                 selectedFileIds.clear()
                                 isSelectionMode = false
                                 showDeleteDialog = false
-                                Toast.makeText(context, "Itens selecionados apagados", Toast.LENGTH_SHORT).show()
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp),
-                            shape = RoundedCornerShape(26.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFFEF4444),
-                                contentColor = Color.White
-                            )
+                                Toast.makeText(context, "Itens selecionados apagados do Neon", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp),
+                        shape = RoundedCornerShape(26.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFEF4444),
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Text(
+                            text = "Excluir",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .clickable { showDeleteDialog = false },
+                        shape = RoundedCornerShape(26.dp),
+                        color = if (isDarkTheme) Color(0xFF262629) else Color(0xFFE5E7EB)
+                    ) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Excluir",
+                                text = "Cancelar",
                                 fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                color = textColor
                             )
-                        }
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp)
-                                .clickable { showDeleteDialog = false },
-                            shape = RoundedCornerShape(26.dp),
-                            color = if (isDarkTheme) Color(0xFF262629) else Color(0xFFE5E7EB)
-                        ) {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "Cancelar",
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = textColor
-                                )
-                            }
                         }
                     }
                 }
             }
         }
-    }
-}
-
-@Preview(showBackground = true, showSystemUi = true)
-@Composable
-fun StorageScreenPreview() {
-    OthoTheme {
-        StorageScreen()
     }
 }
