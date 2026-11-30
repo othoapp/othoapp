@@ -1192,89 +1192,15 @@ fun MainHomeScreen(
                     }
                 }
 
-                // Bottom Chat Input Bar (Lifted higher up from bottom edge)
-                Column(
+                // Bottom Chat Input Bar (Pinned at bottom, clean container)
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
                         .padding(start = 16.dp, end = 16.dp, bottom = 24.dp)
                 ) {
-                    if (isRecording) {
-                        Surface(
-                            modifier = Modifier
-                                .padding(bottom = 8.dp, start = 4.dp, end = 4.dp)
-                                .height(40.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFF22C55E).copy(alpha = 0.2f),
-                            border = BorderStroke(1.dp, Color(0xFF22C55E))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_mic),
-                                    contentDescription = null,
-                                    tint = Color(0xFF22C55E),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Ouvindo... Fale agora em português (pt-BR)",
-                                    fontSize = 13.sp,
-                                    color = textColor,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-
-                    if (editingImageBase64 != null) {
-                        Surface(
-                            modifier = Modifier
-                                .padding(bottom = 8.dp, start = 4.dp, end = 4.dp)
-                                .height(40.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFF3B82F6).copy(alpha = 0.2f),
-                            border = BorderStroke(1.dp, Color(0xFF3B82F6))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_edit),
-                                    contentDescription = null,
-                                    tint = Color(0xFF3B82F6),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Editando imagem selecionada (descreva as alterações)",
-                                    fontSize = 13.sp,
-                                    color = textColor,
-                                    maxLines = 1,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                IconButton(
-                                    onClick = { editingImageBase64 = null },
-                                    modifier = Modifier.size(24.dp)
-                                ) {
-                                    Icon(
-                                        painter = painterResource(id = R.drawable.ic_delete),
-                                        contentDescription = "Cancelar edição",
-                                        tint = subTextColor,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
                     Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp, max = 220.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(24.dp),
                         color = inputBgColor,
                         shadowElevation = if (isDarkTheme) 0.dp else 2.dp,
@@ -1285,11 +1211,70 @@ fun MainHomeScreen(
                                 .fillMaxWidth()
                                 .padding(horizontal = 8.dp, vertical = 8.dp)
                         ) {
+                            if (isRecording) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 4.dp)
+                                        .padding(bottom = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_mic),
+                                        contentDescription = null,
+                                        tint = Color(0xFF22C55E),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Ouvindo... Fale agora em português (pt-BR)",
+                                        fontSize = 13.sp,
+                                        color = textColor,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+
+                            if (editingImageBase64 != null) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 4.dp)
+                                        .padding(bottom = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_edit),
+                                        contentDescription = null,
+                                        tint = Color(0xFF3B82F6),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Editando imagem selecionada",
+                                        fontSize = 13.sp,
+                                        color = textColor,
+                                        maxLines = 1,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.Black.copy(alpha = 0.7f))
+                                            .clickable { editingImageBase64 = null },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(text = "✕", fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+
                             if (pendingAttachments.isNotEmpty()) {
                                 LazyRow(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(bottom = 8.dp, start = 4.dp, end = 4.dp),
+                                        .padding(bottom = 6.dp, start = 4.dp, end = 4.dp),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     items(pendingAttachments, key = { it.id }) { attachment ->
