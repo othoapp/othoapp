@@ -489,33 +489,34 @@ fun MainHomeScreen(
         }
     }
 
+    fun startAudioRecording() {
+        isRecording = true
+        try {
+            val file = File(context.cacheDir, "audio_${System.currentTimeMillis()}.3gp")
+            recordedAudioFile = file
+            val rec = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                MediaRecorder(context)
+            } else {
+                @Suppress("DEPRECATION")
+                MediaRecorder()
+            }
+            rec.setAudioSource(MediaRecorder.AudioSource.MIC)
+            rec.setOutputFormat(MediaRecorder.OutputFormat.THREE_GPP)
+            rec.setAudioEncoder(MediaRecorder.AudioEncoder.AMR_NB)
+            rec.setOutputFile(file.absolutePath)
+            rec.prepare()
+            rec.start()
+            audioRecorder = rec
+        } catch (_: Exception) {
+            audioRecorder = null
+        }
+    }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted ->
         if (isGranted) {
-            try {
-                val file = File(context.cacheDir, "audio_${System.currentTimeMillis()}.m4a")
-                recordedAudioFile = file
-                val rec = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    MediaRecorder(context)
-                } else {
-                    @Suppress("DEPRECATION")
-                    MediaRecorder()
-                }.apply {
-                    setAudioSource(MediaRecorder.AudioSource.MIC)
-                    setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                    setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                    setOutputFile(file.absolutePath)
-                    prepare()
-                    start()
-                }
-                audioRecorder = rec
-                isRecording = true
-                Toast.makeText(context, "Gravando áudio...", Toast.LENGTH_SHORT).show()
-            } catch (e: Exception) {
-                isRecording = false
-                Toast.makeText(context, "Erro ao iniciar gravação: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
-            }
+            startAudioRecording()
         } else {
             Toast.makeText(context, "Permissão de microfone negada.", Toast.LENGTH_SHORT).show()
         }
@@ -1588,29 +1589,7 @@ fun MainHomeScreen(
                                             android.Manifest.permission.RECORD_AUDIO
                                         )
                                         if (permissionCheck == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                                            try {
-                                                val file = File(context.cacheDir, "audio_${System.currentTimeMillis()}.m4a")
-                                                recordedAudioFile = file
-                                                val rec = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                                    MediaRecorder(context)
-                                                } else {
-                                                    @Suppress("DEPRECATION")
-                                                    MediaRecorder()
-                                                }.apply {
-                                                    setAudioSource(MediaRecorder.AudioSource.MIC)
-                                                    setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                                                    setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                                                    setOutputFile(file.absolutePath)
-                                                    prepare()
-                                                    start()
-                                                }
-                                                audioRecorder = rec
-                                                isRecording = true
-                                                Toast.makeText(context, "Gravando áudio...", Toast.LENGTH_SHORT).show()
-                                            } catch (e: Exception) {
-                                                isRecording = false
-                                                Toast.makeText(context, "Erro ao iniciar gravação: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
-                                            }
+                                            startAudioRecording()
                                         } else {
                                             permissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
                                         }
