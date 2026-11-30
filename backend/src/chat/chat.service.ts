@@ -450,34 +450,50 @@ export class ChatService {
   }
 
   private async callOpenRouterImage(prompt: string, apiKey: string): Promise<ChatResponseData | null> {
-    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-        'HTTP-Referer': 'https://othoapp.onrender.com',
-        'X-Title': 'Otho Chat AI',
-      },
-      body: JSON.stringify({
-        model: 'recraft/recraft-v4.1-flash-v2:free',
-        messages: [{ role: 'user', content: prompt }],
-      }),
-    });
-    if (!response.ok) {
-      const errText = await response.text();
-      throw new Error(`OpenRouter Recraft Image error (${response.status}): ${errText}`);
+    const modelsToTry = [
+      'black-forest-labs/flux-schnell:free',
+      'recraft-ai/recraft-v3',
+      'stabilityai/stable-diffusion-3-medium',
+      'recraft/recraft-v4.1-flash-v2:free'
+    ];
+
+    for (const model of modelsToTry) {
+      try {
+        const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+            'HTTP-Referer': 'https://othoapp.onrender.com',
+            'X-Title': 'Otho Chat AI',
+          },
+          body: JSON.stringify({
+            model: model,
+            messages: [{ role: 'user', content: prompt }],
+          }),
+        });
+
+        if (!response.ok) {
+          continue;
+        }
+
+        const data: any = await response.json();
+        const content = data.choices?.[0]?.message?.content || '';
+        const imageUrl = this.extractUrlFromMarkdown(content) || (content.startsWith('http') ? content.trim() : null);
+
+        if (imageUrl) {
+          return {
+            reply: 'Sua imagem foi gerada com sucesso!',
+            imageUrl: imageUrl,
+            type: 'image',
+            timestamp: new Date().toISOString(),
+          };
+        }
+      } catch (e) {
+        // try next model
+      }
     }
-    const data: any = await response.json();
-    const content = data.choices?.[0]?.message?.content;
-    const imageUrl = this.extractUrlFromMarkdown(content);
-    if (imageUrl) {
-      return {
-        reply: 'Sua imagem foi gerada com sucesso!',
-        imageUrl: imageUrl,
-        type: 'image',
-        timestamp: new Date().toISOString(),
-      };
-    }
+
     return null;
   }
 
