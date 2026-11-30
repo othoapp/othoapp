@@ -1246,23 +1246,137 @@ fun MainHomeScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 4.dp)
-                                        .padding(bottom = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                        .height(40.dp)
+                                        .padding(horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Icon(
-                                        painter = painterResource(id = R.drawable.ic_mic),
-                                        contentDescription = null,
-                                        tint = Color(0xFF22C55E),
-                                        modifier = Modifier.size(16.dp)
-                                    )
+                                    // 1. Left: X cancel button
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(if (isDarkTheme) Color(0xFF2C2C2E) else Color(0xFFE5E7EB))
+                                            .clickable {
+                                                try {
+                                                    audioRecorder?.stop()
+                                                    audioRecorder?.release()
+                                                } catch (_: Exception) {}
+                                                audioRecorder = null
+                                                recordedAudioFile?.delete()
+                                                recordedAudioFile = null
+                                                isRecording = false
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(text = "✕", fontSize = 13.sp, color = textColor, fontWeight = FontWeight.Bold)
+                                    }
+
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "Ouvindo... Fale agora em português (pt-BR)",
-                                        fontSize = 13.sp,
-                                        color = textColor,
-                                        maxLines = 1
-                                    )
+
+                                    // 2. Center: Sound Wave Visualization (reacting to volume)
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(28.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        val displayAmplitudes = if (audioAmplitudes.isNotEmpty()) audioAmplitudes else listOf(0.3f, 0.5f, 0.4f, 0.6f)
+                                        displayAmplitudes.forEach { amp ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(3.dp)
+                                                    .height((amp * 24.dp.value).dp.coerceIn(4.dp, 24.dp))
+                                                    .clip(RoundedCornerShape(2.dp))
+                                                    .background(Color(0xFF3B82F6))
+                                            )
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.width(8.dp))
+
+                                    // 3. Right: Stop button & Blue send arrow button
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        // Stop button
+                                        Box(
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .clip(CircleShape)
+                                                .background(if (isDarkTheme) Color(0xFF2C2C30) else Color(0xFFE5E7EB))
+                                                .clickable {
+                                                    try {
+                                                        audioRecorder?.stop()
+                                                        audioRecorder?.release()
+                                                    } catch (_: Exception) {}
+                                                    audioRecorder = null
+                                                    Toast.makeText(context, "Gravação finalizada", Toast.LENGTH_SHORT).show()
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(10.dp)
+                                                    .clip(RoundedCornerShape(2.dp))
+                                                    .background(Color(0xFFEF4444))
+                                            )
+                                        }
+
+                                        // Blue send arrow button
+                                        IconButton(
+                                            onClick = {
+                                                try {
+                                                    audioRecorder?.stop()
+                                                    audioRecorder?.release()
+                                                } catch (_: Exception) {}
+                                                audioRecorder = null
+
+                                                val file = recordedAudioFile
+                                                val b64Audio = if (file != null && file.exists()) {
+                                                    try {
+                                                        val bytes = file.readBytes()
+                                                        Base64.encodeToString(bytes, Base64.NO_WRAP)
+                                                    } catch (_: Exception) { null }
+                                                } else null
+
+                                                isRecording = false
+                                                recordedAudioFile = null
+
+                                                if (b64Audio != null) {
+                                                    scope.launch {
+                                                        messages = messages + ChatMessage(text = "🎤 [Áudio gravado]", isUser = true)
+                                                        isLoading = true
+                                                        try {
+                                                            val resp = onSendMessage("🎤 [Mensagem de áudio]", b64Audio)
+                                                            messages = messages + ChatMessage(
+                                                                text = resp.reply ?: "Áudio processado com sucesso.",
+                                                                isUser = false,
+                                                                imageUrl = resp.imageUrl,
+                                                                imageBase64 = resp.imageBase64
+                                                            )
+                                                        } catch (e: Exception) {
+                                                            messages = messages + ChatMessage(text = "Erro ao processar áudio: ${e.localizedMessage}", isUser = false)
+                                                        }
+                                                        isLoading = false
+                                                    }
+                                                }
+                                            },
+                                            modifier = Modifier
+                                                .size(38.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(0xFF3B82F6))
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(id = R.drawable.ic_arrow_up),
+                                                contentDescription = "Enviar",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
 
