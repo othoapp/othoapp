@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import PDFDocument from 'pdfkit';
 import { Document, Packer, Paragraph, TextRun } from 'docx';
 import * as XLSX from 'xlsx';
+import * as crypto from 'crypto';
 import { SupabaseService } from '../supabase/supabase.service';
 import { DatabaseService } from '../database/database.service';
 
@@ -25,6 +26,11 @@ export class ChatService {
     private readonly supabaseService: SupabaseService,
     private readonly databaseService: DatabaseService,
   ) {}
+
+  private emailToUuid(email: string): string {
+    const hash = crypto.createHash('md5').update(email || 'default@email.com').digest('hex');
+    return `${hash.substring(0,8)}-${hash.substring(8,12)}-${hash.substring(12,16)}-${hash.substring(16,20)}-${hash.substring(20,32)}`;
+  }
 
   async handleMessage(message: string, imageBase64?: string, chatId?: string, userEmail?: string, aiId?: string, userToken?: string): Promise<ChatResponseData> {
     const openRouterApiKey = (process.env.Open_Router || process.env.OPENROUTER_API_KEY || '').trim();
@@ -59,28 +65,28 @@ export class ChatService {
       }
     }
 
-    // 2. Geração de Imagem (recraft/recraft-v4.1-flash-v2:free)
+    // 2. Geração de Imagem
     const isImageRequest = this.isImageIntent(cleanMessage, imageBase64);
     const isVisionAnalysis = imageBase64 && imageBase64.trim().length > 0 && !this.isImageIntent(cleanMessage);
 
     if (!responseData && isImageRequest && !isVisionAnalysis) {
-      this.logger.log(`Gerando imagem via recraft/recraft-v4.1-flash-v2:free: "${cleanMessage}"`);
+      this.logger.log(`Gerando imagem via recraft: "${cleanMessage}"`);
       try {
         responseData = await this.callOpenRouterImage(cleanMessage, openRouterApiKey);
       } catch (err: any) {
-        this.logger.error(`Erro ao gerar imagem via recraft: ${err.message || err}`);
+        this.logger.error(`Erro ao gerar imagem: ${err.message || err}`);
       }
       if (!responseData) {
         responseData = {
-          reply: 'Não foi possível gerar a imagem através do modelo recraft no OpenRouter neste momento.',
+          reply: 'Não foi possível gerar a imagem através do OpenRouter neste momento.',
           timestamp: new Date().toISOString(),
         };
       }
     }
 
-    // 3. Análise Multimodal de Visão/Imagem com nvidia/nemotron-3.5-super-vl:free
+    // 3. Análise Multimodal de Visão
     if (!responseData && imageBase64 && imageBase64.trim().length > 0) {
-      this.logger.log(`Análise de imagem via nvidia/nemotron-3.5-super-vl:free`);
+      this.logger.log(`Análise de imagem via visão`);
       try {
         const visionReply = await this.callOpenRouterVision(cleanMessage, imageBase64, openRouterApiKey);
         if (visionReply) {
@@ -95,7 +101,7 @@ export class ChatService {
       }
     }
 
-    // 4. Fluxo de Texto (Nvidia Nemotron)
+    // 4. Fluxo de Texto
     if (!responseData) {
       const textModelsToTry = [
         'nvidia/nemotron-3.5-super-vl:free',
@@ -105,7 +111,6 @@ export class ChatService {
       let lastError: any = null;
 
       for (const modelName of textModelsToTry) {
-        this.logger.log(`Enviando mensagem de texto para OpenRouter (${modelName})`);
         try {
           const textReply = await this.callOpenRouterText(cleanMessage, modelName, openRouterApiKey);
           if (textReply) {
@@ -118,7 +123,6 @@ export class ChatService {
           }
         } catch (error: any) {
           lastError = error;
-          this.logger.warn(`Modelo ${modelName} falhou: ${error.message || error}`);
         }
       }
 
@@ -130,33 +134,32 @@ export class ChatService {
       }
     }
 
-    // Salvar conversa e mensagens no Neon PostgreSQL
+    // Salvar conversa e mensagens no Neon PostgreSQL com esquema exato (user_id, role, content)
     try {
-      const activeChatId = chatId || 'chat_' + Date.now();
-      const email = userEmail || 'usuario@email.com';
-
+      const activeChatId = chatId || crypto.randomUUID();
+      const userId = this.emailToUuid(userEmail || 'usuario@email.com');
       const chatTitle = cleanMessage.length > 28 ? cleanMessage.substring(0, 25) + '...' : (cleanMessage || 'Nova conversa');
 
       await this.databaseService.query(
-        `INSERT INTO chat_conversations (id, user_email, title, updated_at)
+        `INSERT INTO chat_conversations (id, user_id, title, updated_at)
          VALUES ($1, $2, $3, NOW())
          ON CONFLICT (id) DO UPDATE SET updated_at = NOW()`,
-        [activeChatId, email, chatTitle]
+        [activeChatId, userId, chatTitle]
       );
 
       await this.databaseService.query(
-        `INSERT INTO chat_messages (conversation_id, is_user, text, image_url)
-         VALUES ($1, true, $2, $3)`,
-        [activeChatId, cleanMessage, imageBase64 || null]
+        `INSERT INTO chat_messages (conversation_id, role, content)
+         VALUES ($1, 'user', $2)`,
+        [activeChatId, cleanMessage]
       );
 
       await this.databaseService.query(
-        `INSERT INTO chat_messages (conversation_id, is_user, text, image_url)
-         VALUES ($1, false, $2, $3)`,
-        [activeChatId, responseData.reply, responseData.imageUrl || null]
+        `INSERT INTO chat_messages (conversation_id, role, content)
+         VALUES ($1, 'assistant', $2)`,
+        [activeChatId, responseData.reply]
       );
 
-      this.logger.log(`Conversa ${activeChatId} ("${chatTitle}") e mensagens salvas no Neon PostgreSQL com sucesso.`);
+      this.logger.log(`Conversa ${activeChatId} e mensagens salvas no Neon PostgreSQL com sucesso.`);
     } catch (dbErr: any) {
       this.logger.error(`Exceção ao salvar no Neon PostgreSQL: ${dbErr.message}`, dbErr.stack);
     }
@@ -167,10 +170,10 @@ export class ChatService {
   async deleteChat(chatId: string) {
     try {
       await this.databaseService.query(`DELETE FROM chat_conversations WHERE id = $1`, [chatId]);
-      this.logger.log(`Chat ${chatId} e suas mensagens foram apagados do Neon PostgreSQL com sucesso.`);
+      this.logger.log(`Chat ${chatId} apagado do Neon PostgreSQL com sucesso.`);
       return { success: true };
     } catch (err: any) {
-      this.logger.error(`Erro ao deletar chat no Neon PostgreSQL: ${err.message}`);
+      this.logger.error(`Erro ao deletar chat no Neon: ${err.message}`);
       return { success: false, message: err.message };
     }
   }
@@ -183,16 +186,10 @@ export class ChatService {
           [title, chatId]
         );
       }
-      if (isPinned !== undefined) {
-        await this.databaseService.query(
-          `UPDATE chat_conversations SET is_pinned = $1 WHERE id = $2`,
-          [isPinned, chatId]
-        );
-      }
-      this.logger.log(`Chat ${chatId} atualizado no Neon PostgreSQL: title="${title}", isPinned=${isPinned}`);
-      return { success: true, message: 'Conversa atualizada no Neon PostgreSQL' };
+      this.logger.log(`Chat ${chatId} atualizado no Neon PostgreSQL.`);
+      return { success: true, message: 'Conversa atualizada no Neon' };
     } catch (err: any) {
-      this.logger.error(`Erro ao atualizar chat no Neon PostgreSQL: ${err.message}`, err.stack);
+      this.logger.error(`Erro ao atualizar chat no Neon: ${err.message}`, err.stack);
       return { success: false, message: err.message };
     }
   }
@@ -200,16 +197,17 @@ export class ChatService {
   async getUserConversations(userEmail: string) {
     try {
       if (!userEmail) return [];
+      const userId = this.emailToUuid(userEmail);
       const res = await this.databaseService.query(
-        `SELECT id, user_email as "userEmail", title, is_pinned as "isPinned", created_at as "createdAt", updated_at as "updatedAt"
+        `SELECT id, user_id as "userId", title, false as "isPinned", created_at as "createdAt", updated_at as "updatedAt"
          FROM chat_conversations
-         WHERE user_email = $1
-         ORDER BY is_pinned DESC, updated_at DESC`,
-        [userEmail]
+         WHERE user_id = $1
+         ORDER BY updated_at DESC`,
+        [userId]
       );
       return res.rows;
     } catch (err: any) {
-      this.logger.error(`Erro ao buscar conversas no Neon PostgreSQL: ${err.message}`);
+      this.logger.error(`Erro ao buscar conversas no Neon: ${err.message}`);
       return [];
     }
   }
@@ -217,15 +215,21 @@ export class ChatService {
   async getMessages(chatId: string) {
     try {
       const res = await this.databaseService.query(
-        `SELECT id, conversation_id as "conversationId", is_user as "isUser", text, image_url as "imageUrl", timestamp
+        `SELECT id, conversation_id as "conversationId", role, content, created_at as timestamp
          FROM chat_messages
          WHERE conversation_id = $1
-         ORDER BY timestamp ASC`,
+         ORDER BY created_at ASC`,
         [chatId]
       );
-      return res.rows;
+      return res.rows.map(row => ({
+        id: row.id,
+        conversationId: row.conversationId,
+        isUser: row.role === 'user',
+        text: row.content,
+        timestamp: row.timestamp
+      }));
     } catch (err: any) {
-      this.logger.error(`Erro ao buscar mensagens no Neon PostgreSQL: ${err.message}`);
+      this.logger.error(`Erro ao buscar mensagens no Neon: ${err.message}`);
       return [];
     }
   }
@@ -233,10 +237,8 @@ export class ChatService {
   async getUserChatHistory(userEmail: string) {
     try {
       if (!userEmail) return { success: false, chats: [] };
-
       const conversations = await this.getUserConversations(userEmail);
       const result = [];
-
       for (const chat of conversations) {
         const messages = await this.getMessages(chat.id);
         result.push({
@@ -246,11 +248,26 @@ export class ChatService {
           messages: messages,
         });
       }
-
       return { success: true, chats: result };
     } catch (err: any) {
-      this.logger.error(`Erro ao buscar histórico do Neon PostgreSQL: ${err.message}`);
+      this.logger.error(`Erro ao buscar histórico do Neon: ${err.message}`);
       return { success: false, chats: [] };
+    }
+  }
+
+  async clearAllChats(userEmail?: string) {
+    try {
+      if (userEmail) {
+        const userId = this.emailToUuid(userEmail);
+        await this.databaseService.query(`DELETE FROM chat_conversations WHERE user_id = $1`, [userId]);
+      } else {
+        await this.databaseService.query(`DELETE FROM chat_conversations`);
+      }
+      this.logger.log('Histórico limpo no Neon PostgreSQL.');
+      return { success: true };
+    } catch (err: any) {
+      this.logger.error(`Erro ao limpar histórico no Neon: ${err.message}`);
+      return { success: false, message: err.message };
     }
   }
 
@@ -265,21 +282,6 @@ export class ChatService {
       return { success: true, columns: res.rows };
     } catch (err: any) {
       return { success: false, error: err.message };
-    }
-  }
-
-  async clearAllChats(userEmail?: string) {
-    try {
-      if (userEmail) {
-        await this.databaseService.query(`DELETE FROM chat_conversations WHERE user_email = $1`, [userEmail]);
-      } else {
-        await this.databaseService.query(`DELETE FROM chat_conversations`);
-      }
-      this.logger.log('Histórico limpo no Neon PostgreSQL com sucesso.');
-      return { success: true };
-    } catch (err: any) {
-      this.logger.error(`Erro ao limpar histórico no Neon PostgreSQL: ${err.message}`);
-      return { success: false, message: err.message };
     }
   }
 
@@ -313,7 +315,6 @@ export class ChatService {
 
   private async handleDocumentCreation(prompt: string, type: 'pdf' | 'docx' | 'xlsx' | 'txt', apiKey: string): Promise<ChatResponseData | null> {
     const docContentPrompt = `Gere o conteúdo completo e estruturado para o seguinte documento solicitado pelo usuário: "${prompt}". Escreva um texto bem formatado, profissional e detalhado em português.`;
-
     const content = await this.callOpenRouterText(docContentPrompt, 'nvidia/nemotron-3.5-super-vl:free', apiKey) || 'Conteúdo gerado pelo Otho AI.';
     const titleMatch = prompt.match(/(currículo|curriculo|relatório|relatorio|contrato|proposta|planilha|trabalho)/i);
     const baseTitle = titleMatch ? titleMatch[0] : 'Documento_Otho';
@@ -352,13 +353,11 @@ export class ChatService {
       try {
         const doc = new PDFDocument({ margin: 50 });
         const buffers: Buffer[] = [];
-
         doc.on('data', (chunk: Buffer) => buffers.push(chunk));
         doc.on('end', () => {
           const pdfBuffer = Buffer.concat(buffers);
           resolve(`data:application/pdf;base64,${pdfBuffer.toString('base64')}`);
         });
-
         doc.fontSize(20).text(title, { align: 'center' });
         doc.moveDown(1.5);
         doc.fontSize(12).text(text, { align: 'justify' });
@@ -388,7 +387,6 @@ export class ChatService {
         },
       ],
     });
-
     const buffer = await Packer.toBuffer(doc);
     return `data:application/vnd.openxmlformats-officedocument.wordprocessingml.document;base64,${buffer.toString('base64')}`;
   }
@@ -417,16 +415,13 @@ export class ChatService {
         messages: [{ role: 'user', content: prompt }],
       }),
     });
-
     if (!response.ok) {
       const errText = await response.text();
       throw new Error(`OpenRouter Recraft Image error (${response.status}): ${errText}`);
     }
-
     const data: any = await response.json();
     const content = data.choices?.[0]?.message?.content;
     const imageUrl = this.extractUrlFromMarkdown(content);
-
     if (imageUrl) {
       return {
         reply: 'Sua imagem foi gerada com sucesso!',
@@ -435,14 +430,12 @@ export class ChatService {
         timestamp: new Date().toISOString(),
       };
     }
-
     return null;
   }
 
   private async callOpenRouterVision(prompt: string, imageBase64: string, apiKey: string): Promise<string | null> {
     const cleanB64 = imageBase64.includes(',') ? imageBase64.split(',')[1] : imageBase64;
     const imageUrl = `data:image/jpeg;base64,${cleanB64}`;
-
     const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
       headers: {
@@ -464,12 +457,10 @@ export class ChatService {
         ],
       }),
     });
-
     if (!response.ok) {
       const errText = await response.text();
       throw new Error(`OpenRouter Vision error (${response.status}): ${errText}`);
     }
-
     const data: any = await response.json();
     return data.choices?.[0]?.message?.content || null;
   }
@@ -497,12 +488,10 @@ export class ChatService {
         ],
       }),
     });
-
     if (!response.ok) {
       const errText = await response.text();
       throw new Error(`OpenRouter Text (${modelName}) error (${response.status}): ${errText}`);
     }
-
     const data: any = await response.json();
     return data.choices?.[0]?.message?.content || null;
   }
