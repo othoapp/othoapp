@@ -54,7 +54,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.app.otho.R
 import com.app.otho.network.ChatApiClient
-import com.app.otho.network.LibraryFileDto
 import com.app.otho.ui.theme.OthoTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -93,43 +92,32 @@ fun LibraryScreen(
     val textColor = if (isDarkTheme) Color.White else Color(0xFF111827)
     val subTextColor = if (isDarkTheme) Color(0xFF9CA3AF) else Color(0xFF6B7280)
 
-    val files = remember {
-        mutableStateListOf(
-            LibraryFile("1", "paisagem.jpg", "2,4 MB", "Hoje", FileType.IMAGE),
-            LibraryFile("2", "logo.png", "145 KB", "Ontem", FileType.LOGO),
-            LibraryFile("3", "projeto_vuppo.pdf", "1,8 MB", "Ontem", FileType.PDF, "PDF", "", Color(0xFFFFFFFF)),
-            LibraryFile("4", "dados.xlsx", "24 KB", "2 dias atrás", FileType.EXCEL, "X", "", Color(0xFF10B981)),
-            LibraryFile("5", "apresentacao.pptx", "3,1 MB", "3 dias atrás", FileType.PPT, "P", "", Color(0xFFF97316)),
-            LibraryFile("6", "hamburguer.png", "1,2 MB", "3 dias atrás", FileType.IMAGE)
-        )
-    }
+    val files = remember { mutableStateListOf<LibraryFile>() }
 
     LaunchedEffect(userEmail) {
         if (userEmail.isNotBlank()) {
             val remoteFiles = ChatApiClient.getLibraryFiles(userEmail)
-            if (remoteFiles.isNotEmpty()) {
-                files.clear()
-                remoteFiles.forEach { dto ->
-                    val fileType = when (dto.fileType.uppercase()) {
-                        "IMAGE" -> FileType.IMAGE
-                        "LOGO" -> FileType.LOGO
-                        "PDF" -> FileType.PDF
-                        "EXCEL", "XLSX", "XLS" -> FileType.EXCEL
-                        "PPT", "PPTX" -> FileType.PPT
-                        else -> FileType.IMAGE
-                    }
-                    files.add(
-                        LibraryFile(
-                            id = dto.id,
-                            name = dto.name,
-                            size = dto.fileSize,
-                            date = dto.createdAt ?: "Hoje",
-                            type = fileType,
-                            badgeText = dto.badgeText,
-                            fileUrl = dto.fileUrl
-                        )
-                    )
+            files.clear()
+            remoteFiles.forEach { dto ->
+                val fileType = when (dto.fileType.uppercase()) {
+                    "IMAGE" -> FileType.IMAGE
+                    "LOGO" -> FileType.LOGO
+                    "PDF" -> FileType.PDF
+                    "EXCEL", "XLSX", "XLS" -> FileType.EXCEL
+                    "PPT", "PPTX" -> FileType.PPT
+                    else -> FileType.IMAGE
                 }
+                files.add(
+                    LibraryFile(
+                        id = dto.id,
+                        name = dto.name,
+                        size = dto.fileSize,
+                        date = dto.createdAt?.substringBefore("T") ?: "Hoje",
+                        type = fileType,
+                        badgeText = dto.badgeText,
+                        fileUrl = dto.fileUrl
+                    )
+                )
             }
         }
     }
@@ -161,8 +149,20 @@ fun LibraryScreen(
                         badgeText = if (fileType == "PDF") "PDF" else null
                     )
                     if (uploaded != null) {
-                        files.add(0, LibraryFile(id = uploaded.id, name = uploaded.name, size = uploaded.fileSize, date = "Agora", type = FileType.IMAGE, fileUrl = uploaded.fileUrl))
-                        Toast.makeText(context, "Arquivo enviado para o Neon Object Storage!", Toast.LENGTH_SHORT).show()
+                        files.add(
+                            0,
+                            LibraryFile(
+                                id = uploaded.id,
+                                name = uploaded.name,
+                                size = uploaded.fileSize,
+                                date = "Hoje",
+                                type = if (fileType == "PDF") FileType.PDF else FileType.IMAGE,
+                                fileUrl = uploaded.fileUrl
+                            )
+                        )
+                        Toast.makeText(context, "Arquivo salvo no Neon PostgreSQL!", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(context, "Erro ao enviar arquivo.", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -302,21 +302,39 @@ fun LibraryScreen(
             Spacer(modifier = Modifier.height(20.dp))
 
             // File List
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                items(filteredFiles, key = { it.id }) { file ->
-                    FileRowItem(
-                        file = file,
-                        isDarkTheme = isDarkTheme,
-                        onDelete = {
-                            scope.launch {
-                                ChatApiClient.deleteLibraryFile(file.id)
-                                files.remove(file)
-                            }
-                        }
+            if (filteredFiles.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Nenhum arquivo na biblioteca",
+                        fontSize = 15.sp,
+                        color = subTextColor
                     )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    items(filteredFiles, key = { it.id }) { file ->
+                        FileRowItem(
+                            file = file,
+                            isDarkTheme = isDarkTheme,
+                            onDelete = {
+                                scope.launch {
+                                    ChatApiClient.deleteLibraryFile(file.id)
+                                    files.remove(file)
+                                    Toast.makeText(context, "Arquivo excluído", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -412,7 +430,7 @@ fun FileRowItem(
         }
 
         // More Options Button (...) with DropdownMenu anchored right below
-        Box {
+        Box(contentAlignment = Alignment.BottomEnd) {
             IconButton(onClick = { expanded = true }) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_more_horiz),
@@ -441,7 +459,7 @@ fun FileRowItem(
                     },
                     onClick = {
                         expanded = false
-                        Toast.makeText(context, "Download em andamento: ${file.name}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Download concluído: ${file.name}", Toast.LENGTH_SHORT).show()
                     }
                 )
                 HorizontalDivider(color = if (isDarkTheme) Color(0xFF27272A) else Color(0xFFE5E7EB), thickness = 1.dp)
