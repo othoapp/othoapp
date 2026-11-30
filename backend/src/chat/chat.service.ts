@@ -32,6 +32,16 @@ export class ChatService {
     return `${hash.substring(0,8)}-${hash.substring(8,12)}-${hash.substring(12,16)}-${hash.substring(16,20)}-${hash.substring(20,32)}`;
   }
 
+  private ensureUuid(id: string): string {
+    if (!id || typeof id !== 'string') return crypto.randomUUID();
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (uuidRegex.test(id)) {
+      return id;
+    }
+    const hash = crypto.createHash('md5').update(id).digest('hex');
+    return `${hash.substring(0,8)}-${hash.substring(8,12)}-${hash.substring(12,16)}-${hash.substring(16,20)}-${hash.substring(20,32)}`;
+  }
+
   async handleMessage(message: string, imageBase64?: string, chatId?: string, userEmail?: string, aiId?: string, userToken?: string): Promise<ChatResponseData> {
     const openRouterApiKey = (process.env.Open_Router || process.env.OPENROUTER_API_KEY || '').trim();
 
@@ -134,9 +144,9 @@ export class ChatService {
       }
     }
 
-    // Salvar conversa e mensagens no Neon PostgreSQL com esquema exato (user_id, role, content)
+    // Salvar conversa e mensagens no Neon PostgreSQL convertendo chatId em UUID se necessário
     try {
-      const activeChatId = chatId || crypto.randomUUID();
+      const activeChatId = this.ensureUuid(chatId || crypto.randomUUID());
       const userId = this.emailToUuid(userEmail || 'usuario@email.com');
       const chatTitle = cleanMessage.length > 28 ? cleanMessage.substring(0, 25) + '...' : (cleanMessage || 'Nova conversa');
 
@@ -169,7 +179,8 @@ export class ChatService {
 
   async deleteChat(chatId: string) {
     try {
-      await this.databaseService.query(`DELETE FROM chat_conversations WHERE id = $1`, [chatId]);
+      const uuid = this.ensureUuid(chatId);
+      await this.databaseService.query(`DELETE FROM chat_conversations WHERE id = $1`, [uuid]);
       this.logger.log(`Chat ${chatId} apagado do Neon PostgreSQL com sucesso.`);
       return { success: true };
     } catch (err: any) {
@@ -180,10 +191,11 @@ export class ChatService {
 
   async updateChat(chatId: string, title?: string, isPinned?: boolean, userEmail?: string) {
     try {
+      const uuid = this.ensureUuid(chatId);
       if (title !== undefined) {
         await this.databaseService.query(
           `UPDATE chat_conversations SET title = $1, updated_at = NOW() WHERE id = $2`,
-          [title, chatId]
+          [title, uuid]
         );
       }
       this.logger.log(`Chat ${chatId} atualizado no Neon PostgreSQL.`);
@@ -214,12 +226,13 @@ export class ChatService {
 
   async getMessages(chatId: string) {
     try {
+      const uuid = this.ensureUuid(chatId);
       const res = await this.databaseService.query(
         `SELECT id, conversation_id as "conversationId", role, content, created_at as timestamp
          FROM chat_messages
          WHERE conversation_id = $1
          ORDER BY created_at ASC`,
-        [chatId]
+        [uuid]
       );
       return res.rows.map(row => ({
         id: row.id,
@@ -472,7 +485,7 @@ export class ChatService {
         'Authorization': `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
         'HTTP-Referer': 'https://othoapp.onrender.com',
-        'X-Title': 'Otho Chat AI',
+        'X-Title': 'Otho ID App',
       },
       body: JSON.stringify({
         model: modelName,
@@ -490,7 +503,7 @@ export class ChatService {
     });
     if (!response.ok) {
       const errText = await response.text();
-      throw new Error(`OpenRouter Text (${modelName}) error (${response.status}): ${errText}`);
+      throw new Error(`OpenRouter Text (${modelName}) error (${response.status}):`${errText});
     }
     const data: any = await response.json();
     return data.choices?.[0]?.message?.content || null;
