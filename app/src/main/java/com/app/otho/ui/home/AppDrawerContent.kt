@@ -225,7 +225,7 @@ fun AppDrawerContent(
 
                 Spacer(modifier = Modifier.height(24.dp))
 
-                val visibleChats = sortedChats.filter { it.title != "Nova conversa" && it.title.isNotBlank() }
+                val visibleChats = sortedChats.filter { it.title.isNotBlank() }
 
                 if (visibleChats.isNotEmpty()) {
                     // Chats Section
