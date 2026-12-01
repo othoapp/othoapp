@@ -706,8 +706,8 @@ fun MainHomeScreen(
     val textColor = if (isDarkTheme) Color.White else Color(0xFF111827)
     val subTextColor = if (isDarkTheme) Color(0xFFD1D5DB) else Color(0xFF4B5563)
     val iconColor = if (isDarkTheme) Color.White else Color(0xFF111827)
-    val userBubbleColor = if (isDarkTheme) Color(0xFF22C55E) else Color(0xFF111827)
     val aiBubbleColor = if (isDarkTheme) Color(0xFF1F1F23) else Color(0xFFE5E7EB)
+    val userBubbleColor = aiBubbleColor
 
     // Auto scroll to bottom when new messages or loading state change
     LaunchedEffect(messages.size, isLoading) {
@@ -908,7 +908,7 @@ fun MainHomeScreen(
                                                     Text(
                                                         text = msg.text,
                                                         fontSize = (15 * fontScale).sp,
-                                                        color = Color.White,
+                                                        color = textColor,
                                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                                                     )
                                                 }
