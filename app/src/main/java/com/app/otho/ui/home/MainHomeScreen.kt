@@ -1290,7 +1290,7 @@ fun MainHomeScreen(
                                                     .width(3.dp)
                                                     .height((amp * 24.dp.value).dp.coerceIn(4.dp, 24.dp))
                                                     .clip(RoundedCornerShape(2.dp))
-                                                    .background(Color(0xFF3B82F6))
+                                                    .background(if (isDarkTheme) Color.White else Color.Black)
                                             )
                                         }
                                     }
@@ -1326,7 +1326,7 @@ fun MainHomeScreen(
                                             )
                                         }
 
-                                        // Blue send arrow button
+                                        // Send arrow button (Black/White matching theme)
                                         IconButton(
                                             onClick = {
                                                 try {
@@ -1368,12 +1368,12 @@ fun MainHomeScreen(
                                             modifier = Modifier
                                                 .size(38.dp)
                                                 .clip(CircleShape)
-                                                .background(Color(0xFF3B82F6))
+                                                .background(if (isDarkTheme) Color.White else Color.Black)
                                         ) {
                                             Icon(
                                                 painter = painterResource(id = R.drawable.ic_arrow_up),
                                                 contentDescription = "Enviar",
-                                                tint = Color.White,
+                                                tint = if (isDarkTheme) Color.Black else Color.White,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }
