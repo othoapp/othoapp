@@ -814,52 +814,50 @@ fun MainHomeScreen(
                                     horizontalArrangement = if (msg.isUser) Arrangement.End else Arrangement.Start
                                 ) {
                                     if (msg.isUser) {
-                                        Surface(
-                                            shape = RoundedCornerShape(18.dp),
-                                            color = userBubbleColor,
-                                            modifier = Modifier
-                                                .widthIn(max = 290.dp)
-                                                .clickable {
+                                        Column(
+                                            horizontalAlignment = Alignment.End,
+                                            modifier = Modifier.widthIn(max = 290.dp)
+                                        ) {
+                                            val hasUserImage = !msg.imageUrl.isNullOrBlank() || !msg.imageBase64.isNullOrBlank()
+                                            if (hasUserImage) {
+                                                val rawModel = msg.imageUrl ?: msg.imageBase64
+                                                val imgModel = remember(rawModel) {
+                                                    when {
+                                                        rawModel.isNullOrBlank() -> null
+                                                        rawModel.startsWith("http") || rawModel.startsWith("data:") -> rawModel
+                                                        else -> "data:image/png;base64,$rawModel"
+                                                    }
+                                                }
+                                                if (imgModel != null) {
+                                                    AsyncImage(
+                                                        model = imgModel,
+                                                        contentDescription = "Imagem enviada",
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .heightIn(max = 240.dp)
+                                                            .clip(RoundedCornerShape(16.dp))
+                                                            .clickable { fullscreenImageBase64 = rawModel },
+                                                        contentScale = ContentScale.Crop
+                                                    )
                                                     if (msg.text.isNotBlank()) {
+                                                        Spacer(modifier = Modifier.height(8.dp))
+                                                    }
+                                                }
+                                            }
+                                            if (msg.text.isNotBlank()) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(18.dp),
+                                                    color = userBubbleColor,
+                                                    modifier = Modifier.clickable {
                                                         clipboardManager.setText(AnnotatedString(msg.text))
                                                         Toast.makeText(context, "Texto copiado para a área de transferência", Toast.LENGTH_SHORT).show()
                                                     }
-                                                }
-                                        ) {
-                                            Column(
-                                                modifier = Modifier.padding(12.dp)
-                                            ) {
-                                                val hasUserImage = !msg.imageUrl.isNullOrBlank() || !msg.imageBase64.isNullOrBlank()
-                                                if (hasUserImage) {
-                                                    val rawModel = msg.imageUrl ?: msg.imageBase64
-                                                    val imgModel = remember(rawModel) {
-                                                        when {
-                                                            rawModel.isNullOrBlank() -> null
-                                                            rawModel.startsWith("http") || rawModel.startsWith("data:") -> rawModel
-                                                            else -> "data:image/png;base64,$rawModel"
-                                                        }
-                                                    }
-                                                    if (imgModel != null) {
-                                                        AsyncImage(
-                                                            model = imgModel,
-                                                            contentDescription = "Imagem enviada",
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .heightIn(max = 220.dp)
-                                                                .clip(RoundedCornerShape(12.dp))
-                                                                .clickable { fullscreenImageBase64 = rawModel },
-                                                            contentScale = ContentScale.Crop
-                                                        )
-                                                        if (msg.text.isNotBlank()) {
-                                                            Spacer(modifier = Modifier.height(8.dp))
-                                                        }
-                                                    }
-                                                }
-                                                if (msg.text.isNotBlank()) {
+                                                ) {
                                                     Text(
                                                         text = msg.text,
                                                         fontSize = (15 * fontScale).sp,
-                                                        color = Color.White
+                                                        color = Color.White,
+                                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                                                     )
                                                 }
                                             }
@@ -1198,28 +1196,7 @@ fun MainHomeScreen(
                                     }
                                 }
                             }
-                            if (isLoading) {
-                                item {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.Start
-                                    ) {
-                                        Surface(
-                                            shape = RoundedCornerShape(18.dp),
-                                            color = aiBubbleColor,
-                                            modifier = Modifier.widthIn(max = 280.dp)
-                                        ) {
-                                            Text(
-                                                text = loadingText,
-                                                fontSize = 15.sp,
-                                                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-                                                color = subTextColor,
-                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+
                         }
                     }
                 }
