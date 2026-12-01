@@ -885,9 +885,9 @@ fun MainHomeScreen(
                                                         model = imgModel,
                                                         contentDescription = "Imagem enviada",
                                                         modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .heightIn(max = 240.dp)
-                                                            .clip(RoundedCornerShape(16.dp))
+                                                            .widthIn(max = 200.dp)
+                                                            .heightIn(max = 160.dp)
+                                                            .clip(RoundedCornerShape(14.dp))
                                                             .clickable { fullscreenImageBase64 = rawModel },
                                                         contentScale = ContentScale.Crop
                                                     )
@@ -937,10 +937,11 @@ fun MainHomeScreen(
                                                         model = imgModel,
                                                         contentDescription = "Imagem gerada pela IA Otho",
                                                         modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .heightIn(max = 340.dp)
-                                                            .clip(RoundedCornerShape(12.dp)),
-                                                        contentScale = ContentScale.Fit
+                                                            .widthIn(max = 240.dp)
+                                                            .heightIn(max = 180.dp)
+                                                            .clip(RoundedCornerShape(14.dp))
+                                                            .clickable { fullscreenImageBase64 = rawModel },
+                                                        contentScale = ContentScale.Crop
                                                     )
                                                     Spacer(modifier = Modifier.height(12.dp))
                                                 }
@@ -1721,6 +1722,14 @@ fun MainHomeScreen(
 
                 // Fullscreen Image Preview Overlay
                 if (fullscreenImageBase64 != null) {
+                    val fullScreenModel = remember(fullscreenImageBase64) {
+                        val src = fullscreenImageBase64
+                        when {
+                            src.isNullOrBlank() -> null
+                            src.startsWith("http") || src.startsWith("data:") -> src
+                            else -> "data:image/png;base64,$src"
+                        }
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -1729,34 +1738,33 @@ fun MainHomeScreen(
                             .clickable { fullscreenImageBase64 = null },
                         contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(24.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
+                        if (fullScreenModel != null) {
                             AsyncImage(
-                                model = "data:image/jpeg;base64,$fullscreenImageBase64",
+                                model = fullScreenModel,
                                 contentDescription = "Visualização ampliada",
                                 contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize()
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(16.dp)
                             )
                         }
 
-                        IconButton(
-                            onClick = { fullscreenImageBase64 = null },
+                        Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(24.dp)
-                                .size(48.dp)
+                                .statusBarsPadding()
+                                .padding(16.dp)
+                                .size(40.dp)
                                 .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.6f))
+                                .background(Color.Black.copy(alpha = 0.7f))
+                                .clickable { fullscreenImageBase64 = null },
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_delete),
-                                contentDescription = "Fechar",
-                                tint = Color.White,
-                                modifier = Modifier.size(24.dp)
+                            Text(
+                                text = "✕",
+                                fontSize = 18.sp,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
