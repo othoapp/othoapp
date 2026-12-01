@@ -18,6 +18,12 @@ import android.util.Base64
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
@@ -410,6 +416,52 @@ fun AttachmentPreviewCard(
                 fontWeight = FontWeight.Bold
             )
         }
+    }
+}
+
+@Composable
+fun PulsingThinkingIndicator(
+    color: Color
+) {
+    val transition = rememberInfiniteTransition(label = "pulsingDots")
+    val alpha1 by transition.animateFloat(
+        initialValue = 0.2f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(500, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "alpha1"
+    )
+    val alpha2 by transition.animateFloat(
+        initialValue = 0.2f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(500, delayMillis = 150, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "alpha2"
+    )
+    val alpha3 by transition.animateFloat(
+        initialValue = 0.2f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(500, delayMillis = 300, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "alpha3"
+    )
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = "Otho está pensando",
+            fontSize = 14.sp,
+            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+            color = color
+        )
+        Text(text = ".", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = color.copy(alpha = alpha1))
+        Text(text = ".", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = color.copy(alpha = alpha2))
+        Text(text = ".", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = color.copy(alpha = alpha3))
     }
 }
 
@@ -1204,12 +1256,7 @@ fun MainHomeScreen(
                                             .padding(horizontal = 12.dp, vertical = 4.dp),
                                         horizontalArrangement = Arrangement.Start
                                     ) {
-                                        Text(
-                                            text = "Otho está pensando...",
-                                            fontSize = 14.sp,
-                                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-                                            color = subTextColor
-                                        )
+                                        PulsingThinkingIndicator(color = subTextColor)
                                     }
                                 }
                             }
