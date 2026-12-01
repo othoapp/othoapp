@@ -474,7 +474,7 @@ fun MainHomeScreen(
         onMessagesChange(messages)
     }
     var isLoading by remember { mutableStateOf(false) }
-    var loadingText by remember { mutableStateOf("Otho está digitando...") }
+    var loadingText by remember { mutableStateOf("Otho está pensando...") }
     val listState = rememberLazyListState()
 
     val speechLauncher = rememberLauncherForActivityResult(
@@ -1196,7 +1196,23 @@ fun MainHomeScreen(
                                     }
                                 }
                             }
-
+                            if (isLoading) {
+                                item {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                                        horizontalArrangement = Arrangement.Start
+                                    ) {
+                                        Text(
+                                            text = "Otho está pensando...",
+                                            fontSize = 14.sp,
+                                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                                            color = subTextColor
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
