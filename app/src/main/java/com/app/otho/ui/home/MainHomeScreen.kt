@@ -1682,11 +1682,10 @@ fun MainHomeScreen(
                                     title = "Câmera",
                                     textColor = textColor,
                                     onClick = {
+                                        showAttachmentDialog = false
                                         try {
                                             cameraLauncher.launch(null)
-                                        } catch (_: Exception) {
-                                            showAttachmentDialog = false
-                                        }
+                                        } catch (_: Exception) {}
                                     }
                                 )
                                 HorizontalDivider(color = if (isDarkTheme) Color(0xFF27272A) else Color(0xFFE5E7EB), thickness = 1.dp)
@@ -1695,11 +1694,10 @@ fun MainHomeScreen(
                                     title = "Galeria",
                                     textColor = textColor,
                                     onClick = {
+                                        showAttachmentDialog = false
                                         try {
                                             galleryLauncher.launch("image/*")
-                                        } catch (_: Exception) {
-                                            showAttachmentDialog = false
-                                        }
+                                        } catch (_: Exception) {}
                                     }
                                 )
                                 HorizontalDivider(color = if (isDarkTheme) Color(0xFF27272A) else Color(0xFFE5E7EB), thickness = 1.dp)
@@ -1708,11 +1706,10 @@ fun MainHomeScreen(
                                     title = "Arquivos",
                                     textColor = textColor,
                                     onClick = {
+                                        showAttachmentDialog = false
                                         try {
                                             fileLauncher.launch(arrayOf("*/*"))
-                                        } catch (_: Exception) {
-                                            showAttachmentDialog = false
-                                        }
+                                        } catch (_: Exception) {}
                                     }
                                 )
                             }
