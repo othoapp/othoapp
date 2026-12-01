@@ -14,6 +14,9 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.RecognitionListener
+import android.os.Bundle
 import android.util.Base64
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -502,6 +505,8 @@ fun MainHomeScreen(
     var isRecording by remember { mutableStateOf(false) }
     var audioRecorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var recordedAudioFile by remember { mutableStateOf<File?>(null) }
+    var liveRecognizedText by remember { mutableStateOf("") }
+    var activeSpeechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
     val audioAmplitudes = remember { mutableStateListOf<Float>(0.2f, 0.5f, 0.3f, 0.7f, 0.4f, 0.6f) }
 
     LaunchedEffect(isRecording) {
@@ -543,6 +548,7 @@ fun MainHomeScreen(
 
     fun startAudioRecording() {
         isRecording = true
+        liveRecognizedText = ""
         try {
             val file = File(context.cacheDir, "audio_${System.currentTimeMillis()}.3gp")
             recordedAudioFile = file
@@ -561,6 +567,44 @@ fun MainHomeScreen(
             audioRecorder = rec
         } catch (_: Exception) {
             audioRecorder = null
+        }
+
+        try {
+            if (SpeechRecognizer.isRecognitionAvailable(context)) {
+                val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
+                activeSpeechRecognizer = recognizer
+                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
+                    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                }
+                recognizer.setRecognitionListener(object : RecognitionListener {
+                    override fun onReadyForSpeech(params: Bundle?) {}
+                    override fun onBeginningOfSpeech() {}
+                    override fun onRmsChanged(rmsdB: Float) {}
+                    override fun onBufferReceived(buffer: ByteArray?) {}
+                    override fun onEndOfSpeech() {}
+                    override fun onError(error: Int) {}
+                    override fun onResults(results: Bundle?) {
+                        val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        val text = matches?.firstOrNull()
+                        if (!text.isNullOrBlank()) {
+                            liveRecognizedText = text
+                        }
+                    }
+                    override fun onPartialResults(partialResults: Bundle?) {
+                        val matches = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        val text = matches?.firstOrNull()
+                        if (!text.isNullOrBlank()) {
+                            liveRecognizedText = text
+                        }
+                    }
+                    override fun onEvent(eventType: Int, params: Bundle?) {}
+                })
+                recognizer.startListening(intent)
+            }
+        } catch (_: Exception) {
+            activeSpeechRecognizer = null
         }
     }
 
@@ -1305,8 +1349,14 @@ fun MainHomeScreen(
                                                     audioRecorder?.release()
                                                 } catch (_: Exception) {}
                                                 audioRecorder = null
+                                                try {
+                                                    activeSpeechRecognizer?.stopListening()
+                                                    activeSpeechRecognizer?.destroy()
+                                                } catch (_: Exception) {}
+                                                activeSpeechRecognizer = null
                                                 recordedAudioFile?.delete()
                                                 recordedAudioFile = null
+                                                liveRecognizedText = ""
                                                 isRecording = false
                                             },
                                         contentAlignment = Alignment.Center
@@ -1376,6 +1426,12 @@ fun MainHomeScreen(
                                                 } catch (_: Exception) {}
                                                 audioRecorder = null
 
+                                                try {
+                                                    activeSpeechRecognizer?.stopListening()
+                                                    activeSpeechRecognizer?.destroy()
+                                                } catch (_: Exception) {}
+                                                activeSpeechRecognizer = null
+
                                                 val file = recordedAudioFile
                                                 val b64Audio = if (file != null && file.exists()) {
                                                     try {
@@ -1384,26 +1440,28 @@ fun MainHomeScreen(
                                                     } catch (_: Exception) { null }
                                                 } else null
 
+                                                val transcribedText = liveRecognizedText.ifBlank { "Mensagem de voz gravada" }
+
                                                 isRecording = false
                                                 recordedAudioFile = null
+                                                liveRecognizedText = ""
 
-                                                if (b64Audio != null) {
-                                                    scope.launch {
-                                                        messages = messages + ChatMessage(text = "🎤 [Áudio gravado]", isUser = true)
-                                                        isLoading = true
-                                                        try {
-                                                            val resp = onSendMessage("🎤 [Mensagem de áudio]", b64Audio)
-                                                            messages = messages + ChatMessage(
-                                                                text = resp.reply ?: "Áudio processado com sucesso.",
-                                                                isUser = false,
-                                                                imageUrl = resp.imageUrl,
-                                                                imageBase64 = resp.imageBase64
-                                                            )
-                                                        } catch (e: Exception) {
-                                                            messages = messages + ChatMessage(text = "Erro ao processar áudio: ${e.localizedMessage}", isUser = false)
-                                                        }
-                                                        isLoading = false
+                                                scope.launch {
+                                                    // Add user message as PLAIN TEXT in chat (NOT audio block)
+                                                    messages = messages + ChatMessage(text = transcribedText, isUser = true)
+                                                    isLoading = true
+                                                    try {
+                                                        val resp = onSendMessage(transcribedText, b64Audio)
+                                                        messages = messages + ChatMessage(
+                                                            text = resp.reply ?: "Resposta do Otho",
+                                                            isUser = false,
+                                                            imageUrl = resp.imageUrl,
+                                                            imageBase64 = resp.imageBase64
+                                                        )
+                                                    } catch (e: Exception) {
+                                                        messages = messages + ChatMessage(text = "Erro ao processar mensagem: ${e.localizedMessage}", isUser = false)
                                                     }
+                                                    isLoading = false
                                                 }
                                             },
                                             modifier = Modifier
