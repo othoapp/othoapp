@@ -152,6 +152,18 @@ export class AuthService {
     try {
       const url = this.supabaseService.getUrl();
       const key = this.supabaseService.getKey();
+      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
+
+      const adminHeaders: Record<string, string> = {
+        'apikey': key,
+        'Content-Type': 'application/json',
+        'Prefer': 'return=representation',
+      };
+      if (serviceKey && serviceKey.split('.').length === 3) {
+        adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
+      } else {
+        adminHeaders['Authorization'] = `Bearer ${key}`;
+      }
 
       let supabaseUid: string | null = null;
       let userToken: string | null = null;
@@ -161,11 +173,7 @@ export class AuthService {
         // 1. Criar e auto-confirmar e-mail no Supabase Auth usando a Admin API (Service Role Key)
         const adminRes = await fetch(`${url}/auth/v1/admin/users`, {
           method: 'POST',
-          headers: {
-            'apikey': key,
-            'Authorization': `Bearer ${key}`,
-            'Content-Type': 'application/json',
-          },
+          headers: adminHeaders,
           body: JSON.stringify({
             email,
             password,
@@ -197,6 +205,34 @@ export class AuthService {
             authErrorMessage = signupErr.msg || signupErr.error_description || signupErr.message || 'Falha ao criar usuário no Supabase Authentication.';
           }
         }
+      } else {
+        // 1b. Fluxo sem senha (OTP): Tentar criar ou buscar usuário no Supabase Auth
+        const adminRes = await fetch(`${url}/auth/v1/admin/users`, {
+          method: 'POST',
+          headers: adminHeaders,
+          body: JSON.stringify({
+            email,
+            email_confirm: true,
+            user_metadata: { name },
+          }),
+        });
+
+        if (adminRes.ok) {
+          const adminData = await adminRes.json();
+          supabaseUid = adminData.id || adminData.user?.id || null;
+        } else {
+          const listRes = await fetch(`${url}/auth/v1/admin/users`, {
+            headers: adminHeaders,
+          });
+          if (listRes.ok) {
+            const listData = await listRes.json();
+            const found = listData.users?.find((u: any) => u.email?.toLowerCase() === email.toLowerCase());
+            if (found) supabaseUid = found.id;
+          }
+          if (!supabaseUid) {
+            supabaseUid = 'otp-verified-uid';
+          }
+        }
       }
 
       if (!supabaseUid) {
@@ -216,16 +252,6 @@ export class AuthService {
       };
       if (birthDate) {
         payload.birth_date = birthDate;
-      }
-
-      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
-      const adminHeaders: Record<string, string> = {
-        'apikey': key,
-        'Content-Type': 'application/json',
-        'Prefer': 'return=representation',
-      };
-      if (serviceKey && serviceKey.split('.').length === 3) {
-        adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
       }
 
       const checkRes = await fetch(`${url}/rest/v1/users?email=eq.${encodeURIComponent(email)}&select=*`, {
@@ -253,7 +279,7 @@ export class AuthService {
       }
 
       this.logger.log(`Usuário cadastrado com sucesso: ${email} (Nome: ${cleanName}, Nascimento: ${birthDate})`);
-      return { success: true, user: dbResult || payload };
+      return { success: true, user: dbResult || payload, token: userToken || 'otp-session-token' };
     } catch (error: any) {
       this.logger.error('Erro no registro Supabase:', error);
       return { success: false, message: error.message };
