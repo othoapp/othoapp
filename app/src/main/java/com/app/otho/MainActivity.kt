@@ -271,7 +271,12 @@ class MainActivity : ComponentActivity() {
                             onContinueClick = { email ->
                                 currentEmail = email
                                 coroutineScope.launch {
-                                    AuthApiClient.sendOtp(email)
+                                    val res = AuthApiClient.sendOtp(email)
+                                    withContext(Dispatchers.Main) {
+                                        if (!res.message.isNullOrBlank()) {
+                                            Toast.makeText(this@MainActivity, res.message, Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
                                     currentScreen = AppScreen.AUTH_CONFIRM_EMAIL
                                 }
                             }
