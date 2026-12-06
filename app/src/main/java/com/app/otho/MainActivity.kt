@@ -270,7 +270,10 @@ class MainActivity : ComponentActivity() {
                             onBackClick = { currentScreen = AppScreen.AUTH_WELCOME },
                             onContinueClick = { email ->
                                 currentEmail = email
-                                currentScreen = AppScreen.AUTH_CONFIRM_EMAIL
+                                coroutineScope.launch {
+                                    AuthApiClient.sendOtp(email)
+                                    currentScreen = AppScreen.AUTH_CONFIRM_EMAIL
+                                }
                             }
                         )
                     }
@@ -278,13 +281,22 @@ class MainActivity : ComponentActivity() {
                         ConfirmEmailScreen(
                             email = currentEmail,
                             onBackClick = { currentScreen = AppScreen.AUTH_ENTER_EMAIL },
-                            onConfirmClick = { code ->
+                            onResendClick = {
+                                coroutineScope.launch {
+                                    val res = AuthApiClient.sendOtp(currentEmail)
+                                    withContext(Dispatchers.Main) {
+                                        Toast.makeText(this@MainActivity, res.message ?: "Novo código enviado.", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            },
+                            onConfirmClick = { code, onError ->
                                 coroutineScope.launch {
                                     try {
-                                        val exists = AuthApiClient.checkEmail(currentEmail)
-                                        if (exists) {
-                                            val res = AuthApiClient.loginUser(currentEmail)
-                                            if (res.success && res.user != null) {
+                                        val res = AuthApiClient.verifyOtp(currentEmail, code)
+                                        if (res.success) {
+                                            if (res.isNewUser == true || res.user == null) {
+                                                currentScreen = AppScreen.AUTH_CREATE_ACCOUNT
+                                            } else {
                                                 currentUserName = res.user.name ?: currentEmail.substringBefore("@")
                                                 currentBirthDate = res.user.birth_date ?: ""
                                                 currentAvatarUrl = res.user.avatar_url ?: ""
@@ -292,17 +304,15 @@ class MainActivity : ComponentActivity() {
                                                 saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
                                                 startNewChatSession()
                                                 currentScreen = AppScreen.HOME
-                                            } else {
-                                                withContext(Dispatchers.Main) {
-                                                    Toast.makeText(this@MainActivity, res.message ?: "Erro ao realizar login.", Toast.LENGTH_SHORT).show()
-                                                }
                                             }
                                         } else {
-                                            currentScreen = AppScreen.AUTH_CREATE_ACCOUNT
+                                            withContext(Dispatchers.Main) {
+                                                onError(res.message ?: "Código incorreto ou expirado.")
+                                            }
                                         }
                                     } catch (e: Exception) {
                                         withContext(Dispatchers.Main) {
-                                            Toast.makeText(this@MainActivity, "Erro de conexão com o servidor.", Toast.LENGTH_SHORT).show()
+                                            onError("Erro de conexão ao verificar código.")
                                         }
                                     }
                                 }

@@ -12,6 +12,18 @@ export class AuthController {
     return await this.authService.checkEmail(email);
   }
 
+  @Post('send-otp')
+  @HttpCode(HttpStatus.OK)
+  async sendOtp(@Body('email') email: string) {
+    return await this.authService.sendOtp(email);
+  }
+
+  @Post('verify-otp')
+  @HttpCode(HttpStatus.OK)
+  async verifyOtp(@Body('email') email: string, @Body('token') token: string) {
+    return await this.authService.verifyOtp(email, token);
+  }
+
   @Post('register')
   @HttpCode(HttpStatus.OK)
   async register(

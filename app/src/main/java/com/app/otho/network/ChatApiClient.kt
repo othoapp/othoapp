@@ -136,6 +136,23 @@ data class SimpleResponse(
     val message: String? = null
 )
 
+data class SendOtpRequest(
+    val email: String
+)
+
+data class VerifyOtpRequest(
+    val email: String,
+    val token: String
+)
+
+data class VerifyOtpResponse(
+    val success: Boolean,
+    val message: String? = null,
+    val user: AuthUser? = null,
+    val token: String? = null,
+    val isNewUser: Boolean? = null
+)
+
 interface OthoApiService {
     @POST("chat/message")
     suspend fun sendMessage(@Body request: ChatRequest): ChatResponse
@@ -166,6 +183,12 @@ interface OthoApiService {
 
     @POST("auth/check-email")
     suspend fun checkEmail(@Body request: AuthRequest): CheckEmailResponse
+
+    @POST("auth/send-otp")
+    suspend fun sendOtp(@Body request: SendOtpRequest): SimpleResponse
+
+    @POST("auth/verify-otp")
+    suspend fun verifyOtp(@Body request: VerifyOtpRequest): VerifyOtpResponse
 
     @POST("auth/register")
     suspend fun register(@Body request: AuthRequest): AuthResponse
@@ -321,6 +344,26 @@ object AuthApiClient {
                 res.exists
             } catch (_: Exception) {
                 false
+            }
+        }
+    }
+
+    suspend fun sendOtp(email: String): SimpleResponse {
+        return withContext(Dispatchers.IO) {
+            try {
+                RetrofitClient.apiService.sendOtp(SendOtpRequest(email))
+            } catch (e: Exception) {
+                SimpleResponse(success = false, message = "Erro de conexão ao enviar código.")
+            }
+        }
+    }
+
+    suspend fun verifyOtp(email: String, code: String): VerifyOtpResponse {
+        return withContext(Dispatchers.IO) {
+            try {
+                RetrofitClient.apiService.verifyOtp(VerifyOtpRequest(email, code))
+            } catch (e: Exception) {
+                VerifyOtpResponse(success = false, message = "Erro de conexão ao verificar código.")
             }
         }
     }

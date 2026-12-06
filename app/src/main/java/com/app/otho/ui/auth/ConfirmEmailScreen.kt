@@ -54,7 +54,8 @@ fun ConfirmEmailScreen(
     modifier: Modifier = Modifier,
     email: String = "exemplo@email.com",
     onBackClick: () -> Unit = {},
-    onConfirmClick: (String) -> Unit = {}
+    onResendClick: () -> Unit = {},
+    onConfirmClick: (code: String, onError: (String) -> Unit) -> Unit = { _, _ -> }
 ) {
     var otpCode by remember { mutableStateOf("") }
     var timerSeconds by remember { mutableIntStateOf(59) }
@@ -251,6 +252,7 @@ fun ConfirmEmailScreen(
                         .clickable(enabled = timerSeconds == 0) {
                             timerSeconds = 59
                             errorMessage = ""
+                            onResendClick()
                         }
                 ) {
                     Icon(
@@ -279,7 +281,9 @@ fun ConfirmEmailScreen(
             Button(
                 onClick = {
                     if (otpCode.length == 6) {
-                        onConfirmClick(otpCode)
+                        onConfirmClick(otpCode) { err ->
+                            errorMessage = err
+                        }
                     } else {
                         errorMessage = "Por favor, digite os 6 dígitos do código."
                     }
