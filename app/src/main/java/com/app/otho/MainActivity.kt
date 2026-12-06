@@ -194,7 +194,14 @@ class MainActivity : ComponentActivity() {
                                             ChatMessage(text = m.text ?: "", isUser = m.isUser, imageUrl = m.imageUrl)
                                         }
                                         val localMsgs = chatMessagesMap.remove(oldId) ?: emptyList()
-                                        val combined = (localMsgs + mappedRemote).distinctBy { "${it.isUser}_${it.text.trim()}_${it.imageUrl ?: ""}" }
+                                        val combined = (localMsgs + mappedRemote).distinctBy { msg ->
+                                            val cleanText = msg.text.trim()
+                                            if (cleanText.isNotBlank()) {
+                                                "${msg.isUser}_${cleanText}"
+                                            } else {
+                                                "${msg.isUser}_${msg.imageUrl?.take(40) ?: ""}_${msg.imageBase64?.take(40) ?: ""}_${msg.fileUrl?.take(40) ?: ""}"
+                                            }
+                                        }
                                         chatMessagesMap[conv.id] = combined
                                     } else if (oldId != conv.id) {
                                         val localMsgs = chatMessagesMap.remove(oldId)

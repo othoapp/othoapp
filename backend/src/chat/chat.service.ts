@@ -3,6 +3,7 @@ import PDFDocument from 'pdfkit';
 import { Document, Packer, Paragraph, TextRun } from 'docx';
 import * as XLSX from 'xlsx';
 import * as crypto from 'crypto';
+import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import { SupabaseService } from '../supabase/supabase.service';
 import { DatabaseService } from '../database/database.service';
 
@@ -26,6 +27,69 @@ export class ChatService {
     private readonly supabaseService: SupabaseService,
     private readonly databaseService: DatabaseService,
   ) {}
+
+  private getS3Client(): { s3: S3Client; bucketName: string } | null {
+    const bucketName = process.env.AWS_S3_BUCKET_NAME || process.env.AWS_BUCKET_NAME || process.env.S3_BUCKET_NAME || '';
+    const accessKeyId = process.env.AWS_ACCESS_KEY_ID || process.env.AWS_KEY_ID || process.env.S3_ACCESS_KEY_ID || '';
+    const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY || process.env.AWS_SECRET_KEY || process.env.S3_SECRET_ACCESS_KEY || '';
+    const region = process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || 'us-east-1';
+    const endpoint = process.env.AWS_S3_ENDPOINT || process.env.S3_ENDPOINT || undefined;
+
+    if (!bucketName || !accessKeyId || !secretAccessKey) {
+      return null;
+    }
+
+    const s3 = new S3Client({
+      region,
+      credentials: {
+        accessKeyId,
+        secretAccessKey,
+      },
+      ...(endpoint ? { endpoint, forcePathStyle: true } : {}),
+    });
+
+    return { s3, bucketName };
+  }
+
+  private async uploadBase64ToS3(base64Data: string, folder: string, fileName: string): Promise<string | null> {
+    const s3Config = this.getS3Client();
+    if (!s3Config || !base64Data) return null;
+
+    try {
+      const cleanB64 = base64Data.includes(',') ? base64Data.split(',')[1] : base64Data;
+      const buffer = Buffer.from(cleanB64, 'base64');
+      if (buffer.length === 0) return null;
+
+      const safeFolder = folder.replace(/[^a-zA-Z0-9_/]/g, '_');
+      const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const objectKey = `${safeFolder}/${Date.now()}_${safeName}`;
+
+      const contentType = base64Data.startsWith('data:image/png') ? 'image/png'
+        : base64Data.startsWith('data:image/webp') ? 'image/webp'
+        : base64Data.startsWith('data:application/pdf') ? 'application/pdf'
+        : 'image/jpeg';
+
+      await s3Config.s3.send(
+        new PutObjectCommand({
+          Bucket: s3Config.bucketName,
+          Key: objectKey,
+          Body: buffer,
+          ContentType: contentType,
+        })
+      );
+
+      const region = process.env.AWS_REGION || 'us-east-1';
+      const fileUrl = process.env.AWS_S3_PUBLIC_URL
+        ? `${process.env.AWS_S3_PUBLIC_URL}/${objectKey}`
+        : `https://${s3Config.bucketName}.s3.${region}.amazonaws.com/${objectKey}`;
+
+      this.logger.log(`Sucesso no upload S3 (${s3Config.bucketName}): ${fileUrl}`);
+      return fileUrl;
+    } catch (err: any) {
+      this.logger.error(`Erro ao enviar para S3: ${err.message}`);
+      return null;
+    }
+  }
 
   private emailToUuid(email: string): string {
     const hash = crypto.createHash('md5').update(email || 'default@email.com').digest('hex');
@@ -65,7 +129,12 @@ export class ChatService {
     const activeChatId = this.ensureUuid(chatId || crypto.randomUUID());
     const userId = this.emailToUuid(userEmail || 'usuario@email.com');
     const chatTitle = cleanMessage.length > 28 ? cleanMessage.substring(0, 25) + '...' : (cleanMessage || 'Nova conversa');
-    const formattedImgUrl = imageBase64 ? (imageBase64.startsWith('data:') ? imageBase64 : `data:image/jpeg;base64,${imageBase64}`) : null;
+
+    let s3UserImgUrl: string | null = null;
+    if (imageBase64 && imageBase64.length > 50) {
+      s3UserImgUrl = await this.uploadBase64ToS3(imageBase64, `chat/user/${userEmail || 'default'}`, 'chat_image.jpg');
+    }
+    const formattedImgUrl = s3UserImgUrl || (imageBase64 ? (imageBase64.startsWith('data:') ? imageBase64 : `data:image/jpeg;base64,${imageBase64}`) : null);
 
     // 1. Garantir que a coluna image_url existe em chat_messages e salvar conversa e mensagem do usuário
     try {
@@ -206,16 +275,50 @@ export class ChatService {
       }
     }
 
-    // 6. Salvar resposta da IA no Neon PostgreSQL
-    try {
-      await this.databaseService.query(
-        `INSERT INTO chat_messages (conversation_id, role, content)
-         VALUES ($1, 'assistant', $2)`,
-        [activeChatId, responseData.reply]
-      );
-      this.logger.log(`Conversa ${activeChatId} atualizada com resposta da IA no Neon.`);
-    } catch (dbErr: any) {
-      this.logger.error(`Erro ao salvar resposta da IA no Neon: ${dbErr.message}`);
+    // 6. Salvar resposta da IA no Neon PostgreSQL e sincronizar com Storage S3 e Library
+    if (responseData) {
+      if (responseData.imageBase64 && responseData.imageBase64.length > 50) {
+        const s3AiUrl = await this.uploadBase64ToS3(responseData.imageBase64, `chat/ai/${userEmail || 'default'}`, 'generated_image.png');
+        if (s3AiUrl) {
+          responseData.imageUrl = s3AiUrl;
+        }
+      }
+
+      try {
+        await this.databaseService.query(
+          `INSERT INTO chat_messages (conversation_id, role, content, image_url)
+           VALUES ($1, 'assistant', $2, $3)`,
+          [activeChatId, responseData.reply, responseData.imageUrl || null]
+        );
+        this.logger.log(`Conversa ${activeChatId} atualizada com resposta da IA no Neon.`);
+
+        if (userEmail && (formattedImgUrl || responseData.imageUrl || responseData.fileUrl)) {
+          const mediaUrl = responseData.imageUrl || responseData.fileUrl || formattedImgUrl;
+          if (mediaUrl) {
+            await this.databaseService.query(`
+              CREATE TABLE IF NOT EXISTS library_files (
+                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                user_id VARCHAR(255) NOT NULL,
+                folder_id VARCHAR(255),
+                file_name VARCHAR(255) NOT NULL,
+                file_type VARCHAR(100) NOT NULL,
+                file_size BIGINT DEFAULT 0,
+                file_url TEXT,
+                object_key TEXT,
+                badge_text VARCHAR(100),
+                created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+              );
+            `);
+            await this.databaseService.query(
+              `INSERT INTO library_files (user_id, file_name, file_type, file_size, file_url)
+               VALUES ($1, $2, $3, $4, $5)`,
+              [userId, responseData.fileName || `Arquivo_${Date.now()}.png`, responseData.fileType || (responseData.imageUrl ? 'IMAGE' : 'PDF'), 1024 * 1024, mediaUrl]
+            );
+          }
+        }
+      } catch (dbErr: any) {
+        this.logger.error(`Erro ao salvar resposta da IA no Neon: ${dbErr.message}`);
+      }
     }
 
     return responseData;
