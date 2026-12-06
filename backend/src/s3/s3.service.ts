@@ -12,11 +12,11 @@ export class S3StorageService {
   }
 
   private initClient() {
-    const bucketName = process.env.AWS_S3_BUCKET_NAME || process.env.AWS_BUCKET_NAME || process.env.S3_BUCKET_NAME || '';
-    const accessKeyId = process.env.AWS_ACCESS_KEY_ID || process.env.AWS_KEY_ID || process.env.S3_ACCESS_KEY_ID || '';
-    const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY || process.env.AWS_SECRET_KEY || process.env.S3_SECRET_ACCESS_KEY || '';
-    const region = process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || 'us-east-1';
-    const endpoint = process.env.AWS_S3_ENDPOINT || process.env.S3_ENDPOINT || undefined;
+    const bucketName = (process.env.AWS_S3_BUCKET_NAME || process.env.AWS_BUCKET_NAME || process.env.S3_BUCKET_NAME || '').trim();
+    const accessKeyId = (process.env.AWS_ACCESS_KEY_ID || process.env.AWS_KEY_ID || process.env.S3_ACCESS_KEY_ID || '').trim();
+    const secretAccessKey = (process.env.AWS_SECRET_ACCESS_KEY || process.env.AWS_SECRET_KEY || process.env.S3_SECRET_ACCESS_KEY || '').trim();
+    const region = (process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || 'us-east-1').trim();
+    const endpoint = (process.env.AWS_S3_ENDPOINT || process.env.S3_ENDPOINT || '').trim() || undefined;
 
     if (!bucketName || !accessKeyId || !secretAccessKey) {
       this.logger.warn('Credenciais S3 ou Bucket Name não configurados nas variáveis de ambiente.');
@@ -45,24 +45,25 @@ export class S3StorageService {
     }
 
     try {
+      const cleanKey = (objectKey || '').trim().replace(/^\/+/, '');
       await this.s3Client.send(
         new PutObjectCommand({
           Bucket: this.bucketName,
-          Key: objectKey,
+          Key: cleanKey,
           Body: buffer,
-          ContentType: contentType,
+          ContentType: contentType || 'application/octet-stream',
         })
       );
 
       const region = process.env.AWS_REGION || 'us-east-1';
       const publicUrl = process.env.AWS_S3_PUBLIC_URL
-        ? `${process.env.AWS_S3_PUBLIC_URL}/${objectKey}`
-        : `https://${this.bucketName}.s3.${region}.amazonaws.com/${objectKey}`;
+        ? `${process.env.AWS_S3_PUBLIC_URL.trim()}/${cleanKey}`
+        : `https://${this.bucketName}.s3.${region}.amazonaws.com/${cleanKey}`;
 
-      this.logger.log(`Upload S3 bem-sucedido para object_key: ${objectKey}`);
+      this.logger.log(`Upload S3 bem-sucedido para object_key: ${cleanKey}`);
       return publicUrl;
     } catch (err: any) {
-      this.logger.error(`Erro PUT no S3 (object_key: ${objectKey}): ${err.message}`, err.stack);
+      this.logger.error(`Erro PUT no S3 (object_key: ${objectKey}): code=${err.name || err.Code}, message=${err.message}, requestId=${err.$metadata?.requestId}`, err.stack);
       throw err;
     }
   }
@@ -113,7 +114,7 @@ export class S3StorageService {
       this.logger.log(`Objeto deletado do S3: ${objectKey}`);
       return true;
     } catch (err: any) {
-      this.logger.error(`Erro ao deletar objeto do S3 (${objectKey}): ${err.message}`);
+      this.logger.error(`Erro ao deletar objeto do S3 (${objectKey}): code=${err.name || err.Code}, message=${err.message}`);
       return false;
     }
   }

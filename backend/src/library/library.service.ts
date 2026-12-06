@@ -38,11 +38,8 @@ export class LibraryService {
     return 'application/octet-stream';
   }
 
-  async getFiles(userEmail: string) {
+  private async ensureTableMigrated() {
     try {
-      if (!userEmail) return [];
-      const userId = this.emailToUuid(userEmail);
-
       await this.databaseService.query(`
         CREATE TABLE IF NOT EXISTS library_files (
           id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -57,6 +54,25 @@ export class LibraryService {
           created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
         );
       `);
+      // Safe migrations for missing columns
+      await this.databaseService.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS file_url TEXT;`);
+      await this.databaseService.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS object_key TEXT;`);
+      await this.databaseService.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS folder_id VARCHAR(255);`);
+      await this.databaseService.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS badge_text VARCHAR(100);`);
+      await this.databaseService.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS file_size BIGINT DEFAULT 0;`);
+      await this.databaseService.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS file_type VARCHAR(100);`);
+      await this.databaseService.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS file_name VARCHAR(255);`);
+    } catch (e: any) {
+      this.logger.error(`Erro na migração da tabela library_files: ${e.message}`);
+    }
+  }
+
+  async getFiles(userEmail: string) {
+    try {
+      if (!userEmail) return [];
+      const userId = this.emailToUuid(userEmail);
+
+      await this.ensureTableMigrated();
 
       const res = await this.databaseService.query(
         `SELECT id, user_id as "userId", folder_id as "folderId", file_name as "name", file_type as "fileType", file_size as "fileSize", file_url as "fileUrl", object_key as "storageKey", badge_text as "badgeText", created_at as "createdAt"
@@ -96,20 +112,7 @@ export class LibraryService {
         fileUrl = s3Url;
       }
 
-      await this.databaseService.query(`
-        CREATE TABLE IF NOT EXISTS library_files (
-          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-          user_id VARCHAR(255) NOT NULL,
-          folder_id VARCHAR(255),
-          file_name VARCHAR(255) NOT NULL,
-          file_type VARCHAR(100) NOT NULL,
-          file_size BIGINT DEFAULT 0,
-          file_url TEXT,
-          object_key TEXT,
-          badge_text VARCHAR(100),
-          created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-        );
-      `);
+      await this.ensureTableMigrated();
 
       const res = await this.databaseService.query(
         `INSERT INTO library_files (user_id, folder_id, file_name, file_type, file_size, file_url, object_key, badge_text)
@@ -132,25 +135,22 @@ export class LibraryService {
 
   async deleteFile(id: string) {
     try {
-      await this.databaseService.query(`
-        CREATE TABLE IF NOT EXISTS library_files (
-          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-          user_id VARCHAR(255) NOT NULL,
-          folder_id VARCHAR(255),
-          file_name VARCHAR(255) NOT NULL,
-          file_type VARCHAR(100) NOT NULL,
-          file_size BIGINT DEFAULT 0,
-          file_url TEXT,
-          object_key TEXT,
-          badge_text VARCHAR(100),
-          created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-        );
-      `);
+      await this.ensureTableMigrated();
 
-      const res = await this.databaseService.query(
-        `SELECT object_key FROM library_files WHERE id = $1`,
-        [id]
-      );
+      const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      let res: any;
+      if (uuidRegex.test(id)) {
+        res = await this.databaseService.query(
+          `SELECT object_key FROM library_files WHERE id = $1`,
+          [id]
+        );
+      } else {
+        res = await this.databaseService.query(
+          `SELECT object_key FROM library_files WHERE id::text = $1 OR object_key = $1 OR file_url = $1`,
+          [id]
+        );
+      }
+
       if (res.rows.length > 0) {
         const objectKey = res.rows[0].object_key;
         if (objectKey) {
@@ -158,7 +158,12 @@ export class LibraryService {
         }
       }
 
-      await this.databaseService.query(`DELETE FROM library_files WHERE id = $1`, [id]);
+      if (uuidRegex.test(id)) {
+        await this.databaseService.query(`DELETE FROM library_files WHERE id = $1`, [id]);
+      } else {
+        await this.databaseService.query(`DELETE FROM library_files WHERE id::text = $1 OR object_key = $1 OR file_url = $1`, [id]);
+      }
+
       return { success: true };
     } catch (err: any) {
       this.logger.error(`Erro ao excluir arquivo no Neon: ${err.message}`);
