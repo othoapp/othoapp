@@ -1,8 +1,10 @@
 package com.app.otho.network
 
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import retrofit2.HttpException
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.Body
@@ -12,7 +14,14 @@ import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
+import java.io.IOException
 import java.util.concurrent.TimeUnit
+
+fun sanitizeBase64(input: String?): String? {
+    if (input.isNullOrBlank()) return null
+    val raw = if (input.contains(",")) input.substringAfter(",") else input
+    return raw.replace(Regex("[^A-Za-z0-9+/=]"), "")
+}
 
 data class ChatRequest(
     val message: String,
@@ -233,8 +242,21 @@ object RetrofitClient {
 object ChatApiClient {
     suspend fun sendChatMessage(userMessage: String, imageBase64: String? = null, chatId: String? = null, userEmail: String? = null, aiId: String? = null, userToken: String? = null, language: String? = null): ChatResponse {
         return withContext(Dispatchers.IO) {
-            val response = RetrofitClient.apiService.sendMessage(ChatRequest(userMessage, imageBase64, chatId, userEmail, aiId, userToken, language))
-            response
+            try {
+                val cleanB64 = sanitizeBase64(imageBase64)
+                val response = RetrofitClient.apiService.sendMessage(ChatRequest(userMessage, cleanB64, chatId, userEmail, aiId, userToken, language))
+                response
+            } catch (e: HttpException) {
+                val errorBody = e.response()?.errorBody()?.string()
+                Log.e("ChatApiClient", "HTTP error sending chat message: HTTP ${e.code()} - $errorBody")
+                ChatResponse(reply = "Erro ao processar mensagem (HTTP ${e.code()}).")
+            } catch (e: IOException) {
+                Log.e("ChatApiClient", "Network connection error sending chat message: ${e.localizedMessage}")
+                ChatResponse(reply = "Erro de conexão com o servidor.")
+            } catch (e: Exception) {
+                Log.e("ChatApiClient", "Unexpected error sending chat message: ${e.localizedMessage}")
+                ChatResponse(reply = "Erro inesperado ao enviar mensagem.")
+            }
         }
     }
 
@@ -250,9 +272,17 @@ object ChatApiClient {
     suspend fun transcribeAudioWithWhisper(audioBase64: String): String? {
         return withContext(Dispatchers.IO) {
             try {
-                val res = RetrofitClient.apiService.transcribeAudio(TranscribeRequest(audioBase64 = audioBase64))
+                val cleanB64 = sanitizeBase64(audioBase64) ?: audioBase64
+                val res = RetrofitClient.apiService.transcribeAudio(TranscribeRequest(audioBase64 = cleanB64))
                 res.text?.takeIf { it.isNotBlank() }
-            } catch (_: Exception) {
+            } catch (e: HttpException) {
+                Log.e("ChatApiClient", "HTTP error transcribing audio: HTTP ${e.code()}")
+                null
+            } catch (e: IOException) {
+                Log.e("ChatApiClient", "Network connection error transcribing audio: ${e.localizedMessage}")
+                null
+            } catch (e: Exception) {
+                Log.e("ChatApiClient", "Unexpected error transcribing audio: ${e.localizedMessage}")
                 null
             }
         }
@@ -262,7 +292,14 @@ object ChatApiClient {
         return withContext(Dispatchers.IO) {
             try {
                 RetrofitClient.apiService.getConversations(userEmail)
-            } catch (_: Exception) {
+            } catch (e: HttpException) {
+                Log.e("ChatApiClient", "HTTP error getting conversations: HTTP ${e.code()}")
+                emptyList()
+            } catch (e: IOException) {
+                Log.e("ChatApiClient", "Network connection error getting conversations: ${e.localizedMessage}")
+                emptyList()
+            } catch (e: Exception) {
+                Log.e("ChatApiClient", "Unexpected error getting conversations: ${e.localizedMessage}")
                 emptyList()
             }
         }
@@ -272,7 +309,14 @@ object ChatApiClient {
         return withContext(Dispatchers.IO) {
             try {
                 RetrofitClient.apiService.getMessages(chatId)
-            } catch (_: Exception) {
+            } catch (e: HttpException) {
+                Log.e("ChatApiClient", "HTTP error getting messages: HTTP ${e.code()}")
+                emptyList()
+            } catch (e: IOException) {
+                Log.e("ChatApiClient", "Network connection error getting messages: ${e.localizedMessage}")
+                emptyList()
+            } catch (e: Exception) {
+                Log.e("ChatApiClient", "Unexpected error getting messages: ${e.localizedMessage}")
                 emptyList()
             }
         }
@@ -280,7 +324,15 @@ object ChatApiClient {
 
     suspend fun deleteChat(chatId: String) {
         withContext(Dispatchers.IO) {
-            try { RetrofitClient.apiService.deleteChat(chatId) } catch (_: Exception) {}
+            try {
+                RetrofitClient.apiService.deleteChat(chatId)
+            } catch (e: HttpException) {
+                Log.e("ChatApiClient", "HTTP error deleting chat: HTTP ${e.code()}")
+            } catch (e: IOException) {
+                Log.e("ChatApiClient", "Network connection error deleting chat: ${e.localizedMessage}")
+            } catch (e: Exception) {
+                Log.e("ChatApiClient", "Unexpected error deleting chat: ${e.localizedMessage}")
+            }
         }
     }
 
@@ -290,8 +342,16 @@ object ChatApiClient {
                 val request = UpdateChatRequest(title = title, isPinned = isPinned, userEmail = userEmail)
                 val res = RetrofitClient.apiService.updateChat(chatId, request)
                 Pair(res.success, res.message)
+            } catch (e: HttpException) {
+                val errBody = e.response()?.errorBody()?.string()
+                Log.e("ChatApiClient", "HTTP error updating chat: HTTP ${e.code()} - $errBody")
+                Pair(false, "Erro HTTP ${e.code()}")
+            } catch (e: IOException) {
+                Log.e("ChatApiClient", "Network connection error updating chat: ${e.localizedMessage}")
+                Pair(false, "Erro de conexão")
             } catch (e: Exception) {
-                Pair(false, e.message ?: "Erro de conexão")
+                Log.e("ChatApiClient", "Unexpected error updating chat: ${e.localizedMessage}")
+                Pair(false, e.message ?: "Erro desconhecido")
             }
         }
     }
@@ -300,7 +360,13 @@ object ChatApiClient {
         withContext(Dispatchers.IO) {
             try {
                 RetrofitClient.apiService.clearHistory()
-            } catch (_: Exception) {}
+            } catch (e: HttpException) {
+                Log.e("ChatApiClient", "HTTP error clearing history: HTTP ${e.code()}")
+            } catch (e: IOException) {
+                Log.e("ChatApiClient", "Network connection error clearing history: ${e.localizedMessage}")
+            } catch (e: Exception) {
+                Log.e("ChatApiClient", "Unexpected error clearing history: ${e.localizedMessage}")
+            }
         }
     }
 
@@ -308,7 +374,14 @@ object ChatApiClient {
         return withContext(Dispatchers.IO) {
             try {
                 RetrofitClient.apiService.getLibraryFiles(userEmail)
-            } catch (_: Exception) {
+            } catch (e: HttpException) {
+                Log.e("ChatApiClient", "HTTP error getting library files: HTTP ${e.code()}")
+                emptyList()
+            } catch (e: IOException) {
+                Log.e("ChatApiClient", "Network connection error getting library files: ${e.localizedMessage}")
+                emptyList()
+            } catch (e: Exception) {
+                Log.e("ChatApiClient", "Unexpected error getting library files: ${e.localizedMessage}")
                 emptyList()
             }
         }
@@ -317,8 +390,17 @@ object ChatApiClient {
     suspend fun uploadLibraryFile(userEmail: String, name: String, fileType: String, fileSize: String, fileBase64: String, folderId: String? = null, badgeText: String? = null): LibraryFileDto? {
         return withContext(Dispatchers.IO) {
             try {
-                RetrofitClient.apiService.uploadLibraryFile(LibraryFileUploadRequest(userEmail, name, fileType, fileSize, fileBase64, folderId, badgeText))
-            } catch (_: Exception) {
+                val cleanB64 = sanitizeBase64(fileBase64) ?: fileBase64
+                RetrofitClient.apiService.uploadLibraryFile(LibraryFileUploadRequest(userEmail, name, fileType, fileSize, cleanB64, folderId, badgeText))
+            } catch (e: HttpException) {
+                val errorBody = e.response()?.errorBody()?.string()
+                Log.e("ChatApiClient", "HTTP error uploading library file: HTTP ${e.code()} - $errorBody")
+                null
+            } catch (e: IOException) {
+                Log.e("ChatApiClient", "Network connection error uploading library file: ${e.localizedMessage}")
+                null
+            } catch (e: Exception) {
+                Log.e("ChatApiClient", "Unexpected error uploading library file: ${e.localizedMessage}")
                 null
             }
         }
@@ -329,7 +411,14 @@ object ChatApiClient {
             try {
                 val res = RetrofitClient.apiService.deleteLibraryFile(fileId)
                 res.success
-            } catch (_: Exception) {
+            } catch (e: HttpException) {
+                Log.e("ChatApiClient", "HTTP error deleting library file: HTTP ${e.code()}")
+                false
+            } catch (e: IOException) {
+                Log.e("ChatApiClient", "Network connection error deleting library file: ${e.localizedMessage}")
+                false
+            } catch (e: Exception) {
+                Log.e("ChatApiClient", "Unexpected error deleting library file: ${e.localizedMessage}")
                 false
             }
         }
@@ -342,7 +431,14 @@ object AuthApiClient {
             try {
                 val res = RetrofitClient.apiService.checkEmail(AuthRequest(email))
                 res.exists
-            } catch (_: Exception) {
+            } catch (e: HttpException) {
+                Log.e("AuthApiClient", "HTTP error checking email: HTTP ${e.code()}")
+                false
+            } catch (e: IOException) {
+                Log.e("AuthApiClient", "Network connection error checking email: ${e.localizedMessage}")
+                false
+            } catch (e: Exception) {
+                Log.e("AuthApiClient", "Unexpected error checking email: ${e.localizedMessage}")
                 false
             }
         }
@@ -352,8 +448,16 @@ object AuthApiClient {
         return withContext(Dispatchers.IO) {
             try {
                 RetrofitClient.apiService.sendOtp(SendOtpRequest(email))
-            } catch (e: Exception) {
+            } catch (e: HttpException) {
+                val errBody = e.response()?.errorBody()?.string()
+                Log.e("AuthApiClient", "HTTP error sending OTP: HTTP ${e.code()} - $errBody")
+                SimpleResponse(success = false, message = "Erro ao enviar código (HTTP ${e.code()}).")
+            } catch (e: IOException) {
+                Log.e("AuthApiClient", "Network connection error sending OTP: ${e.localizedMessage}")
                 SimpleResponse(success = false, message = "Erro de conexão ao enviar código.")
+            } catch (e: Exception) {
+                Log.e("AuthApiClient", "Unexpected error sending OTP: ${e.localizedMessage}")
+                SimpleResponse(success = false, message = "Erro inesperado ao enviar código.")
             }
         }
     }
@@ -362,33 +466,91 @@ object AuthApiClient {
         return withContext(Dispatchers.IO) {
             try {
                 RetrofitClient.apiService.verifyOtp(VerifyOtpRequest(email, code))
-            } catch (e: Exception) {
+            } catch (e: HttpException) {
+                val errBody = e.response()?.errorBody()?.string()
+                Log.e("AuthApiClient", "HTTP error verifying OTP: HTTP ${e.code()} - $errBody")
+                VerifyOtpResponse(success = false, message = "Código incorreto ou expirado.")
+            } catch (e: IOException) {
+                Log.e("AuthApiClient", "Network connection error verifying OTP: ${e.localizedMessage}")
                 VerifyOtpResponse(success = false, message = "Erro de conexão ao verificar código.")
+            } catch (e: Exception) {
+                Log.e("AuthApiClient", "Unexpected error verifying OTP: ${e.localizedMessage}")
+                VerifyOtpResponse(success = false, message = "Erro inesperado ao verificar código.")
             }
         }
     }
 
     suspend fun registerUser(email: String, name: String, password: String? = null, birthDate: String? = null): AuthResponse {
         return withContext(Dispatchers.IO) {
-            RetrofitClient.apiService.register(AuthRequest(email, name, password, null, birthDate))
+            try {
+                RetrofitClient.apiService.register(AuthRequest(email, name, password, null, birthDate))
+            } catch (e: HttpException) {
+                val errBody = e.response()?.errorBody()?.string()
+                Log.e("AuthApiClient", "HTTP error registering user: HTTP ${e.code()} - $errBody")
+                AuthResponse(success = false, message = "Erro ao cadastrar conta (HTTP ${e.code()}).")
+            } catch (e: IOException) {
+                Log.e("AuthApiClient", "Network connection error registering user: ${e.localizedMessage}")
+                AuthResponse(success = false, message = "Erro de conexão ao cadastrar.")
+            } catch (e: Exception) {
+                Log.e("AuthApiClient", "Unexpected error registering user: ${e.localizedMessage}")
+                AuthResponse(success = false, message = "Erro de conexão ao cadastrar.")
+            }
         }
     }
 
     suspend fun loginUser(email: String, password: String? = null): AuthResponse {
         return withContext(Dispatchers.IO) {
-            RetrofitClient.apiService.login(AuthRequest(email, password = password))
+            try {
+                RetrofitClient.apiService.login(AuthRequest(email, password = password))
+            } catch (e: HttpException) {
+                val errBody = e.response()?.errorBody()?.string()
+                Log.e("AuthApiClient", "HTTP error logging in: HTTP ${e.code()} - $errBody")
+                AuthResponse(success = false, message = "E-mail ou código incorreto.")
+            } catch (e: IOException) {
+                Log.e("AuthApiClient", "Network connection error logging in: ${e.localizedMessage}")
+                AuthResponse(success = false, message = "Erro de conexão ao fazer login.")
+            } catch (e: Exception) {
+                Log.e("AuthApiClient", "Unexpected error logging in: ${e.localizedMessage}")
+                AuthResponse(success = false, message = "Erro inesperado ao fazer login.")
+            }
         }
     }
 
     suspend fun googleAuth(email: String, name: String, idToken: String? = null, birthDate: String? = null): AuthResponse {
         return withContext(Dispatchers.IO) {
-            RetrofitClient.apiService.googleAuth(AuthRequest(email, name, null, idToken, birthDate))
+            try {
+                RetrofitClient.apiService.googleAuth(AuthRequest(email, name, null, idToken, birthDate))
+            } catch (e: HttpException) {
+                val errBody = e.response()?.errorBody()?.string()
+                Log.e("AuthApiClient", "HTTP error Google auth: HTTP ${e.code()} - $errBody")
+                AuthResponse(success = false, message = "Erro na autenticação Google.")
+            } catch (e: IOException) {
+                Log.e("AuthApiClient", "Network connection error Google auth: ${e.localizedMessage}")
+                AuthResponse(success = false, message = "Erro de conexão na autenticação Google.")
+            } catch (e: Exception) {
+                Log.e("AuthApiClient", "Unexpected error Google auth: ${e.localizedMessage}")
+                AuthResponse(success = false, message = "Erro inesperado na autenticação Google.")
+            }
         }
     }
 
     suspend fun updateProfile(email: String, name: String? = null, birthDate: String? = null, avatarUrl: String? = null): AuthResponse {
         return withContext(Dispatchers.IO) {
-            RetrofitClient.apiService.updateProfile(UpdateProfileRequest(email, name, birthDate, avatarUrl))
+            try {
+                RetrofitClient.apiService.updateProfile(UpdateProfileRequest(email, name, birthDate, avatarUrl))
+            } catch (e: HttpException) {
+                val errBody = e.response()?.errorBody()?.string()
+                Log.e("AuthApiClient", "HTTP error updating profile: HTTP ${e.code()} - $errBody")
+                AuthResponse(success = false, message = "Erro ao atualizar perfil.")
+            } catch (e: IOException) {
+                Log.e("AuthApiClient", "Network connection error updating profile: ${e.localizedMessage}")
+                AuthResponse(success = false, message = "Erro de conexão ao atualizar perfil.")
+            } catch (e: Exception) {
+                Log.e("AuthApiClient", "Unexpected error updating profile: ${e.localizedMessage}")
+                AuthResponse(success = false, message = "Erro inesperado ao atualizar perfil.")
+            } catch (e: Exception) {
+                AuthResponse(success = false, message = "Erro inesperado.")
+            }
         }
     }
 
@@ -397,7 +559,15 @@ object AuthApiClient {
             try {
                 val res = RetrofitClient.apiService.deleteAccount(DeleteAccountRequest(email))
                 res.success
-            } catch (_: Exception) {
+            } catch (e: HttpException) {
+                val errBody = e.response()?.errorBody()?.string()
+                Log.e("AuthApiClient", "HTTP error deleting account: HTTP ${e.code()} - $errBody")
+                false
+            } catch (e: IOException) {
+                Log.e("AuthApiClient", "Network connection error deleting account: ${e.localizedMessage}")
+                false
+            } catch (e: Exception) {
+                Log.e("AuthApiClient", "Unexpected error deleting account: ${e.localizedMessage}")
                 false
             }
         }

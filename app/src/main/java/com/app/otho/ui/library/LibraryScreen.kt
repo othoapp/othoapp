@@ -189,16 +189,21 @@ fun LibraryScreen(
                 refreshLocalFiles()
 
                 if (userEmail.isNotBlank() && b64 != null) {
-                    try {
-                        ChatApiClient.uploadLibraryFile(
-                            userEmail = userEmail,
-                            name = realName,
-                            fileType = fType,
-                            fileSize = formattedSize,
-                            fileBase64 = b64,
-                            badgeText = storedFile.badgeText
-                        )
-                    } catch (_: Exception) {}
+                    val cleanB64 = com.app.otho.network.sanitizeBase64(b64)
+                    if (!cleanB64.isNullOrBlank()) {
+                        try {
+                            ChatApiClient.uploadLibraryFile(
+                                userEmail = userEmail,
+                                name = realName,
+                                fileType = fType,
+                                fileSize = formattedSize,
+                                fileBase64 = cleanB64,
+                                badgeText = storedFile.badgeText
+                            )
+                        } catch (e: Exception) {
+                            android.util.Log.e("LibraryScreen", "Error uploading file: ${e.localizedMessage}")
+                        }
+                    }
                 }
                 Toast.makeText(context, "Arquivo adicionado à biblioteca!", Toast.LENGTH_SHORT).show()
             }

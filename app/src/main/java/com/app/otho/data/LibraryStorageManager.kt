@@ -194,13 +194,14 @@ object LibraryStorageManager {
                                 null
                             }
 
-                            if (!b64.isNullOrBlank()) {
+                            val cleanB64 = com.app.otho.network.sanitizeBase64(b64)
+                            if (!cleanB64.isNullOrBlank()) {
                                 com.app.otho.network.ChatApiClient.uploadLibraryFile(
                                     userEmail = userEmail,
                                     name = file.name,
                                     fileType = file.fileType,
                                     fileSize = file.fileSize,
-                                    fileBase64 = b64,
+                                    fileBase64 = cleanB64,
                                     badgeText = file.badgeText
                                 )
                             }
