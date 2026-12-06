@@ -45,20 +45,29 @@ export class S3StorageService {
     }
 
     try {
+      const cleanBucket = (this.bucketName || '').trim();
       const cleanKey = (objectKey || '').trim().replace(/^\/+/, '');
+      const type = (contentType || 'application/octet-stream').trim();
+
+      if (!cleanBucket || !cleanKey) {
+        throw new Error('Bucket ou ObjectKey inválidos ou vazios.');
+      }
+
+      this.logger.log(`Enviando para S3 -> Bucket: "${cleanBucket}", Key: "${cleanKey}", ContentType: "${type}", Size: ${buffer.length} bytes`);
+
       await this.s3Client.send(
         new PutObjectCommand({
-          Bucket: this.bucketName,
+          Bucket: cleanBucket,
           Key: cleanKey,
           Body: buffer,
-          ContentType: contentType || 'application/octet-stream',
+          ContentType: type,
         })
       );
 
       const region = process.env.AWS_REGION || 'us-east-1';
       const publicUrl = process.env.AWS_S3_PUBLIC_URL
         ? `${process.env.AWS_S3_PUBLIC_URL.trim()}/${cleanKey}`
-        : `https://${this.bucketName}.s3.${region}.amazonaws.com/${cleanKey}`;
+        : `https://${cleanBucket}.s3.${region}.amazonaws.com/${cleanKey}`;
 
       this.logger.log(`Upload S3 bem-sucedido para object_key: ${cleanKey}`);
       return publicUrl;
@@ -107,8 +116,8 @@ export class S3StorageService {
     try {
       await this.s3Client.send(
         new DeleteObjectCommand({
-          Bucket: this.bucketName,
-          Key: objectKey,
+          Bucket: this.bucketName.trim(),
+          Key: objectKey.trim().replace(/^\/+/, ''),
         })
       );
       this.logger.log(`Objeto deletado do S3: ${objectKey}`);

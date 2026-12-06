@@ -23,6 +23,32 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
 
       const client = await this.pool.connect();
       this.logger.log('Conexão bem-sucedida com o PostgreSQL no Render!');
+
+      // Executar migrações automáticas e seguras das tabelas do Otho
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS library_files (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          user_id VARCHAR(255) NOT NULL,
+          folder_id VARCHAR(255),
+          file_name VARCHAR(255) NOT NULL,
+          file_type VARCHAR(100) NOT NULL,
+          file_size BIGINT DEFAULT 0,
+          file_url TEXT,
+          object_key TEXT,
+          badge_text VARCHAR(100),
+          created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+        );
+      `);
+      await client.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS file_url TEXT;`);
+      await client.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS object_key TEXT;`);
+      await client.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS folder_id VARCHAR(255);`);
+      await client.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS badge_text VARCHAR(100);`);
+      await client.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS file_size BIGINT DEFAULT 0;`);
+      await client.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS file_type VARCHAR(100);`);
+      await client.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS file_name VARCHAR(255);`);
+      await client.query(`ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS image_url TEXT;`);
+      this.logger.log('Migrações de banco de dados executadas com sucesso.');
+
       client.release();
     } catch (error) {
       this.logger.error('Erro ao conectar ao PostgreSQL:', error);
