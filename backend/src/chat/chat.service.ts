@@ -56,8 +56,9 @@ export class ChatService {
     if (!s3Config || !base64Data) return null;
 
     try {
-      const cleanB64 = base64Data.includes(',') ? base64Data.split(',')[1] : base64Data;
-      const buffer = Buffer.from(cleanB64, 'base64');
+      const rawB64 = base64Data.includes(',') ? base64Data.split(',')[1] : base64Data;
+      const cleanBase64 = rawB64.replace(/[^A-Za-z0-9+/=]/g, '');
+      const buffer = Buffer.from(cleanBase64, 'base64');
       if (buffer.length === 0) return null;
 
       const safeFolder = folder.replace(/[^a-zA-Z0-9_/]/g, '_');

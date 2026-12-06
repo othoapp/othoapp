@@ -99,7 +99,8 @@ export class LibraryService {
   async uploadFile(userEmail: string, name: string, fileType: string, fileSize: string, fileBase64: string, folderId?: string, badgeText?: string) {
     try {
       const userId = this.emailToUuid(userEmail);
-      const cleanBase64 = fileBase64 && fileBase64.includes(',') ? fileBase64.split(',')[1] : (fileBase64 || '');
+      const rawB64 = fileBase64 && fileBase64.includes(',') ? fileBase64.split(',')[1] : (fileBase64 || '');
+      const cleanBase64 = rawB64.replace(/[^A-Za-z0-9+/=]/g, '');
       const buffer = Buffer.from(cleanBase64, 'base64');
       const sizeBytes = buffer.length > 0 ? buffer.length : 2048;
 
