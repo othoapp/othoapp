@@ -6,34 +6,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.app.otho.R
+import com.app.otho.data.AppStrings
 import com.app.otho.ui.theme.OthoTheme
 
 @Composable
@@ -58,6 +39,7 @@ fun EditProfileScreen(
     initialBirthDate: String = "",
     initialAvatarUrl: String? = null,
     isDarkTheme: Boolean = true,
+    currentLanguage: String = "pt",
     onBackClick: () -> Unit = {},
     onSaveClick: (String, String, Uri?) -> Unit = { _, _, _ -> }
 ) {
@@ -65,6 +47,7 @@ fun EditProfileScreen(
     val email by remember { mutableStateOf(initialEmail) }
     val birthDate by remember { mutableStateOf(initialBirthDate) }
     var profileImageUri by remember { mutableStateOf<Uri?>(null) }
+    val strings = remember(currentLanguage) { AppStrings(currentLanguage) }
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -108,7 +91,7 @@ fun EditProfileScreen(
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Editar perfil",
+                    text = strings.editProfile,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
                     color = textColor
@@ -150,10 +133,10 @@ fun EditProfileScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        painter = painterResource(id = R.drawable.ic_edit),
+                        painter = painterResource(id = R.drawable.ic_camera),
                         contentDescription = "Alterar foto",
                         tint = textColor,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
@@ -163,7 +146,7 @@ fun EditProfileScreen(
             // Input Field 1: Nome (Editable)
             EditProfileField(
                 iconRes = R.drawable.ic_user_outline,
-                label = "Nome",
+                label = strings.name,
                 value = name,
                 enabled = true,
                 isDarkTheme = isDarkTheme,
@@ -175,7 +158,7 @@ fun EditProfileScreen(
             // Input Field 2: Email (Read-only)
             EditProfileField(
                 iconRes = R.drawable.ic_email_outlined,
-                label = "Email",
+                label = strings.email,
                 value = email,
                 enabled = false,
                 isDarkTheme = isDarkTheme,
@@ -187,7 +170,7 @@ fun EditProfileScreen(
             // Input Field 3: Data de nascimento (Strictly fixed / Read-only)
             EditProfileField(
                 iconRes = R.drawable.ic_calendar,
-                label = "Data de nascimento",
+                label = strings.birthDate,
                 value = birthDate,
                 enabled = false,
                 isDarkTheme = isDarkTheme,
@@ -213,13 +196,11 @@ fun EditProfileScreen(
                 )
             ) {
                 Text(
-                    text = "Salvar alterações",
+                    text = strings.saveChanges,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
-
-            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }
@@ -229,8 +210,8 @@ fun EditProfileField(
     iconRes: Int,
     label: String,
     value: String,
-    enabled: Boolean = true,
-    isDarkTheme: Boolean = true,
+    enabled: Boolean,
+    isDarkTheme: Boolean,
     onValueChange: (String) -> Unit
 ) {
     val cardColor = if (isDarkTheme) Color(0xFF141416) else Color.White
@@ -239,53 +220,42 @@ fun EditProfileField(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(16.dp),
         color = cardColor
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 painter = painterResource(id = iconRes),
-                contentDescription = label,
-                tint = textColor,
-                modifier = Modifier.size(24.dp)
+                contentDescription = null,
+                tint = subTextColor,
+                modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.width(16.dp))
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.Center
-            ) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = label,
                     fontSize = 12.sp,
                     color = subTextColor
                 )
                 Spacer(modifier = Modifier.height(2.dp))
-                if (enabled) {
-                    BasicTextField(
-                        value = value,
-                        onValueChange = onValueChange,
-                        textStyle = TextStyle(
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = textColor
-                        ),
-                        cursorBrush = SolidColor(textColor),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                } else {
-                    Text(
-                        text = value.ifBlank { "Não informada" },
-                        fontSize = 16.sp,
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    enabled = enabled,
+                    textStyle = TextStyle(
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.Medium,
-                        color = if (value.isBlank()) subTextColor else textColor
-                    )
-                }
+                        color = textColor
+                    ),
+                    cursorBrush = SolidColor(textColor),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }

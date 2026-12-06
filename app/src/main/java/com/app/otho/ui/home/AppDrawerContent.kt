@@ -58,6 +58,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.app.otho.R
+import com.app.otho.data.LocalAppStrings
 import com.app.otho.model.ChatItem
 import com.app.otho.model.ChatMessage
 import com.app.otho.ui.recents.ChatMenuItem
@@ -76,7 +77,8 @@ fun AppDrawerContent(
     onProfileClick: () -> Unit = {},
     onLibraryClick: () -> Unit = {},
     onSeeAllChatsClick: () -> Unit = {},
-    onChatItemClick: (ChatItem) -> Unit = {}
+    onChatItemClick: (ChatItem) -> Unit = {},
+    onChatDeleted: (String) -> Unit = {}
 ) {
     var selectedChat by remember { mutableStateOf<ChatItem?>(null) }
     var showActionDialog by remember { mutableStateOf(false) }
@@ -84,6 +86,7 @@ fun AppDrawerContent(
     var newChatName by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val strings = LocalAppStrings.current
 
     fun saveDrawerHistory() {
         val currentSaved = ChatHistoryManager.loadLocalChats(context)
@@ -91,7 +94,18 @@ fun AppDrawerContent(
         val newSessions = chatHistory.map { ch ->
             val memMsgs = chatMessagesMap[ch.id]
             val messagesToSave = if (!memMsgs.isNullOrEmpty()) {
-                memMsgs.map { m -> com.app.otho.data.ChatMessageItem(isUser = m.isUser, text = m.text, imageUrl = m.imageUrl) }.toMutableList()
+                memMsgs.map { m -> 
+                    com.app.otho.data.ChatMessageItem(
+                        isUser = m.isUser, 
+                        text = m.text, 
+                        imageUrl = m.imageUrl,
+                        imageBase64 = m.imageBase64,
+                        fileUrl = m.fileUrl,
+                        fileName = m.fileName,
+                        fileType = m.fileType,
+                        fileSize = m.fileSize
+                    ) 
+                }.toMutableList()
             } else {
                 (diskMap[ch.id] ?: emptyList()).toMutableList()
             }
@@ -135,7 +149,10 @@ fun AppDrawerContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
                         val avatarModel = remember(avatarUrl) {
                             when {
                                 avatarUrl.isNullOrBlank() -> null
@@ -160,18 +177,22 @@ fun AppDrawerContent(
                             )
                         }
                         Spacer(modifier = Modifier.width(16.dp))
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = userName,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = textColor
+                                color = textColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = userEmail,
                                 fontSize = 14.sp,
-                                color = subTextColor
+                                color = subTextColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -211,13 +232,13 @@ fun AppDrawerContent(
                         ) {
                             Image(
                                 painter = painterResource(id = R.drawable.ic_library_icon),
-                                contentDescription = "Biblioteca",
+                                contentDescription = strings.library,
                                 modifier = Modifier.size(56.dp)
                             )
                         }
                         Spacer(modifier = Modifier.width(16.dp))
                         Text(
-                            text = "Biblioteca",
+                            text = strings.library,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Medium,
                             color = textColor
@@ -228,11 +249,12 @@ fun AppDrawerContent(
                 Spacer(modifier = Modifier.height(24.dp))
 
                 val visibleChats = sortedChats.filter { it.title != "Nova conversa" && it.title.isNotBlank() }
+                val drawerChats = visibleChats.take(9)
 
                 if (visibleChats.isNotEmpty()) {
                     // Chats Section
                     Text(
-                        text = "Chats",
+                        text = strings.chats,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
                         color = subTextColor,
@@ -245,7 +267,7 @@ fun AppDrawerContent(
                             .weight(1f, fill = false),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(visibleChats, key = { it.id }) { chatItem ->
+                        items(drawerChats, key = { it.id }) { chatItem ->
                             val isSelected = selectedChat == chatItem
                             Row(
                                 modifier = Modifier
@@ -298,7 +320,7 @@ fun AppDrawerContent(
                         }
                     }
 
-                    if (visibleChats.size > 4) {
+                    if (visibleChats.size >= 9) {
                         Spacer(modifier = Modifier.height(12.dp))
 
                         // Button: Ver todos
@@ -403,6 +425,7 @@ fun AppDrawerContent(
                                 selectedChat?.let { chat ->
                                     chatHistory.remove(chat)
                                     saveDrawerHistory()
+                                    onChatDeleted(chat.id)
                                     scope.launch {
                                         ChatApiClient.deleteChat(chat.id)
                                     }

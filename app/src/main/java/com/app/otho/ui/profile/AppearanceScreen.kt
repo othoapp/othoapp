@@ -30,17 +30,17 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.app.otho.R
+import com.app.otho.data.LocalAppStrings
 import com.app.otho.ui.theme.OthoTheme
 
 @Composable
 fun AppearanceScreen(
     modifier: Modifier = Modifier,
     isDarkTheme: Boolean = false,
-    selectedTextSize: String = "Regular",
     onThemeChange: (Boolean) -> Unit = {},
-    onTextSizeChange: (String) -> Unit = {},
     onBackClick: () -> Unit = {}
 ) {
+    val strings = LocalAppStrings.current
     val bgColor = if (isDarkTheme) Color.Black else Color(0xFFF9FAFB)
     val cardColor = if (isDarkTheme) Color(0xFF141416) else Color.White
     val textColor = if (isDarkTheme) Color.White else Color(0xFF111827)
@@ -72,7 +72,7 @@ fun AppearanceScreen(
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Aparência",
+                    text = strings.appearance,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
                     color = textColor
@@ -83,7 +83,7 @@ fun AppearanceScreen(
 
             // Section 1: Tema
             Text(
-                text = "Tema",
+                text = strings.theme,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
                 color = textColor,
@@ -101,7 +101,7 @@ fun AppearanceScreen(
                         .padding(vertical = 8.dp)
                 ) {
                     RadioOptionItem(
-                        text = "Claro",
+                        text = strings.light,
                         selected = !isDarkTheme,
                         textColor = textColor,
                         unselectedColor = subTextColor,
@@ -110,58 +110,13 @@ fun AppearanceScreen(
                         }
                     )
                     RadioOptionItem(
-                        text = "Escuro",
+                        text = strings.dark,
                         selected = isDarkTheme,
                         textColor = textColor,
                         unselectedColor = subTextColor,
                         onClick = {
                             onThemeChange(true)
                         }
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(28.dp))
-
-            // Section 2: Tamanho do texto
-            Text(
-                text = "Tamanho do texto",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                color = textColor,
-                modifier = Modifier.padding(bottom = 10.dp)
-            )
-
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                color = cardColor
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp)
-                ) {
-                    RadioOptionItem(
-                        text = "Pequeno",
-                        selected = selectedTextSize == "Pequeno",
-                        textColor = textColor,
-                        unselectedColor = subTextColor,
-                        onClick = { onTextSizeChange("Pequeno") }
-                    )
-                    RadioOptionItem(
-                        text = "Regular",
-                        selected = selectedTextSize == "Regular",
-                        textColor = textColor,
-                        unselectedColor = subTextColor,
-                        onClick = { onTextSizeChange("Regular") }
-                    )
-                    RadioOptionItem(
-                        text = "Grande",
-                        selected = selectedTextSize == "Grande",
-                        textColor = textColor,
-                        unselectedColor = subTextColor,
-                        onClick = { onTextSizeChange("Grande") }
                     )
                 }
             }

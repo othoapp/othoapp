@@ -3,32 +3,12 @@ package com.app.otho.ui.profile
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -41,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.app.otho.R
+import com.app.otho.data.LocalAppStrings
 import com.app.otho.ui.theme.OthoTheme
 
 @Composable
@@ -55,6 +36,7 @@ fun DataControlScreen(
     var showClearHistoryDialog by remember { mutableStateOf(false) }
     var showDeleteAccountDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val strings = LocalAppStrings.current
 
     val bgColor = if (isDarkTheme) Color.Black else Color(0xFFF3F4F6)
     val cardColor = if (isDarkTheme) Color(0xFF141416) else Color.White
@@ -88,7 +70,7 @@ fun DataControlScreen(
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Controle de dados",
+                    text = strings.dataControl,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
                     color = textColor
@@ -132,14 +114,14 @@ fun DataControlScreen(
                         Spacer(modifier = Modifier.width(16.dp))
                         Column {
                             Text(
-                                text = "Armazenamento",
+                                text = strings.storage,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = textColor
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "Veja quanto espaço seus dados estão ocupando",
+                                text = strings.storageDesc,
                                 fontSize = 13.sp,
                                 color = subTextColor,
                                 lineHeight = 18.sp
@@ -171,7 +153,7 @@ fun DataControlScreen(
                         .padding(20.dp)
                 ) {
                     Text(
-                        text = "Limpar histórico de chats",
+                        text = strings.clearChatHistory,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color(0xFFEF4444)
@@ -195,7 +177,7 @@ fun DataControlScreen(
                         .padding(20.dp)
                 ) {
                     Text(
-                        text = "Excluir conta",
+                        text = strings.deleteAccount,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color(0xFFEF4444)
@@ -203,171 +185,157 @@ fun DataControlScreen(
                 }
             }
         }
+    }
 
-        // Clear History Confirmation Dialog
-        if (showClearHistoryDialog) {
-            Dialog(onDismissRequest = { showClearHistoryDialog = false }) {
-                Surface(
+    // Clear History Confirmation Dialog
+    if (showClearHistoryDialog) {
+        Dialog(onDismissRequest = { showClearHistoryDialog = false }) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                shape = RoundedCornerShape(24.dp),
+                color = cardColor
+            ) {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
-                    shape = RoundedCornerShape(24.dp),
-                    color = cardColor
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Column(
+                    Text(
+                        text = strings.clearChatHistory,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textColor,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = strings.clearHistoryConfirm,
+                        fontSize = 14.sp,
+                        color = subTextColor,
+                        textAlign = TextAlign.Center,
+                        lineHeight = 20.sp
+                    )
+                    Spacer(modifier = Modifier.height(24.dp))
+                    Button(
+                        onClick = {
+                            showClearHistoryDialog = false
+                            onClearHistory()
+                            Toast.makeText(context, "Histórico de chats limpo com sucesso", Toast.LENGTH_SHORT).show()
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                            .height(52.dp),
+                        shape = RoundedCornerShape(26.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFEF4444),
+                            contentColor = Color.White
+                        )
                     ) {
                         Text(
-                            text = "Limpar histórico de chats",
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = textColor,
-                            textAlign = TextAlign.Center
+                            text = strings.clearChatHistory,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
                         )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = "Tem certeza que deseja limpar seu histórico de chats? Esta ação não poderá ser desfeita.",
-                            fontSize = 14.sp,
-                            color = subTextColor,
-                            textAlign = TextAlign.Center,
-                            lineHeight = 20.sp
-                        )
-                        Spacer(modifier = Modifier.height(24.dp))
-                        Button(
-                            onClick = {
-                                showClearHistoryDialog = false
-                                onClearHistory()
-                                Toast.makeText(context, "Histórico de chats limpo com sucesso", Toast.LENGTH_SHORT).show()
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp),
-                            shape = RoundedCornerShape(26.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFFEF4444),
-                                contentColor = Color.White
-                            )
-                        ) {
-                            Text(
-                                text = "Limpar histórico de chats",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp)
-                                .clickable { showClearHistoryDialog = false },
-                            shape = RoundedCornerShape(26.dp),
-                            color = if (isDarkTheme) Color(0xFF262629) else Color(0xFFE5E7EB)
-                        ) {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "Cancelar",
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = textColor
-                                )
-                            }
-                        }
                     }
-                }
-            }
-        }
-
-        // Delete Account Confirmation Dialog
-        if (showDeleteAccountDialog) {
-            Dialog(onDismissRequest = { showDeleteAccountDialog = false }) {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    shape = RoundedCornerShape(24.dp),
-                    color = cardColor
-                ) {
-                    Column(
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                            .height(52.dp)
+                            .clickable { showClearHistoryDialog = false },
+                        shape = RoundedCornerShape(26.dp),
+                        color = if (isDarkTheme) Color(0xFF27272A) else Color(0xFFE5E7EB)
                     ) {
-                        Text(
-                            text = "Excluir conta",
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = textColor,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = "Tem certeza que deseja excluir sua conta? Essa ação é permanente e todos os seus dados serão removidos.",
-                            fontSize = 14.sp,
-                            color = subTextColor,
-                            textAlign = TextAlign.Center,
-                            lineHeight = 20.sp
-                        )
-                        Spacer(modifier = Modifier.height(24.dp))
-                        Button(
-                            onClick = {
-                                showDeleteAccountDialog = false
-                                onDeleteAccount()
-                                Toast.makeText(context, "Conta excluída com sucesso", Toast.LENGTH_LONG).show()
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp),
-                            shape = RoundedCornerShape(26.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFFEF4444),
-                                contentColor = Color.White
-                            )
-                        ) {
+                        Box(contentAlignment = Alignment.Center) {
                             Text(
-                                text = "Excluir conta",
+                                text = strings.cancel,
                                 fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium,
+                                color = textColor
                             )
-                        }
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp)
-                                .clickable { showDeleteAccountDialog = false },
-                            shape = RoundedCornerShape(26.dp),
-                            color = if (isDarkTheme) Color(0xFF262629) else Color(0xFFE5E7EB)
-                        ) {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "Cancelar",
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = textColor
-                                )
-                            }
                         }
                     }
                 }
             }
         }
     }
-}
 
-@Preview(showBackground = true, showSystemUi = true)
-@Composable
-fun DataControlScreenPreview() {
-    OthoTheme {
-        DataControlScreen()
+    // Delete Account Confirmation Dialog
+    if (showDeleteAccountDialog) {
+        Dialog(onDismissRequest = { showDeleteAccountDialog = false }) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                shape = RoundedCornerShape(24.dp),
+                color = cardColor
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = strings.deleteAccount,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textColor,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = strings.deleteAccountConfirm,
+                        fontSize = 14.sp,
+                        color = subTextColor,
+                        textAlign = TextAlign.Center,
+                        lineHeight = 20.sp
+                    )
+                    Spacer(modifier = Modifier.height(24.dp))
+                    Button(
+                        onClick = {
+                            showDeleteAccountDialog = false
+                            onDeleteAccount()
+                            Toast.makeText(context, "Conta excluída com sucesso", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp),
+                        shape = RoundedCornerShape(26.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFEF4444),
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Text(
+                            text = strings.deleteAccount,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .clickable { showDeleteAccountDialog = false },
+                        shape = RoundedCornerShape(26.dp),
+                        color = if (isDarkTheme) Color(0xFF27272A) else Color(0xFFE5E7EB)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = strings.cancel,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = textColor
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }

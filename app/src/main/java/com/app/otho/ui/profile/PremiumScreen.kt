@@ -1,26 +1,11 @@
 package com.app.otho.ui.profile
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +17,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.app.otho.R
+import com.app.otho.data.LocalAppStrings
 import com.app.otho.ui.theme.OthoTheme
 
 @Composable
@@ -42,6 +28,7 @@ fun PremiumScreen(
     onSubscribeClick: () -> Unit = {},
     onLearnMoreClick: () -> Unit = {}
 ) {
+    val strings = LocalAppStrings.current
     val bgColor = if (isDarkTheme) Color.Black else Color(0xFFF9FAFB)
     val cardColor = if (isDarkTheme) Color(0xFF141416) else Color.White
     val textColor = if (isDarkTheme) Color.White else Color(0xFF111827)
@@ -74,7 +61,7 @@ fun PremiumScreen(
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Plano Premium",
+                    text = strings.premiumPlan,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
                     color = textColor
@@ -87,7 +74,7 @@ fun PremiumScreen(
             Icon(
                 painter = painterResource(id = R.drawable.ic_ai_stars_hero),
                 contentDescription = null,
-                tint = textColor,
+                tint = Color(0xFF1E293B),
                 modifier = Modifier.size(80.dp)
             )
 
@@ -95,7 +82,7 @@ fun PremiumScreen(
 
             // Title & Subtitle
             Text(
-                text = "Desbloqueie o\nPlano Premium",
+                text = strings.unlockPremium,
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
                 color = textColor,
@@ -106,7 +93,7 @@ fun PremiumScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             Text(
-                text = "Tenha uma experiência ainda melhor\ncom a nossa IA.",
+                text = strings.betterExperience,
                 fontSize = 15.sp,
                 color = subTextColor,
                 textAlign = TextAlign.Center,
@@ -129,17 +116,17 @@ fun PremiumScreen(
                 ) {
                     FeatureRow(
                         iconRes = R.drawable.ic_bolt,
-                        text = "Respostas ainda mais rápidas",
+                        text = strings.featureFast,
                         textColor = textColor
                     )
                     FeatureRow(
                         iconRes = R.drawable.ic_chat_dots,
-                        text = "Mais mensagens",
+                        text = strings.featureMessages,
                         textColor = textColor
                     )
                     FeatureRow(
                         iconRes = R.drawable.ic_diamond,
-                        text = "Acesso antecipado a novos produtos",
+                        text = strings.featureEarly,
                         textColor = textColor
                     )
                 }
@@ -152,45 +139,19 @@ fun PremiumScreen(
                 onClick = onSubscribeClick,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp),
-                shape = RoundedCornerShape(28.dp),
+                    .height(52.dp),
+                shape = RoundedCornerShape(26.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color(0xFF22C55E),
                     contentColor = Color.White
                 )
             ) {
                 Text(
-                    text = "Assinar Plano Premium",
+                    text = strings.subscribeNow,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Footer Link: Saiba mais >
-            Row(
-                modifier = Modifier
-                    .clickable { onLearnMoreClick() }
-                    .padding(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Saiba mais",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = subTextColor
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_chevron_right),
-                    contentDescription = null,
-                    tint = subTextColor,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
         }
     }
 }
@@ -199,7 +160,7 @@ fun PremiumScreen(
 fun FeatureRow(
     iconRes: Int,
     text: String,
-    textColor: Color = Color.White
+    textColor: Color
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -208,13 +169,13 @@ fun FeatureRow(
         Icon(
             painter = painterResource(id = iconRes),
             contentDescription = null,
-            tint = textColor,
+            tint = Color(0xFF1E293B),
             modifier = Modifier.size(24.dp)
         )
         Spacer(modifier = Modifier.width(16.dp))
         Text(
             text = text,
-            fontSize = 16.sp,
+            fontSize = 15.sp,
             fontWeight = FontWeight.Medium,
             color = textColor
         )

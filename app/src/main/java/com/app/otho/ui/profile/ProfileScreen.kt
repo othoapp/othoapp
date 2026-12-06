@@ -1,6 +1,8 @@
 package com.app.otho.ui.profile
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -38,11 +40,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.app.otho.R
+import com.app.otho.data.LocalAppStrings
 import com.app.otho.ui.theme.OthoTheme
 
 @Composable
@@ -52,6 +56,7 @@ fun ProfileScreen(
     userEmail: String = "klebson@email.com",
     avatarUrl: String? = null,
     isDarkTheme: Boolean = false,
+    currentLanguage: String = "pt",
     onBackClick: () -> Unit = {},
     onEditClick: () -> Unit = {},
     onPremiumClick: () -> Unit = {},
@@ -63,11 +68,13 @@ fun ProfileScreen(
     onLogoutClick: () -> Unit = {}
 ) {
     var showLogoutDialog by remember { mutableStateOf(false) }
+    val strings = remember(currentLanguage) { com.app.otho.data.AppStrings(currentLanguage) }
 
     val bgColor = if (isDarkTheme) Color.Black else Color(0xFFF3F4F6)
     val cardColor = if (isDarkTheme) Color(0xFF141416) else Color.White
     val textColor = if (isDarkTheme) Color.White else Color(0xFF111827)
     val subTextColor = if (isDarkTheme) Color(0xFF9CA3AF) else Color(0xFF6B7280)
+    val proIconTint = if (isDarkTheme) Color.White else Color(0xFF1E293B)
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -84,7 +91,6 @@ fun ProfileScreen(
             // Top Bar
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBackClick) {
@@ -95,64 +101,80 @@ fun ProfileScreen(
                         modifier = Modifier.size(26.dp)
                     )
                 }
-
-                IconButton(onClick = onEditClick) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_new_chat),
-                        contentDescription = "Editar Perfil",
-                        tint = textColor,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = strings.settings,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = textColor
+                )
             }
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // User Avatar & Info
-            val avatarModel = remember(avatarUrl) {
-                when {
-                    avatarUrl.isNullOrBlank() -> null
-                    avatarUrl.startsWith("http") || avatarUrl.startsWith("data:") -> avatarUrl
-                    else -> "data:image/png;base64,$avatarUrl"
+            // User Profile Section Card (without chevron arrow)
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onEditClick() },
+                shape = RoundedCornerShape(22.dp),
+                color = cardColor,
+                border = if (isDarkTheme) null else BorderStroke(1.dp, Color(0xFFE5E7EB))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val avatarModel = remember(avatarUrl) {
+                        when {
+                            avatarUrl.isNullOrBlank() -> null
+                            avatarUrl.startsWith("http") || avatarUrl.startsWith("data:") -> avatarUrl
+                            else -> "data:image/png;base64,$avatarUrl"
+                        }
+                    }
+                    if (avatarModel != null) {
+                        AsyncImage(
+                            model = avatarModel,
+                            contentDescription = "Avatar do usuário",
+                            modifier = Modifier
+                                .size(60.dp)
+                                .clip(CircleShape),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_user_avatar),
+                            contentDescription = "Avatar do usuário",
+                            modifier = Modifier.size(60.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = userName,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = textColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = userEmail,
+                            fontSize = 14.sp,
+                            color = subTextColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
-            if (avatarModel != null) {
-                AsyncImage(
-                    model = avatarModel,
-                    contentDescription = "Avatar",
-                    modifier = Modifier
-                        .size(84.dp)
-                        .clip(CircleShape),
-                    contentScale = ContentScale.Crop
-                )
-            } else {
-                Image(
-                    painter = painterResource(id = R.drawable.ic_user_avatar),
-                    contentDescription = "Avatar",
-                    modifier = Modifier.size(84.dp)
-                )
-            }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(24.dp))
 
-            Text(
-                text = userName,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                color = textColor
-            )
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Text(
-                text = userEmail,
-                fontSize = 14.sp,
-                color = subTextColor
-            )
-
-            Spacer(modifier = Modifier.height(28.dp))
-
-            // Section 1: Plano Premium
+            // Section 1: Otho Premium Banner (without chevron arrow)
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -169,16 +191,24 @@ fun ProfileScreen(
                     Icon(
                         painter = painterResource(id = R.drawable.ic_ai_stars),
                         contentDescription = null,
-                        tint = textColor,
-                        modifier = Modifier.size(24.dp)
+                        tint = proIconTint,
+                        modifier = Modifier.size(28.dp)
                     )
                     Spacer(modifier = Modifier.width(16.dp))
-                    Text(
-                        text = "Plano Premium",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = textColor
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Otho Pro",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = textColor
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = strings.proSubtitle,
+                            fontSize = 13.sp,
+                            color = subTextColor
+                        )
+                    }
                 }
             }
 
@@ -195,10 +225,10 @@ fun ProfileScreen(
                         .fillMaxWidth()
                         .padding(vertical = 8.dp)
                 ) {
-                    ProfileMenuItem(iconRes = R.drawable.ic_palette, title = "Aparência", textColor = textColor, onClick = onAppearanceClick)
-                    ProfileMenuItem(iconRes = R.drawable.ic_bell, title = "Notificações", textColor = textColor, onClick = onNotificationsClick)
-                    ProfileMenuItem(iconRes = R.drawable.ic_globe, title = "Idioma", textColor = textColor, onClick = onLanguageClick)
-                    ProfileMenuItem(iconRes = R.drawable.ic_database, title = "Controle de Dados", textColor = textColor, onClick = onDataControlClick)
+                    ProfileMenuItem(iconRes = R.drawable.ic_palette, title = strings.appearance, textColor = textColor, onClick = onAppearanceClick)
+                    ProfileMenuItem(iconRes = R.drawable.ic_bell, title = strings.notifications, textColor = textColor, onClick = onNotificationsClick)
+                    ProfileMenuItem(iconRes = R.drawable.ic_globe, title = strings.language, textColor = textColor, onClick = onLanguageClick)
+                    ProfileMenuItem(iconRes = R.drawable.ic_database, title = strings.dataControl, textColor = textColor, onClick = onDataControlClick)
                 }
             }
 
@@ -215,9 +245,8 @@ fun ProfileScreen(
                         .fillMaxWidth()
                         .padding(vertical = 8.dp)
                 ) {
-                    ProfileMenuItem(iconRes = R.drawable.ic_help, title = "Ajuda", textColor = textColor)
-                    ProfileMenuItem(iconRes = R.drawable.ic_feedback, title = "Enviar feedback", textColor = textColor, onClick = onFeedbackClick)
-                    ProfileMenuItem(iconRes = R.drawable.ic_info, title = "Sobre", textColor = textColor)
+                    ProfileMenuItem(iconRes = R.drawable.ic_help, title = strings.helpCenter, textColor = textColor)
+                    ProfileMenuItem(iconRes = R.drawable.ic_feedback, title = strings.feedback, textColor = textColor, onClick = onFeedbackClick)
                 }
             }
 
@@ -246,7 +275,7 @@ fun ProfileScreen(
                     )
                     Spacer(modifier = Modifier.width(16.dp))
                     Text(
-                        text = "Sair da conta",
+                        text = strings.logout,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
                         color = textColor
@@ -258,95 +287,82 @@ fun ProfileScreen(
 
             // Footer
             Text(
-                text = "Política de privacidade   |   Termos de uso",
-                fontSize = 13.sp,
-                color = subTextColor,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Text(
-                text = "Versão 1.0.0",
+                text = "Otho AI v1.0.0",
                 fontSize = 12.sp,
                 color = subTextColor,
                 textAlign = TextAlign.Center
             )
-
-            Spacer(modifier = Modifier.height(20.dp))
         }
+    }
 
-        // Logout Confirmation Dialog
-        if (showLogoutDialog) {
-            Dialog(onDismissRequest = { showLogoutDialog = false }) {
-                Surface(
+    // Logout Confirmation Dialog
+    if (showLogoutDialog) {
+        Dialog(onDismissRequest = { showLogoutDialog = false }) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                shape = RoundedCornerShape(24.dp),
+                color = cardColor
+            ) {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
-                    shape = RoundedCornerShape(24.dp),
-                    color = cardColor
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Column(
+                    Text(
+                        text = strings.logout,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textColor,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = strings.confirmLogoutMessage,
+                        fontSize = 14.sp,
+                        color = subTextColor,
+                        textAlign = TextAlign.Center,
+                        lineHeight = 20.sp
+                    )
+                    Spacer(modifier = Modifier.height(24.dp))
+                    Button(
+                        onClick = {
+                            showLogoutDialog = false
+                            onLogoutClick()
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                            .height(52.dp),
+                        shape = RoundedCornerShape(26.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFEF4444),
+                            contentColor = Color.White
+                        )
                     ) {
                         Text(
-                            text = "Sair da conta",
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = textColor
+                            text = strings.logout,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
                         )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = "Tem certeza que deseja sair da\nsua conta?",
-                            fontSize = 14.sp,
-                            color = subTextColor,
-                            textAlign = TextAlign.Center,
-                            lineHeight = 20.sp
-                        )
-                        Spacer(modifier = Modifier.height(24.dp))
-                        Button(
-                            onClick = {
-                                showLogoutDialog = false
-                                onLogoutClick()
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp),
-                            shape = RoundedCornerShape(26.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFFEF4444),
-                                contentColor = Color.White
-                            )
-                        ) {
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .clickable { showLogoutDialog = false },
+                        shape = RoundedCornerShape(26.dp),
+                        color = if (isDarkTheme) Color(0xFF27272A) else Color(0xFFE5E7EB)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
                             Text(
-                                text = "Sair da conta",
+                                text = strings.cancel,
                                 fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium,
+                                color = textColor
                             )
-                        }
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp)
-                                .clickable { showLogoutDialog = false },
-                            shape = RoundedCornerShape(26.dp),
-                            color = if (isDarkTheme) Color(0xFF262629) else Color(0xFFE5E7EB)
-                        ) {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "Cancelar",
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = textColor
-                                )
-                            }
                         }
                     }
                 }
@@ -373,7 +389,7 @@ fun ProfileMenuItem(
             painter = painterResource(id = iconRes),
             contentDescription = title,
             tint = textColor,
-            modifier = Modifier.size(24.dp)
+            modifier = Modifier.size(22.dp)
         )
         Spacer(modifier = Modifier.width(16.dp))
         Text(

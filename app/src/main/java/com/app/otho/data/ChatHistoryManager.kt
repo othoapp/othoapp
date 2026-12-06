@@ -9,7 +9,12 @@ data class ChatMessageItem(
     val id: String = java.util.UUID.randomUUID().toString(),
     val isUser: Boolean,
     val text: String,
-    val imageUrl: String? = null,
+    var imageUrl: String? = null,
+    var imageBase64: String? = null,
+    var fileUrl: String? = null,
+    var fileName: String? = null,
+    var fileType: String? = null,
+    var fileSize: String? = null,
     val timestamp: Long = System.currentTimeMillis()
 )
 
@@ -77,5 +82,14 @@ object ChatHistoryManager {
         val chats = loadLocalChats(context).toMutableList()
         chats.removeAll { it.id == chatId }
         saveLocalChats(context, chats)
+    }
+
+    fun clearAllLocalChats(context: Context) {
+        try {
+            val file = getFile(context)
+            if (file.exists()) {
+                file.delete()
+            }
+        } catch (_: Exception) {}
     }
 }

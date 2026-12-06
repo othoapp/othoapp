@@ -1,10 +1,5 @@
 package com.app.otho.ui.profile
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,7 +26,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -39,6 +33,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.app.otho.R
+import com.app.otho.data.LocalAppStrings
 import com.app.otho.ui.theme.OthoTheme
 
 @Composable
@@ -49,6 +44,7 @@ fun NotificationsScreen(
 ) {
     var responsesEnabled by remember { mutableStateOf(true) }
     var promoEnabled by remember { mutableStateOf(true) }
+    val strings = LocalAppStrings.current
 
     val bgColor = if (isDarkTheme) Color.Black else Color(0xFFF9FAFB)
     val textColor = if (isDarkTheme) Color.White else Color(0xFF111827)
@@ -79,7 +75,7 @@ fun NotificationsScreen(
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Notificações",
+                    text = strings.notifications,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
                     color = textColor
@@ -92,8 +88,8 @@ fun NotificationsScreen(
             NotificationCardItem(
                 iconRes = R.drawable.ic_chat_custom,
                 isRaster = true,
-                title = "Respostas",
-                subtitle = "Receba notificações quando as respostas forem concluídas.",
+                title = strings.pushNotifications,
+                subtitle = strings.pushSubtitle,
                 checked = responsesEnabled,
                 isDarkTheme = isDarkTheme,
                 onCheckedChange = { responsesEnabled = it }
@@ -104,8 +100,8 @@ fun NotificationsScreen(
             // Notification Item 2: Novidades e Promoções
             NotificationCardItem(
                 iconRes = R.drawable.ic_gift,
-                title = "Novidades e Promoções",
-                subtitle = "Receber alertas sobre novos recursos e promoções.",
+                title = strings.emailNotifications,
+                subtitle = strings.emailSubtitle,
                 checked = promoEnabled,
                 isDarkTheme = isDarkTheme,
                 onCheckedChange = { promoEnabled = it }
@@ -121,7 +117,7 @@ fun NotificationCardItem(
     title: String,
     subtitle: String,
     checked: Boolean,
-    isDarkTheme: Boolean = true,
+    isDarkTheme: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
     val cardColor = if (isDarkTheme) Color(0xFF141416) else Color.White
@@ -131,71 +127,45 @@ fun NotificationCardItem(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        color = cardColor,
-        border = if (isDarkTheme) null else BorderStroke(1.dp, Color(0xFFE5E7EB))
+        color = cardColor
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
-            ) {
-                if (isRaster) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (isDarkTheme) Color.Transparent else Color(0xFF1B1B1E)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            painter = painterResource(id = iconRes),
-                            contentDescription = title,
-                            modifier = Modifier.size(32.dp)
-                        )
-                    }
-                } else {
-                    Icon(
-                        painter = painterResource(id = iconRes),
-                        contentDescription = title,
-                        tint = textColor,
-                        modifier = Modifier.size(32.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(16.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = textColor
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = subtitle,
-                        fontSize = 13.sp,
-                        color = subTextColor,
-                        lineHeight = 18.sp
-                    )
-                }
+            Icon(
+                painter = painterResource(id = iconRes),
+                contentDescription = null,
+                tint = if (isRaster) Color.Unspecified else textColor,
+                modifier = Modifier.size(28.dp)
+            )
+            Spacer(modifier = Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = textColor
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    fontSize = 13.sp,
+                    color = subTextColor,
+                    lineHeight = 18.sp
+                )
             }
-
             Spacer(modifier = Modifier.width(12.dp))
-
             Switch(
                 checked = checked,
                 onCheckedChange = onCheckedChange,
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = Color.White,
                     checkedTrackColor = Color(0xFF22C55E),
-                    uncheckedThumbColor = Color(0xFF9CA3AF),
-                    uncheckedTrackColor = if (isDarkTheme) Color(0xFF27272A) else Color(0xFFE5E7EB),
-                    uncheckedBorderColor = Color.Transparent
+                    uncheckedThumbColor = Color.White,
+                    uncheckedTrackColor = Color(0xFF3F3F46)
                 )
             )
         }

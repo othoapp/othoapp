@@ -19,6 +19,15 @@ import android.speech.RecognitionListener
 import android.os.Bundle
 import android.util.Base64
 import android.widget.Toast
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.window.Popup
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.LinearEasing
@@ -44,6 +53,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -53,11 +63,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
@@ -98,13 +106,27 @@ import androidx.compose.ui.zIndex
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
+import coil3.compose.SubcomposeAsyncImage
 import com.app.otho.R
+import com.app.otho.data.LocalAppStrings
 import com.app.otho.model.ChatItem
 import com.app.otho.model.ChatMessage
 import com.app.otho.network.ChatResponse
 import com.app.otho.ui.theme.OthoTheme
 import com.mikepenz.markdown.m3.Markdown
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -172,53 +194,72 @@ private fun shareFile(context: Context, fileSource: String, fileName: String) {
 }
 
 private fun saveImageToGallery(context: Context, imageSource: String) {
-    try {
-        val bitmap: Bitmap? = if (imageSource.startsWith("data:image")) {
-            val base64Data = imageSource.substringAfter(",")
-            val bytes = Base64.decode(base64Data, Base64.DEFAULT)
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-        } else if (imageSource.length > 200 && !imageSource.startsWith("http")) {
-            val bytes = Base64.decode(imageSource, Base64.DEFAULT)
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-        } else {
-            null
-        }
-
-        if (bitmap == null) {
-            Toast.makeText(context, "Não foi possível processar a imagem para salvar.", Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        val filename = "Otho_AI_${System.currentTimeMillis()}.jpg"
-        val contentValues = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
-            put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Otho")
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
+    val scope = CoroutineScope(Dispatchers.IO)
+    scope.launch {
+        try {
+            val bitmap: Bitmap? = when {
+                imageSource.startsWith("data:image", ignoreCase = true) -> {
+                    val base64Data = imageSource.substringAfter(",")
+                    val bytes = Base64.decode(base64Data, Base64.DEFAULT)
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                }
+                imageSource.startsWith("content://", ignoreCase = true) || imageSource.startsWith("file://", ignoreCase = true) -> {
+                    val uri = Uri.parse(imageSource)
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        BitmapFactory.decodeStream(stream)
+                    }
+                }
+                imageSource.startsWith("http://", ignoreCase = true) || imageSource.startsWith("https://", ignoreCase = true) -> {
+                    val url = java.net.URL(imageSource)
+                    BitmapFactory.decodeStream(url.openStream())
+                }
+                imageSource.length > 200 -> {
+                    val bytes = Base64.decode(imageSource, Base64.DEFAULT)
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                }
+                else -> null
             }
-        }
 
-        val resolver = context.contentResolver
-        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, contentValues)
+            withContext(Dispatchers.Main) {
+                if (bitmap == null) {
+                    Toast.makeText(context, "Não foi possível processar a imagem para salvar.", Toast.LENGTH_SHORT).show()
+                    return@withContext
+                }
 
-        if (uri != null) {
-            resolver.openOutputStream(uri).use { out ->
-                if (out != null) {
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 100, out)
+                val filename = "Otho_AI_${System.currentTimeMillis()}.jpg"
+                val contentValues = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Otho")
+                        put(MediaStore.MediaColumns.IS_PENDING, 1)
+                    }
+                }
+
+                val resolver = context.contentResolver
+                val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, contentValues)
+
+                if (uri != null) {
+                    resolver.openOutputStream(uri).use { out ->
+                        if (out != null) {
+                            bitmap.compress(Bitmap.CompressFormat.JPEG, 100, out)
+                        }
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        contentValues.clear()
+                        contentValues.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                        resolver.update(uri, contentValues, null, null)
+                    }
+                    Toast.makeText(context, "Imagem salva na Galeria com sucesso!", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, "Falha ao salvar a imagem.", Toast.LENGTH_SHORT).show()
                 }
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                contentValues.clear()
-                contentValues.put(MediaStore.MediaColumns.IS_PENDING, 0)
-                resolver.update(uri, contentValues, null, null)
+        } catch (e: Exception) {
+            withContext(Dispatchers.Main) {
+                Toast.makeText(context, "Erro ao salvar imagem: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
             }
-            Toast.makeText(context, "Imagem salva na Galeria com sucesso!", Toast.LENGTH_SHORT).show()
-        } else {
-            Toast.makeText(context, "Falha ao salvar a imagem.", Toast.LENGTH_SHORT).show()
         }
-    } catch (e: Exception) {
-        Toast.makeText(context, "Erro ao salvar imagem: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -288,7 +329,8 @@ fun AttachmentPreviewCard(
     subTextColor: Color,
     onRemove: () -> Unit,
     onRetry: () -> Unit,
-    onFullscreen: (String) -> Unit
+    onFullscreen: (String) -> Unit,
+    onDocumentFullscreen: (DocumentPreviewData) -> Unit
 ) {
     val isImage = attachment.mimeType.startsWith("image/") || attachment.name.endsWith(".jpg", true) || attachment.name.endsWith(".png", true) || attachment.name.endsWith(".jpeg", true) || attachment.name.endsWith(".webp", true)
     val isPdf = attachment.mimeType == "application/pdf" || attachment.name.endsWith(".pdf", true)
@@ -303,8 +345,21 @@ fun AttachmentPreviewCard(
             .background(cardBg)
             .border(1.dp, borderColor, RoundedCornerShape(12.dp))
             .clickable {
-                if (isImage && !attachment.base64.isNullOrBlank()) {
-                    onFullscreen(attachment.base64!!)
+                if (isImage) {
+                    if (!attachment.base64.isNullOrBlank()) {
+                        onFullscreen(attachment.base64!!)
+                    }
+                } else {
+                    val docSource = attachment.uri?.toString() ?: attachment.base64 ?: ""
+                    if (docSource.isNotBlank()) {
+                        onDocumentFullscreen(
+                            DocumentPreviewData(
+                                url = docSource,
+                                name = attachment.name,
+                                type = attachment.name.substringAfterLast('.').uppercase()
+                            )
+                        )
+                    }
                 }
             }
     ) {
@@ -468,6 +523,24 @@ fun PulsingThinkingIndicator(
     }
 }
 
+private fun isCodeOrBase64Data(text: String): Boolean {
+    val trimmed = text.trim()
+    if (trimmed.isEmpty()) return false
+    if (trimmed.startsWith("data:image", ignoreCase = true) || 
+        trimmed.startsWith("data:application", ignoreCase = true) ||
+        trimmed.startsWith("data:text", ignoreCase = true)) {
+        return true
+    }
+    if (trimmed.startsWith("![") && (trimmed.contains("data:image") || trimmed.contains("base64"))) {
+        return true
+    }
+    if (trimmed.length > 80 && !trimmed.contains(" ") && 
+        (trimmed.startsWith("iVBORw0KG") || trimmed.startsWith("/9j/") || trimmed.startsWith("UklGR") || trimmed.startsWith("AAAA"))) {
+        return true
+    }
+    return false
+}
+
 @Composable
 fun MainHomeScreen(
     modifier: Modifier = Modifier,
@@ -485,12 +558,14 @@ fun MainHomeScreen(
     onSeeAllChatsClick: () -> Unit = {},
     onNewChatClick: () -> Unit = {},
     onChatItemClick: (ChatItem) -> Unit = {},
+    onChatDeleted: (String) -> Unit = {},
     onSendMessage: suspend (String, String?) -> ChatResponse = { _, _ -> ChatResponse(reply = "Resposta simulada") }
 ) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
+    val strings = LocalAppStrings.current
 
     val fontScale = when (textSize) {
         "Pequeno" -> 0.85f
@@ -502,6 +577,7 @@ fun MainHomeScreen(
     val pendingAttachments = remember { mutableStateListOf<PendingAttachment>() }
     var editingImageBase64 by remember { mutableStateOf<String?>(null) }
     var fullscreenImageBase64 by remember { mutableStateOf<String?>(null) }
+    var fullscreenDocument by remember { mutableStateOf<DocumentPreviewData?>(null) }
     var isRecording by remember { mutableStateOf(false) }
     var audioRecorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var recordedAudioFile by remember { mutableStateOf<File?>(null) }
@@ -526,6 +602,9 @@ fun MainHomeScreen(
     var messages by remember { mutableStateOf(initialMessages) }
     LaunchedEffect(initialMessages) {
         messages = initialMessages
+        pendingAttachments.clear()
+        editingImageBase64 = null
+        messageText = ""
     }
     LaunchedEffect(messages) {
         onMessagesChange(messages)
@@ -542,35 +621,30 @@ fun MainHomeScreen(
             val spokenText = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.getOrNull(0)
             if (!spokenText.isNullOrBlank()) {
                 messageText = spokenText
+                Toast.makeText(context, "Fala convertida em texto!", Toast.LENGTH_SHORT).show()
             }
+        }
+    }
+
+    fun launchSystemSpeechRecognition() {
+        try {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Fale com o Otho...")
+            }
+            speechLauncher.launch(intent)
+        } catch (_: Exception) {
+            Toast.makeText(context, "Reconhecimento de voz indisponível neste aparelho.", Toast.LENGTH_SHORT).show()
         }
     }
 
     fun startAudioRecording() {
         isRecording = true
         liveRecognizedText = ""
-        try {
-            val file = File(context.cacheDir, "audio_${System.currentTimeMillis()}.3gp")
-            recordedAudioFile = file
-            val rec = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                MediaRecorder(context)
-            } else {
-                @Suppress("DEPRECATION")
-                MediaRecorder()
-            }
-            rec.setAudioSource(MediaRecorder.AudioSource.MIC)
-            rec.setOutputFormat(MediaRecorder.OutputFormat.THREE_GPP)
-            rec.setAudioEncoder(MediaRecorder.AudioEncoder.AMR_NB)
-            rec.setOutputFile(file.absolutePath)
-            rec.prepare()
-            rec.start()
-            audioRecorder = rec
-        } catch (_: Exception) {
-            audioRecorder = null
-        }
 
-        try {
-            if (SpeechRecognizer.isRecognitionAvailable(context)) {
+        if (SpeechRecognizer.isRecognitionAvailable(context)) {
+            try {
                 val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
                 activeSpeechRecognizer = recognizer
                 val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -584,7 +658,12 @@ fun MainHomeScreen(
                     override fun onRmsChanged(rmsdB: Float) {}
                     override fun onBufferReceived(buffer: ByteArray?) {}
                     override fun onEndOfSpeech() {}
-                    override fun onError(error: Int) {}
+                    override fun onError(error: Int) {
+                        activeSpeechRecognizer = null
+                        if (liveRecognizedText.isBlank()) {
+                            launchSystemSpeechRecognition()
+                        }
+                    }
                     override fun onResults(results: Bundle?) {
                         val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         val text = matches?.firstOrNull()
@@ -602,9 +681,12 @@ fun MainHomeScreen(
                     override fun onEvent(eventType: Int, params: Bundle?) {}
                 })
                 recognizer.startListening(intent)
+            } catch (_: Exception) {
+                activeSpeechRecognizer = null
+                launchSystemSpeechRecognition()
             }
-        } catch (_: Exception) {
-            activeSpeechRecognizer = null
+        } else {
+            launchSystemSpeechRecognition()
         }
     }
 
@@ -791,7 +873,8 @@ fun MainHomeScreen(
                     onChatItemClick = { chatItem ->
                         scope.launch { drawerState.close() }
                         onChatItemClick(chatItem)
-                    }
+                    },
+                    onChatDeleted = onChatDeleted
                 )
             }
         }
@@ -883,7 +966,7 @@ fun MainHomeScreen(
                             Spacer(modifier = Modifier.height(10.dp))
 
                             Text(
-                                text = "Como posso ajudar você hoje?",
+                                text = strings.howCanIHelp,
                                 fontSize = (18 * fontScale).sp,
                                 fontWeight = FontWeight.Normal,
                                 color = subTextColor,
@@ -915,6 +998,68 @@ fun MainHomeScreen(
                                             modifier = Modifier.widthIn(max = 290.dp)
                                         ) {
                                             val hasUserImage = !msg.imageUrl.isNullOrBlank() || !msg.imageBase64.isNullOrBlank()
+                                            val isUserImgFile = msg.fileName?.let { name ->
+                                                name.endsWith(".jpg", true) || name.endsWith(".png", true) || name.endsWith(".jpeg", true) || name.endsWith(".webp", true)
+                                            } ?: false
+                                            val hasUserDoc = (!msg.fileUrl.isNullOrBlank() || !msg.fileName.isNullOrBlank()) && !isUserImgFile
+
+                                            if (hasUserDoc) {
+                                                val docSource = msg.fileUrl?.takeIf { it.isNotBlank() } 
+                                                    ?: msg.imageBase64?.takeIf { it.isNotBlank() } 
+                                                    ?: msg.imageUrl?.takeIf { it.isNotBlank() } 
+                                                    ?: ("data:text/plain;base64," + Base64.encodeToString("Conteúdo do documento: ${msg.fileName ?: "Arquivo"}\nVisualização do documento.".toByteArray(), Base64.NO_WRAP))
+                                                val docName = msg.fileName ?: "Documento"
+                                                val docType = msg.fileType ?: "DOC"
+                                                Surface(
+                                                    modifier = Modifier
+                                                        .widthIn(max = 240.dp)
+                                                        .clickable {
+                                                            Toast.makeText(context, "Abrindo documento...", Toast.LENGTH_SHORT).show()
+                                                            fullscreenDocument = DocumentPreviewData(
+                                                                url = docSource,
+                                                                name = docName,
+                                                                type = docType
+                                                            )
+                                                        },
+                                                    shape = RoundedCornerShape(16.dp),
+                                                    color = cardColor,
+                                                    border = BorderStroke(1.dp, if (isDarkTheme) Color(0xFF27272A) else Color(0xFFE5E7EB))
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(12.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(38.dp)
+                                                                .clip(RoundedCornerShape(8.dp))
+                                                                .background(Color(0xFF22C55E).copy(alpha = 0.2f)),
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            Text(
+                                                                text = docType,
+                                                                fontSize = 11.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = Color(0xFF22C55E)
+                                                            )
+                                                        }
+                                                        Spacer(modifier = Modifier.width(10.dp))
+                                                        Column(modifier = Modifier.weight(1f)) {
+                                                            Text(
+                                                                text = docName,
+                                                                fontSize = 14.sp,
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                color = textColor,
+                                                                maxLines = 1
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                Spacer(modifier = Modifier.height(8.dp))
+                                            }
+
                                             if (hasUserImage) {
                                                 val rawModel = msg.imageUrl ?: msg.imageBase64
                                                 val imgModel = remember(rawModel) {
@@ -940,17 +1085,19 @@ fun MainHomeScreen(
                                                     }
                                                 }
                                             }
-                                            if (msg.text.isNotBlank()) {
+                                            val userDisplayText = msg.text.trim()
+                                            val showUserText = userDisplayText.isNotBlank() && !isCodeOrBase64Data(userDisplayText)
+                                            if (showUserText) {
                                                 Surface(
                                                     shape = RoundedCornerShape(18.dp),
                                                     color = userBubbleColor,
                                                     modifier = Modifier.clickable {
-                                                        clipboardManager.setText(AnnotatedString(msg.text))
+                                                        clipboardManager.setText(AnnotatedString(userDisplayText))
                                                         Toast.makeText(context, "Texto copiado para a área de transferência", Toast.LENGTH_SHORT).show()
                                                     }
                                                 ) {
                                                     Text(
-                                                        text = msg.text,
+                                                        text = userDisplayText,
                                                         fontSize = (15 * fontScale).sp,
                                                         color = textColor,
                                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
@@ -965,7 +1112,10 @@ fun MainHomeScreen(
                                                 .padding(horizontal = 4.dp, vertical = 4.dp)
                                         ) {
                                             val hasImage = !msg.imageUrl.isNullOrBlank() || !msg.imageBase64.isNullOrBlank()
-                                            val hasDoc = !msg.fileUrl.isNullOrBlank() || !msg.fileName.isNullOrBlank()
+                                            val isAiImgFile = msg.fileName?.let { name ->
+                                                name.endsWith(".jpg", true) || name.endsWith(".png", true) || name.endsWith(".jpeg", true) || name.endsWith(".webp", true)
+                                            } ?: false
+                                            val hasDoc = (!msg.fileUrl.isNullOrBlank() || !msg.fileName.isNullOrBlank()) && !isAiImgFile
 
                                             if (hasImage) {
                                                 val rawModel = msg.imageUrl ?: msg.imageBase64
@@ -992,13 +1142,22 @@ fun MainHomeScreen(
                                             }
 
                                             if (hasDoc) {
+                                                val docSource = msg.fileUrl?.takeIf { it.isNotBlank() } 
+                                                    ?: msg.imageBase64?.takeIf { it.isNotBlank() } 
+                                                    ?: msg.imageUrl?.takeIf { it.isNotBlank() } 
+                                                    ?: ("data:text/plain;base64," + Base64.encodeToString("Conteúdo do documento: ${msg.fileName ?: "Arquivo"}\nVisualização do documento.".toByteArray(), Base64.NO_WRAP))
+                                                val docName = msg.fileName ?: "Documento"
+                                                val docType = msg.fileType ?: "DOC"
                                                 Surface(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .clickable {
-                                                            if (!msg.fileUrl.isNullOrBlank() && !msg.fileName.isNullOrBlank()) {
-                                                                saveFileToDownloads(context, msg.fileUrl, msg.fileName)
-                                                            }
+                                                            Toast.makeText(context, "Abrindo documento...", Toast.LENGTH_SHORT).show()
+                                                            fullscreenDocument = DocumentPreviewData(
+                                                                url = docSource,
+                                                                name = docName,
+                                                                type = docType
+                                                            )
                                                         },
                                                     shape = RoundedCornerShape(16.dp),
                                                     color = cardColor,
@@ -1027,7 +1186,7 @@ fun MainHomeScreen(
                                                         Spacer(modifier = Modifier.width(12.dp))
                                                         Column(modifier = Modifier.weight(1f)) {
                                                             Text(
-                                                                text = msg.fileName ?: "Documento_Otho",
+                                                                text = msg.fileName ?: "Documento",
                                                                 fontSize = 15.sp,
                                                                 fontWeight = FontWeight.SemiBold,
                                                                 color = textColor,
@@ -1052,8 +1211,10 @@ fun MainHomeScreen(
                                                 Spacer(modifier = Modifier.height(12.dp))
                                             }
 
-                                            if (msg.text.isNotBlank()) {
-                                                Markdown(content = msg.text)
+                                            val aiDisplayText = msg.text.trim()
+                                            val showAiText = aiDisplayText.isNotBlank() && !isCodeOrBase64Data(aiDisplayText)
+                                            if (showAiText) {
+                                                Markdown(content = aiDisplayText)
                                             }
 
                                             Spacer(modifier = Modifier.height(8.dp))
@@ -1163,13 +1324,22 @@ fun MainHomeScreen(
                                                 }
 
                                                 if (hasDoc) {
+                                                    val docSource = msg.fileUrl?.takeIf { it.isNotBlank() } 
+                                                        ?: msg.imageBase64?.takeIf { it.isNotBlank() } 
+                                                        ?: msg.imageUrl?.takeIf { it.isNotBlank() } 
+                                                        ?: ("data:text/plain;base64," + Base64.encodeToString("Conteúdo do documento: ${msg.fileName ?: "Arquivo"}\nVisualização do documento.".toByteArray(), Base64.NO_WRAP))
+                                                    val docName = msg.fileName ?: "Documento"
+                                                    val docType = msg.fileType ?: "DOC"
                                                     // Visualizar
                                                     Row(
                                                         modifier = Modifier
                                                             .clickable {
-                                                                if (!msg.fileUrl.isNullOrBlank() && !msg.fileName.isNullOrBlank()) {
-                                                                    saveFileToDownloads(context, msg.fileUrl, msg.fileName)
-                                                                }
+                                                                Toast.makeText(context, "Visualizando documento...", Toast.LENGTH_SHORT).show()
+                                                                fullscreenDocument = DocumentPreviewData(
+                                                                    url = docSource,
+                                                                    name = docName,
+                                                                    type = docType
+                                                                )
                                                             }
                                                             .padding(end = 16.dp),
                                                         verticalAlignment = Alignment.CenterVertically
@@ -1193,9 +1363,7 @@ fun MainHomeScreen(
                                                     Row(
                                                         modifier = Modifier
                                                             .clickable {
-                                                                if (!msg.fileUrl.isNullOrBlank() && !msg.fileName.isNullOrBlank()) {
-                                                                    saveFileToDownloads(context, msg.fileUrl, msg.fileName)
-                                                                }
+                                                                saveFileToDownloads(context, docSource, docName)
                                                             }
                                                             .padding(end = 16.dp),
                                                         verticalAlignment = Alignment.CenterVertically
@@ -1219,9 +1387,7 @@ fun MainHomeScreen(
                                                     Row(
                                                         modifier = Modifier
                                                             .clickable {
-                                                                if (!msg.fileUrl.isNullOrBlank() && !msg.fileName.isNullOrBlank()) {
-                                                                    shareFile(context, msg.fileUrl, msg.fileName)
-                                                                }
+                                                                shareFile(context, docSource, docName)
                                                             }
                                                             .padding(end = 16.dp),
                                                         verticalAlignment = Alignment.CenterVertically
@@ -1314,7 +1480,8 @@ fun MainHomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
-                        .padding(start = 16.dp, end = 16.dp, bottom = 24.dp)
+                        .navigationBarsPadding()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
                 ) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -1366,16 +1533,16 @@ fun MainHomeScreen(
 
                                     Spacer(modifier = Modifier.width(8.dp))
 
-                                    // 2. Center: Sound Wave Visualization (reacting to volume)
+                                    // 2. Center: Live Transcribed Text & Sound Wave Visualization
                                     Row(
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(28.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         val displayAmplitudes = if (audioAmplitudes.isNotEmpty()) audioAmplitudes else listOf(0.3f, 0.5f, 0.4f, 0.6f)
-                                        displayAmplitudes.forEach { amp ->
+                                        displayAmplitudes.take(6).forEach { amp ->
                                             Box(
                                                 modifier = Modifier
                                                     .width(3.dp)
@@ -1384,28 +1551,60 @@ fun MainHomeScreen(
                                                     .background(if (isDarkTheme) Color.White else Color.Black)
                                             )
                                         }
+
+                                        Text(
+                                            text = liveRecognizedText.ifBlank { "Ouvindo sua voz..." },
+                                            color = textColor,
+                                            fontSize = 13.sp,
+                                            fontStyle = if (liveRecognizedText.isBlank()) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(start = 4.dp)
+                                        )
                                     }
 
                                     Spacer(modifier = Modifier.width(8.dp))
 
-                                    // 3. Right: Stop button & Blue send arrow button
+                                    // 3. Right: Stop button & Send arrow button
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        // Stop button
+                                        // Stop button (converts voice to text into text box)
                                         Box(
                                             modifier = Modifier
                                                 .size(34.dp)
                                                 .clip(CircleShape)
                                                 .background(if (isDarkTheme) Color(0xFF2C2C30) else Color(0xFFE5E7EB))
                                                 .clickable {
-                                                    try {
-                                                        audioRecorder?.stop()
-                                                        audioRecorder?.release()
-                                                    } catch (_: Exception) {}
-                                                    audioRecorder = null
-                                                    Toast.makeText(context, "Gravação finalizada", Toast.LENGTH_SHORT).show()
+                                                    scope.launch {
+                                                        try { audioRecorder?.stop(); audioRecorder?.release() } catch (_: Exception) {}
+                                                        audioRecorder = null
+                                                        try { activeSpeechRecognizer?.stopListening(); activeSpeechRecognizer?.destroy() } catch (_: Exception) {}
+                                                        activeSpeechRecognizer = null
+
+                                                        val file = recordedAudioFile
+                                                        val b64Audio = if (file != null && file.exists()) {
+                                                            try { Base64.encodeToString(file.readBytes(), Base64.NO_WRAP) } catch (_: Exception) { null }
+                                                        } else null
+
+                                                        var finalText = liveRecognizedText.trim()
+                                                        if (finalText.isBlank() && !b64Audio.isNullOrBlank()) {
+                                                            val whisperRes = com.app.otho.network.ChatApiClient.transcribeAudioWithWhisper(b64Audio)
+                                                            if (!whisperRes.isNullOrBlank()) finalText = whisperRes
+                                                        }
+
+                                                        if (finalText.isNotBlank()) {
+                                                            messageText = finalText
+                                                            Toast.makeText(context, "Voz convertida em texto!", Toast.LENGTH_SHORT).show()
+                                                        } else {
+                                                            Toast.makeText(context, "Nenhuma fala detectada.", Toast.LENGTH_SHORT).show()
+                                                        }
+
+                                                        isRecording = false
+                                                        recordedAudioFile = null
+                                                        liveRecognizedText = ""
+                                                    }
                                                 },
                                             contentAlignment = Alignment.Center
                                         ) {
@@ -1417,41 +1616,39 @@ fun MainHomeScreen(
                                             )
                                         }
 
-                                        // Send arrow button (Black/White matching theme)
+                                        // Send arrow button (transcribes & sends directly as text message)
                                         IconButton(
                                             onClick = {
-                                                try {
-                                                    audioRecorder?.stop()
-                                                    audioRecorder?.release()
-                                                } catch (_: Exception) {}
-                                                audioRecorder = null
-
-                                                try {
-                                                    activeSpeechRecognizer?.stopListening()
-                                                    activeSpeechRecognizer?.destroy()
-                                                } catch (_: Exception) {}
-                                                activeSpeechRecognizer = null
-
-                                                val file = recordedAudioFile
-                                                val b64Audio = if (file != null && file.exists()) {
-                                                    try {
-                                                        val bytes = file.readBytes()
-                                                        Base64.encodeToString(bytes, Base64.NO_WRAP)
-                                                    } catch (_: Exception) { null }
-                                                } else null
-
-                                                val transcribedText = liveRecognizedText.ifBlank { "Mensagem de voz gravada" }
-
-                                                isRecording = false
-                                                recordedAudioFile = null
-                                                liveRecognizedText = ""
-
                                                 scope.launch {
-                                                    // Add user message as PLAIN TEXT in chat (NOT audio block)
-                                                    messages = messages + ChatMessage(text = transcribedText, isUser = true)
+                                                    try { audioRecorder?.stop(); audioRecorder?.release() } catch (_: Exception) {}
+                                                    audioRecorder = null
+                                                    try { activeSpeechRecognizer?.stopListening(); activeSpeechRecognizer?.destroy() } catch (_: Exception) {}
+                                                    activeSpeechRecognizer = null
+
+                                                    val file = recordedAudioFile
+                                                    val b64Audio = if (file != null && file.exists()) {
+                                                        try { Base64.encodeToString(file.readBytes(), Base64.NO_WRAP) } catch (_: Exception) { null }
+                                                    } else null
+
+                                                    var finalText = liveRecognizedText.trim()
+                                                    if (finalText.isBlank() && !b64Audio.isNullOrBlank()) {
+                                                        val whisperRes = com.app.otho.network.ChatApiClient.transcribeAudioWithWhisper(b64Audio)
+                                                        if (!whisperRes.isNullOrBlank()) finalText = whisperRes
+                                                    }
+
+                                                    if (finalText.isBlank()) {
+                                                        finalText = "Mensagem de voz"
+                                                    }
+
+                                                    isRecording = false
+                                                    recordedAudioFile = null
+                                                    liveRecognizedText = ""
+
+                                                    // Add user message as PLAIN TEXT in chat
+                                                    messages = messages + ChatMessage(text = finalText, isUser = true)
                                                     isLoading = true
                                                     try {
-                                                        val resp = onSendMessage(transcribedText, b64Audio)
+                                                        val resp = onSendMessage(finalText, b64Audio)
                                                         messages = messages + ChatMessage(
                                                             text = resp.reply ?: "Resposta do Otho",
                                                             isUser = false,
@@ -1550,6 +1747,9 @@ fun MainHomeScreen(
                                             },
                                             onFullscreen = { b64 ->
                                                 fullscreenImageBase64 = b64
+                                            },
+                                            onDocumentFullscreen = { doc ->
+                                                fullscreenDocument = doc
                                             }
                                         )
                                     }
@@ -1580,25 +1780,23 @@ fun MainHomeScreen(
                                 ) {
                                     if (messageText.isEmpty()) {
                                         Text(
-                                            text = "Pergunte ao Otho",
+                                            text = strings.askOtho,
                                             fontSize = (16 * fontScale).sp,
                                             color = if (isDarkTheme) Color(0xFF8E8E93) else Color(0xFF9CA3AF)
                                         )
                                     }
                                     BasicTextField(
                                         value = messageText,
-                                    onValueChange = { messageText = it },
-                                    textStyle = TextStyle(
-                                        fontSize = (16 * fontScale).sp,
-                                        color = textColor
-                                    ),
-                                    cursorBrush = SolidColor(textColor),
-                                    maxLines = 4,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .verticalScroll(rememberScrollState())
-                                )
-                            }
+                                        onValueChange = { messageText = it },
+                                        textStyle = TextStyle(
+                                            fontSize = (16 * fontScale).sp,
+                                            color = textColor
+                                        ),
+                                        cursorBrush = SolidColor(textColor),
+                                        maxLines = 4,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
 
                             val hasContent = messageText.isNotBlank() || pendingAttachments.isNotEmpty() || editingImageBase64 != null
 
@@ -1628,6 +1826,18 @@ fun MainHomeScreen(
                                                 }
                                             }
 
+                                        val firstDoc = pendingAttachments.firstOrNull { att ->
+                                            val isImg = att.mimeType.startsWith("image/") || 
+                                                        att.name.endsWith(".jpg", true) || 
+                                                        att.name.endsWith(".png", true) || 
+                                                        att.name.endsWith(".jpeg", true) || 
+                                                        att.name.endsWith(".webp", true)
+                                            !isImg
+                                        }
+                                        val fileUrlToSend = firstDoc?.uri?.toString() ?: firstDoc?.base64
+                                        val fileNameToSend = firstDoc?.name
+                                        val fileTypeToSend = fileNameToSend?.substringAfterLast('.')?.uppercase()
+
                                         messageText = ""
                                         pendingAttachments.clear()
                                         editingImageBase64 = null
@@ -1645,7 +1855,10 @@ fun MainHomeScreen(
                                         messages = messages + ChatMessage(
                                             text = textToSend,
                                             isUser = true,
-                                            imageBase64 = imageBase64ToSend
+                                            imageBase64 = imageBase64ToSend,
+                                            fileUrl = fileUrlToSend,
+                                            fileName = fileNameToSend,
+                                            fileType = fileTypeToSend
                                         )
                                         isLoading = true
 
@@ -1712,19 +1925,19 @@ fun MainHomeScreen(
                     }
                 }
             }
+        }
 
                 // Attachment Popup Menu matching reference image
                 if (showAttachmentDialog) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clickable { showAttachmentDialog = false },
-                        contentAlignment = Alignment.BottomStart
+                    val menuBottomPadding = if (pendingAttachments.isNotEmpty()) 150.dp else 96.dp
+                    Popup(
+                        alignment = Alignment.BottomStart,
+                        onDismissRequest = { showAttachmentDialog = false }
                     ) {
                         Surface(
                             modifier = Modifier
-                                .padding(start = 24.dp, bottom = 80.dp)
-                                .width(220.dp),
+                                .padding(start = 24.dp, bottom = menuBottomPadding)
+                                .width(200.dp),
                             shape = RoundedCornerShape(16.dp),
                             color = if (isDarkTheme) Color(0xFF1C1C1E) else Color(0xFFFFFFFF),
                             shadowElevation = 8.dp,
@@ -1746,7 +1959,11 @@ fun MainHomeScreen(
                                         } catch (_: Exception) {}
                                     }
                                 )
-                                HorizontalDivider(color = if (isDarkTheme) Color(0xFF27272A) else Color(0xFFE5E7EB), thickness = 1.dp)
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                    color = if (isDarkTheme) Color(0xFF27272A) else Color(0xFFE5E7EB),
+                                    thickness = 1.dp
+                                )
                                 AttachmentMenuItem(
                                     iconRes = R.drawable.ic_gallery,
                                     title = "Galeria",
@@ -1758,7 +1975,11 @@ fun MainHomeScreen(
                                         } catch (_: Exception) {}
                                     }
                                 )
-                                HorizontalDivider(color = if (isDarkTheme) Color(0xFF27272A) else Color(0xFFE5E7EB), thickness = 1.dp)
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                    color = if (isDarkTheme) Color(0xFF27272A) else Color(0xFFE5E7EB),
+                                    thickness = 1.dp
+                                )
                                 AttachmentMenuItem(
                                     iconRes = R.drawable.ic_folder,
                                     title = "Arquivos",
@@ -1777,57 +1998,23 @@ fun MainHomeScreen(
 
                 // Fullscreen Image Preview Overlay
                 if (fullscreenImageBase64 != null) {
-                    val fullScreenModel = remember(fullscreenImageBase64) {
-                        val src = fullscreenImageBase64
-                        when {
-                            src.isNullOrBlank() -> null
-                            src.startsWith("http") || src.startsWith("data:") -> src
-                            else -> "data:image/png;base64,$src"
-                        }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .zIndex(100f)
-                            .background(Color.Black.copy(alpha = 0.95f))
-                            .clickable { fullscreenImageBase64 = null },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (fullScreenModel != null) {
-                            AsyncImage(
-                                model = fullScreenModel,
-                                contentDescription = "Visualização ampliada",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(16.dp)
-                            )
-                        }
+                    FullscreenImageViewer(
+                        imageSource = fullscreenImageBase64!!,
+                        onDismiss = { fullscreenImageBase64 = null },
+                        onSaveImage = { ctx: Context, src: String -> saveImageToGallery(ctx, src) }
+                    )
+                }
 
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .statusBarsPadding()
-                                .padding(16.dp)
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.7f))
-                                .clickable { fullscreenImageBase64 = null },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "✕",
-                                fontSize = 18.sp,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
+                // Fullscreen Document Preview Overlay
+                if (fullscreenDocument != null) {
+                    DocumentViewerDialog(
+                        document = fullscreenDocument!!,
+                        onDismiss = { fullscreenDocument = null }
+                    )
                 }
             }
         }
     }
-}
 }
 
 @Composable

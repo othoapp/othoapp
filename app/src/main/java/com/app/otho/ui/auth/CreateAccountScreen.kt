@@ -1,8 +1,5 @@
 package com.app.otho.ui.auth
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -36,31 +32,25 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.app.otho.R
 import com.app.otho.ui.theme.OthoTheme
 import java.time.LocalDate
+import java.time.Period
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
-import java.time.Period
 
 @Composable
 fun CreateAccountScreen(
     modifier: Modifier = Modifier,
     email: String = "klebson@email.com",
     onBackClick: () -> Unit = {},
-    onCreateAccountClick: (String, String, String) -> Unit = { _, _, _ -> }
+    onCreateAccountClick: (String, String) -> Unit = { _, _ -> }
 ) {
     var name by remember { mutableStateOf("") }
     var dob by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var confirmPassword by remember { mutableStateOf("") }
-    var passwordVisible by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
 
     val bgColor = Color.White
@@ -233,106 +223,6 @@ fun CreateAccountScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Password Field
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "Senha",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = textColor,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = cardColor
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f),
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                if (password.isEmpty()) {
-                                    Text(
-                                        text = "Mínimo de 6 caracteres",
-                                        fontSize = 16.sp,
-                                        color = Color(0xFF9CA3AF)
-                                    )
-                                }
-                                BasicTextField(
-                                    value = password,
-                                    onValueChange = { password = it },
-                                    textStyle = TextStyle(fontSize = 16.sp, color = textColor),
-                                    cursorBrush = SolidColor(textColor),
-                                    singleLine = true,
-                                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                            IconButton(
-                                onClick = { passwordVisible = !passwordVisible },
-                                modifier = Modifier.size(24.dp)
-                            ) {
-                                Icon(
-                                    painter = painterResource(id = if (passwordVisible) R.drawable.ic_eye else R.drawable.ic_eye_off),
-                                    contentDescription = "Mostrar senha",
-                                    tint = subTextColor
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Confirm Password Field
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "Confirmar senha",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = textColor,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = cardColor
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            if (confirmPassword.isEmpty()) {
-                                Text(
-                                    text = "Repita a senha",
-                                    fontSize = 16.sp,
-                                    color = Color(0xFF9CA3AF)
-                                )
-                            }
-                            BasicTextField(
-                                value = confirmPassword,
-                                onValueChange = { confirmPassword = it },
-                                textStyle = TextStyle(fontSize = 16.sp, color = textColor),
-                                cursorBrush = SolidColor(textColor),
-                                singleLine = true,
-                                visualTransformation = PasswordVisualTransformation(),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
-                }
-
                 if (errorMessage.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
@@ -352,13 +242,11 @@ fun CreateAccountScreen(
                     when {
                         name.isBlank() -> errorMessage = "Por favor, digite seu nome."
                         !validateDob(dob) -> errorMessage = "Data inválida ou você deve ter pelo menos 13 anos."
-                        password.length < 6 -> errorMessage = "A senha deve ter pelo menos 6 caracteres."
-                        password != confirmPassword -> errorMessage = "As senhas não coincidem."
                         else -> {
                             errorMessage = ""
                             val parts = dob.split("/")
                             val isoDob = if (parts.size == 3) "${parts[2]}-${parts[1]}-${parts[0]}" else dob
-                            onCreateAccountClick(name, isoDob, password)
+                            onCreateAccountClick(name, isoDob)
                         }
                     }
                 },

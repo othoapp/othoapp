@@ -67,7 +67,8 @@ fun RecentesScreen(
     chatMessagesMap: Map<String, List<ChatMessage>> = emptyMap(),
     userEmail: String = "",
     onBackClick: () -> Unit = {},
-    onChatClick: (ChatItem) -> Unit = {}
+    onChatClick: (ChatItem) -> Unit = {},
+    onChatDeleted: (String) -> Unit = {}
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedChat by remember { mutableStateOf<ChatItem?>(null) }
@@ -83,7 +84,18 @@ fun RecentesScreen(
         val newSessions = chatHistory.map { ch ->
             val memMsgs = chatMessagesMap[ch.id]
             val messagesToSave = if (!memMsgs.isNullOrEmpty()) {
-                memMsgs.map { m -> ChatMessageItem(isUser = m.isUser, text = m.text, imageUrl = m.imageUrl) }.toMutableList()
+                memMsgs.map { m -> 
+                    ChatMessageItem(
+                        isUser = m.isUser, 
+                        text = m.text, 
+                        imageUrl = m.imageUrl,
+                        imageBase64 = m.imageBase64,
+                        fileUrl = m.fileUrl,
+                        fileName = m.fileName,
+                        fileType = m.fileType,
+                        fileSize = m.fileSize
+                    ) 
+                }.toMutableList()
             } else {
                 (diskMap[ch.id] ?: emptyList()).toMutableList()
             }
@@ -104,7 +116,11 @@ fun RecentesScreen(
 
     val sortedAndFilteredChats = chatHistory
         .sortedByDescending { it.isPinned }
-        .filter { it.title.contains(searchQuery, ignoreCase = true) }
+        .filter { 
+            it.title != "Nova conversa" && 
+            it.title.isNotBlank() && 
+            it.title.contains(searchQuery, ignoreCase = true) 
+        }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -303,6 +319,7 @@ fun RecentesScreen(
                             selectedChat?.let { chat ->
                                 chatHistory.remove(chat)
                                 saveRecentesHistory()
+                                onChatDeleted(chat.id)
                                 scope.launch {
                                     ChatApiClient.deleteChat(chat.id)
                                 }

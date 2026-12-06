@@ -20,7 +20,8 @@ data class ChatRequest(
     val chatId: String? = null,
     val userEmail: String? = null,
     val aiId: String? = null,
-    val userToken: String? = null
+    val userToken: String? = null,
+    val language: String? = null
 )
 
 data class ChatResponse(
@@ -97,6 +98,19 @@ data class UpdateChatRequest(
     val userEmail: String? = null
 )
 
+data class TranscribeRequest(
+    val audioBase64: String,
+    val mimeType: String = "audio/3gp"
+)
+
+data class TranscribeResponse(
+    val text: String?
+)
+
+data class DeleteAccountRequest(
+    val email: String
+)
+
 data class AuthUser(
     val id: String?,
     val auth_user_id: String?,
@@ -164,6 +178,12 @@ interface OthoApiService {
 
     @POST("auth/update-profile")
     suspend fun updateProfile(@Body request: UpdateProfileRequest): AuthResponse
+
+    @POST("audio/transcribe")
+    suspend fun transcribeAudio(@Body request: TranscribeRequest): TranscribeResponse
+
+    @POST("auth/delete-account")
+    suspend fun deleteAccount(@Body request: DeleteAccountRequest): SimpleResponse
 }
 
 object RetrofitClient {
@@ -188,9 +208,9 @@ object RetrofitClient {
 }
 
 object ChatApiClient {
-    suspend fun sendChatMessage(userMessage: String, imageBase64: String? = null, chatId: String? = null, userEmail: String? = null, aiId: String? = null, userToken: String? = null): ChatResponse {
+    suspend fun sendChatMessage(userMessage: String, imageBase64: String? = null, chatId: String? = null, userEmail: String? = null, aiId: String? = null, userToken: String? = null, language: String? = null): ChatResponse {
         return withContext(Dispatchers.IO) {
-            val response = RetrofitClient.apiService.sendMessage(ChatRequest(userMessage, imageBase64, chatId, userEmail, aiId, userToken))
+            val response = RetrofitClient.apiService.sendMessage(ChatRequest(userMessage, imageBase64, chatId, userEmail, aiId, userToken, language))
             response
         }
     }
@@ -202,6 +222,17 @@ object ChatApiClient {
             throw IllegalStateException("Empty reply from server")
         }
         return replyText ?: "Imagem gerada com sucesso."
+    }
+
+    suspend fun transcribeAudioWithWhisper(audioBase64: String): String? {
+        return withContext(Dispatchers.IO) {
+            try {
+                val res = RetrofitClient.apiService.transcribeAudio(TranscribeRequest(audioBase64 = audioBase64))
+                res.text?.takeIf { it.isNotBlank() }
+            } catch (_: Exception) {
+                null
+            }
+        }
     }
 
     suspend fun getConversations(userEmail: String): List<ConversationDto> {
@@ -315,6 +346,17 @@ object AuthApiClient {
     suspend fun updateProfile(email: String, name: String? = null, birthDate: String? = null, avatarUrl: String? = null): AuthResponse {
         return withContext(Dispatchers.IO) {
             RetrofitClient.apiService.updateProfile(UpdateProfileRequest(email, name, birthDate, avatarUrl))
+        }
+    }
+
+    suspend fun deleteAccount(email: String): Boolean {
+        return withContext(Dispatchers.IO) {
+            try {
+                val res = RetrofitClient.apiService.deleteAccount(DeleteAccountRequest(email))
+                res.success
+            } catch (_: Exception) {
+                false
+            }
         }
     }
 }

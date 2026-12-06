@@ -43,12 +43,18 @@ import com.app.otho.ui.theme.OthoTheme
 fun LanguageScreen(
     modifier: Modifier = Modifier,
     isDarkTheme: Boolean = true,
+    currentLanguage: String = "pt",
+    onLanguageChange: (String) -> Unit = {},
     onBackClick: () -> Unit = {}
 ) {
-    var selectedLanguage by remember { mutableStateOf("Português (Brasil)") }
+    var selectedLangCode by remember { mutableStateOf(currentLanguage) }
     val context = LocalContext.current
 
-    val languages = listOf("Português (Brasil)", "English (US)", "Español")
+    val languageMap = mapOf(
+        "pt" to "Português (Brasil)",
+        "en" to "English (US)",
+        "es" to "Español"
+    )
 
     val bgColor = if (isDarkTheme) Color.Black else Color(0xFFF9FAFB)
     val cardColor = if (isDarkTheme) Color(0xFF141416) else Color.White
@@ -101,15 +107,17 @@ fun LanguageScreen(
                         .fillMaxWidth()
                         .padding(vertical = 8.dp)
                 ) {
-                    languages.forEach { lang ->
+                    languageMap.forEach { (code, label) ->
+                        val isSelected = selectedLangCode == code
                         LanguageOptionItem(
-                            text = lang,
-                            selected = selectedLanguage == lang,
+                            text = label,
+                            selected = isSelected,
                             textColor = textColor,
                             unselectedColor = subTextColor,
                             onClick = {
-                                selectedLanguage = lang
-                                Toast.makeText(context, "Idioma alterado para $lang", Toast.LENGTH_SHORT).show()
+                                selectedLangCode = code
+                                onLanguageChange(code)
+                                Toast.makeText(context, "Idioma alterado para $label", Toast.LENGTH_SHORT).show()
                             }
                         )
                     }

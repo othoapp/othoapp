@@ -29,10 +29,16 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.app.otho.network.ChatApiClient
 import com.app.otho.network.AuthApiClient
 import com.app.otho.data.ChatHistoryManager
+import com.app.otho.data.LibraryStorageManager
 import com.app.otho.data.ChatSessionItem
 import com.app.otho.data.ChatMessageItem
+import com.app.otho.data.LocalizationManager
+import com.app.otho.data.AppStrings
+import com.app.otho.data.LocalAppStrings
+import androidx.compose.runtime.CompositionLocalProvider
 import com.app.otho.ui.auth.AuthScreen
 import com.app.otho.ui.auth.EnterEmailScreen
+import com.app.otho.ui.auth.ConfirmEmailScreen
 import com.app.otho.ui.auth.EnterPasswordScreen
 import com.app.otho.ui.auth.CreateAccountScreen
 import com.app.otho.ui.auth.CompleteProfileScreen
@@ -56,6 +62,7 @@ import kotlinx.coroutines.withContext
 enum class AppScreen {
     AUTH_WELCOME,
     AUTH_ENTER_EMAIL,
+    AUTH_CONFIRM_EMAIL,
     AUTH_ENTER_PASSWORD,
     AUTH_CREATE_ACCOUNT,
     AUTH_COMPLETE_PROFILE,
@@ -85,18 +92,31 @@ class MainActivity : ComponentActivity() {
             val savedBirthDate = remember { prefs.getString("birth_date", "") ?: "" }
             val savedAvatarUrl = remember { prefs.getString("avatar_url", "") ?: "" }
 
+            val savedDarkTheme = remember { prefs.getBoolean("is_dark_theme", false) }
+            val savedLanguage = remember { LocalizationManager.getSavedLanguage(this@MainActivity) }
             val savedLocalChats = remember { ChatHistoryManager.loadLocalChats(this@MainActivity) }
-            var isDarkTheme by remember { mutableStateOf(false) }
-            var selectedTextSize by remember { mutableStateOf("Regular") }
-            var activeChatId by remember { mutableStateOf(savedLocalChats.firstOrNull()?.id ?: "1") }
+            var isDarkTheme by remember { mutableStateOf(savedDarkTheme) }
+            var currentLanguage by remember { mutableStateOf(savedLanguage) }
+
+            androidx.compose.runtime.LaunchedEffect(currentLanguage) {
+                val locale = when (currentLanguage) {
+                    "en" -> java.util.Locale.forLanguageTag("en")
+                    "es" -> java.util.Locale.forLanguageTag("es")
+                    else -> java.util.Locale.forLanguageTag("pt-BR")
+                }
+                java.util.Locale.setDefault(locale)
+            }
+            val initialNewChatId = remember { System.currentTimeMillis().toString() }
+            var activeChatId by remember { mutableStateOf(initialNewChatId) }
             val chatHistory = remember {
                 val list = mutableStateListOf<ChatItem>()
+                list.add(ChatItem(initialNewChatId, "Nova conversa"))
                 if (savedLocalChats.isNotEmpty()) {
                     for (c in savedLocalChats) {
-                        list.add(ChatItem(c.id, c.title, c.isPinned))
+                        if (c.title != "Nova conversa" && c.id != initialNewChatId) {
+                            list.add(ChatItem(c.id, c.title, c.isPinned))
+                        }
                     }
-                } else {
-                    list.add(ChatItem("1", "Nova conversa"))
                 }
                 list
             }
@@ -104,7 +124,16 @@ class MainActivity : ComponentActivity() {
                 val map = mutableStateMapOf<String, List<ChatMessage>>()
                 for (c in savedLocalChats) {
                     map[c.id] = c.messages.map { m ->
-                        ChatMessage(text = m.text, isUser = m.isUser, imageUrl = m.imageUrl)
+                        ChatMessage(
+                            text = m.text,
+                            isUser = m.isUser,
+                            imageUrl = m.imageUrl,
+                            imageBase64 = m.imageBase64,
+                            fileUrl = m.fileUrl,
+                            fileName = m.fileName,
+                            fileType = m.fileType,
+                            fileSize = m.fileSize
+                        )
                     }
                 }
                 map
@@ -119,30 +148,78 @@ class MainActivity : ComponentActivity() {
             var currentUserToken by remember { mutableStateOf("") }
             val coroutineScope = rememberCoroutineScope()
 
-            androidx.compose.runtime.LaunchedEffect(currentEmail) {
-                if (currentEmail.isNotBlank()) {
-                    val remoteConversations = ChatApiClient.getConversations(currentEmail)
-                    if (remoteConversations.isNotEmpty()) {
-                        chatHistory.clear()
-                        for (conv in remoteConversations) {
-                            chatHistory.add(ChatItem(conv.id, conv.title, conv.isPinned))
-                            val remoteMsgs = ChatApiClient.getMessages(conv.id)
-                            if (remoteMsgs.isNotEmpty()) {
-                                chatMessagesMap[conv.id] = remoteMsgs.map { m ->
-                                    ChatMessage(text = m.text ?: "", isUser = m.isUser, imageUrl = m.imageUrl)
-                                }
-                            }
-                        }
-                        if (activeChatId == "1" || !chatHistory.any { it.id == activeChatId }) {
-                            activeChatId = chatHistory.first().id
-                            activeChatMessages = chatMessagesMap[activeChatId] ?: emptyList()
-                        }
+            val onChatDeleted: (String) -> Unit = { deletedId ->
+                chatMessagesMap.remove(deletedId)
+                if (activeChatId == deletedId) {
+                    val nextChat = chatHistory.firstOrNull()
+                    if (nextChat != null) {
+                        activeChatId = nextChat.id
+                        activeChatMessages = chatMessagesMap[activeChatId] ?: emptyList()
+                    } else {
+                        val newId = System.currentTimeMillis().toString()
+                        chatHistory.add(0, ChatItem(newId, "Nova conversa"))
+                        activeChatId = newId
+                        activeChatMessages = emptyList()
                     }
                 }
             }
 
-            OthoTheme(darkTheme = isDarkTheme) {
-                when (currentScreen) {
+            fun startNewChatSession() {
+                val newId = System.currentTimeMillis().toString()
+                chatHistory.add(0, ChatItem(newId, "Nova conversa"))
+                activeChatId = newId
+                activeChatMessages = emptyList()
+            }
+
+            androidx.compose.runtime.LaunchedEffect(currentEmail) {
+                if (currentEmail.isNotBlank()) {
+                    try {
+                        val remoteConversations = ChatApiClient.getConversations(currentEmail)
+                        if (remoteConversations.isNotEmpty()) {
+                            for (conv in remoteConversations) {
+                                if (conv.title != "Nova conversa" && !chatHistory.any { it.id == conv.id }) {
+                                    chatHistory.add(ChatItem(conv.id, conv.title, conv.isPinned))
+                                    val remoteMsgs = ChatApiClient.getMessages(conv.id)
+                                    if (remoteMsgs.isNotEmpty()) {
+                                        chatMessagesMap[conv.id] = remoteMsgs.map { m ->
+                                            ChatMessage(text = m.text ?: "", isUser = m.isUser, imageUrl = m.imageUrl)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } catch (_: Exception) {}
+                }
+            }
+
+            androidx.compose.runtime.LaunchedEffect(chatHistory.size, chatMessagesMap.size) {
+                try {
+                    val currentSessions = chatHistory.map { ch ->
+                        ChatSessionItem(
+                            id = ch.id,
+                            title = ch.title,
+                            isPinned = ch.isPinned,
+                            messages = (chatMessagesMap[ch.id] ?: emptyList()).map { m ->
+                                ChatMessageItem(
+                                    isUser = m.isUser,
+                                    text = m.text,
+                                    imageUrl = m.imageUrl,
+                                    imageBase64 = m.imageBase64,
+                                    fileUrl = m.fileUrl,
+                                    fileName = m.fileName,
+                                    fileType = m.fileType,
+                                    fileSize = m.fileSize
+                                )
+                            }.toMutableList()
+                        )
+                    }
+                    LibraryStorageManager.syncChatFilesToLibrary(this@MainActivity, currentSessions)
+                } catch (_: Exception) {}
+            }
+
+            CompositionLocalProvider(LocalAppStrings provides AppStrings(currentLanguage)) {
+                OthoTheme(darkTheme = isDarkTheme) {
+                    when (currentScreen) {
                     AppScreen.AUTH_WELCOME -> {
                         AuthScreen(
                             isDarkTheme = isDarkTheme,
@@ -166,6 +243,7 @@ class MainActivity : ComponentActivity() {
                                                         if (currentBirthDate.isBlank()) {
                                                             currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
                                                         } else {
+                                                            startNewChatSession()
                                                             currentScreen = AppScreen.HOME
                                                         }
                                                     } else {
@@ -192,12 +270,40 @@ class MainActivity : ComponentActivity() {
                             onBackClick = { currentScreen = AppScreen.AUTH_WELCOME },
                             onContinueClick = { email ->
                                 currentEmail = email
+                                currentScreen = AppScreen.AUTH_CONFIRM_EMAIL
+                            }
+                        )
+                    }
+                    AppScreen.AUTH_CONFIRM_EMAIL -> {
+                        ConfirmEmailScreen(
+                            email = currentEmail,
+                            onBackClick = { currentScreen = AppScreen.AUTH_ENTER_EMAIL },
+                            onConfirmClick = { code ->
                                 coroutineScope.launch {
-                                    val exists = AuthApiClient.checkEmail(email)
-                                    if (exists) {
-                                        currentScreen = AppScreen.AUTH_ENTER_PASSWORD
-                                    } else {
-                                        currentScreen = AppScreen.AUTH_CREATE_ACCOUNT
+                                    try {
+                                        val exists = AuthApiClient.checkEmail(currentEmail)
+                                        if (exists) {
+                                            val res = AuthApiClient.loginUser(currentEmail)
+                                            if (res.success && res.user != null) {
+                                                currentUserName = res.user.name ?: currentEmail.substringBefore("@")
+                                                currentBirthDate = res.user.birth_date ?: ""
+                                                currentAvatarUrl = res.user.avatar_url ?: ""
+                                                currentUserToken = res.token ?: ""
+                                                saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
+                                                startNewChatSession()
+                                                currentScreen = AppScreen.HOME
+                                            } else {
+                                                withContext(Dispatchers.Main) {
+                                                    Toast.makeText(this@MainActivity, res.message ?: "Erro ao realizar login.", Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        } else {
+                                            currentScreen = AppScreen.AUTH_CREATE_ACCOUNT
+                                        }
+                                    } catch (e: Exception) {
+                                        withContext(Dispatchers.Main) {
+                                            Toast.makeText(this@MainActivity, "Erro de conexão com o servidor.", Toast.LENGTH_SHORT).show()
+                                        }
                                     }
                                 }
                             }
@@ -217,6 +323,7 @@ class MainActivity : ComponentActivity() {
                                             currentAvatarUrl = res.user.avatar_url ?: ""
                                             currentUserToken = res.token ?: ""
                                             saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
+                                            startNewChatSession()
                                             currentScreen = AppScreen.HOME
                                         } else {
                                             withContext(Dispatchers.Main) {
@@ -236,17 +343,18 @@ class MainActivity : ComponentActivity() {
                     AppScreen.AUTH_CREATE_ACCOUNT -> {
                         CreateAccountScreen(
                             email = currentEmail,
-                            onBackClick = { currentScreen = AppScreen.AUTH_ENTER_EMAIL },
-                            onCreateAccountClick = { name, birthDate, password ->
+                            onBackClick = { currentScreen = AppScreen.AUTH_CONFIRM_EMAIL },
+                            onCreateAccountClick = { name, birthDate ->
                                 coroutineScope.launch {
                                     try {
-                                        val res = AuthApiClient.registerUser(currentEmail, name, password, birthDate)
+                                        val res = AuthApiClient.registerUser(currentEmail, name, null, birthDate)
                                         if (res.success) {
                                             currentUserName = res.user?.name ?: name
                                             currentBirthDate = res.user?.birth_date ?: birthDate
                                             currentAvatarUrl = res.user?.avatar_url ?: ""
                                             currentUserToken = res.token ?: ""
                                             saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
+                                            startNewChatSession()
                                             currentScreen = AppScreen.HOME
                                         } else {
                                             withContext(Dispatchers.Main) {
@@ -276,6 +384,7 @@ class MainActivity : ComponentActivity() {
                                             currentAvatarUrl = res.user?.avatar_url ?: ""
                                             currentUserToken = res.token ?: ""
                                             saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
+                                            startNewChatSession()
                                             currentScreen = AppScreen.HOME
                                         } else {
                                             withContext(Dispatchers.Main) {
@@ -294,13 +403,26 @@ class MainActivity : ComponentActivity() {
                     AppScreen.HOME -> {
                         MainHomeScreen(
                             isDarkTheme = isDarkTheme,
-                            textSize = selectedTextSize,
                             initialMessages = activeChatMessages,
                             onMessagesChange = { newMessages ->
                                 if (newMessages.isNotEmpty()) {
                                     chatMessagesMap[activeChatId] = newMessages
-                                    val firstUserMsg = newMessages.firstOrNull { it.isUser }?.text ?: newMessages.first().text
-                                    val title = if (firstUserMsg.length > 28) firstUserMsg.substring(0, 25) + "..." else firstUserMsg
+                                    val firstUserMsgObj = newMessages.firstOrNull { it.isUser } ?: newMessages.first()
+                                    val rawText = firstUserMsgObj.text.trim()
+                                    val title = when {
+                                        rawText.isNotBlank() -> {
+                                            if (rawText.length > 28) rawText.substring(0, 25) + "..." else rawText
+                                        }
+                                        !firstUserMsgObj.imageBase64.isNullOrBlank() || !firstUserMsgObj.imageUrl.isNullOrBlank() -> {
+                                            "Imagem enviada"
+                                        }
+                                        !firstUserMsgObj.fileName.isNullOrBlank() -> {
+                                            firstUserMsgObj.fileName
+                                        }
+                                        else -> {
+                                            "Nova conversa"
+                                        }
+                                    }
                                     val item = chatHistory.find { it.id == activeChatId }
                                     if (item != null) {
                                         if (item.title == "Nova conversa" || item.title.isBlank()) {
@@ -315,7 +437,16 @@ class MainActivity : ComponentActivity() {
                                             title = ch.title,
                                             isPinned = ch.isPinned,
                                             messages = (chatMessagesMap[ch.id] ?: emptyList()).map { msg ->
-                                                ChatMessageItem(isUser = msg.isUser, text = msg.text, imageUrl = msg.imageUrl)
+                                                ChatMessageItem(
+                                                    isUser = msg.isUser,
+                                                    text = msg.text,
+                                                    imageUrl = msg.imageUrl,
+                                                    imageBase64 = msg.imageBase64,
+                                                    fileUrl = msg.fileUrl,
+                                                    fileName = msg.fileName,
+                                                    fileType = msg.fileType,
+                                                    fileSize = msg.fileSize
+                                                )
                                             }.toMutableList()
                                         )
                                     }
@@ -341,8 +472,16 @@ class MainActivity : ComponentActivity() {
                                 activeChatMessages = chatMessagesMap[chatItem.id] ?: emptyList()
                                 currentScreen = AppScreen.HOME
                             },
+                            onChatDeleted = onChatDeleted,
                             onSendMessage = { message, imageBase64 ->
-                                ChatApiClient.sendChatMessage(message, imageBase64, activeChatId, currentEmail, "otho_main")
+                                ChatApiClient.sendChatMessage(
+                                    userMessage = message,
+                                    imageBase64 = imageBase64,
+                                    chatId = activeChatId,
+                                    userEmail = currentEmail,
+                                    userToken = currentUserToken,
+                                    language = currentLanguage
+                                )
                             }
                         )
                     }
@@ -352,6 +491,7 @@ class MainActivity : ComponentActivity() {
                             userName = currentUserName,
                             userEmail = if (currentEmail.isNotEmpty()) currentEmail else "klebson@email.com",
                             avatarUrl = currentAvatarUrl.ifEmpty { null },
+                            currentLanguage = currentLanguage,
                             onBackClick = { currentScreen = AppScreen.HOME },
                             onEditClick = { currentScreen = AppScreen.EDIT_PROFILE },
                             onPremiumClick = { currentScreen = AppScreen.PREMIUM },
@@ -363,10 +503,11 @@ class MainActivity : ComponentActivity() {
                             onLogoutClick = {
                                 clearSession(this@MainActivity)
                                 currentEmail = ""
-                                currentUserName = ""
+                                currentUserName = "Klebson"
                                 currentBirthDate = ""
                                 currentAvatarUrl = ""
                                 currentScreen = AppScreen.AUTH_WELCOME
+                                Toast.makeText(this@MainActivity, "Você saiu da sua conta com sucesso.", Toast.LENGTH_SHORT).show()
                             }
                         )
                     }
@@ -377,6 +518,7 @@ class MainActivity : ComponentActivity() {
                             initialBirthDate = formatIsoToDisplay(currentBirthDate),
                             initialAvatarUrl = currentAvatarUrl.ifEmpty { null },
                             isDarkTheme = isDarkTheme,
+                            currentLanguage = currentLanguage,
                             onBackClick = { currentScreen = AppScreen.PROFILE },
                             onSaveClick = { newName, newBirthDate, newAvatarUri ->
                                 currentUserName = newName
@@ -408,9 +550,10 @@ class MainActivity : ComponentActivity() {
                     AppScreen.APPEARANCE -> {
                         AppearanceScreen(
                             isDarkTheme = isDarkTheme,
-                            selectedTextSize = selectedTextSize,
-                            onThemeChange = { isDarkTheme = it },
-                            onTextSizeChange = { selectedTextSize = it },
+                            onThemeChange = { dark ->
+                                isDarkTheme = dark
+                                prefs.edit().putBoolean("is_dark_theme", dark).apply()
+                            },
                             onBackClick = { currentScreen = AppScreen.PROFILE }
                         )
                     }
@@ -420,10 +563,36 @@ class MainActivity : ComponentActivity() {
                             onBackClick = { currentScreen = AppScreen.PROFILE },
                             onStorageClick = { currentScreen = AppScreen.STORAGE },
                             onClearHistory = {
-                                chatHistory.clear()
+                                coroutineScope.launch {
+                                    ChatHistoryManager.clearAllLocalChats(this@MainActivity)
+                                    chatHistory.clear()
+                                    chatMessagesMap.clear()
+                                    try { ChatApiClient.clearHistory(currentEmail) } catch (_: Exception) {}
+
+                                    val newId = System.currentTimeMillis().toString()
+                                    chatHistory.add(0, ChatItem(newId, "Nova conversa"))
+                                    activeChatId = newId
+                                    activeChatMessages = emptyList()
+
+                                    Toast.makeText(this@MainActivity, "Histórico de conversas limpo!", Toast.LENGTH_SHORT).show()
+                                }
                             },
                             onDeleteAccount = {
-                                currentScreen = AppScreen.AUTH_WELCOME
+                                coroutineScope.launch {
+                                    if (currentEmail.isNotBlank()) {
+                                        try { AuthApiClient.deleteAccount(currentEmail) } catch (_: Exception) {}
+                                    }
+                                    ChatHistoryManager.clearAllLocalChats(this@MainActivity)
+                                    LibraryStorageManager.saveFiles(this@MainActivity, emptyList())
+                                    chatHistory.clear()
+                                    chatMessagesMap.clear()
+                                    try { ChatApiClient.clearHistory(currentEmail) } catch (_: Exception) {}
+                                    currentEmail = ""
+                                    currentUserName = "Klebson"
+                                    clearSession(this@MainActivity)
+                                    currentScreen = AppScreen.AUTH_WELCOME
+                                    Toast.makeText(this@MainActivity, "Conta excluída com sucesso.", Toast.LENGTH_SHORT).show()
+                                }
                             }
                         )
                     }
@@ -431,12 +600,32 @@ class MainActivity : ComponentActivity() {
                         StorageScreen(
                             isDarkTheme = isDarkTheme,
                             userEmail = currentEmail,
-                            onBackClick = { currentScreen = AppScreen.DATA_CONTROL }
+                            onBackClick = { currentScreen = AppScreen.DATA_CONTROL },
+                            onFileDeleted = { fileUrl ->
+                                for ((chatId, msgs) in chatMessagesMap.entries.toList()) {
+                                    val updated = msgs.map { m ->
+                                        val img = m.imageBase64 ?: m.imageUrl
+                                        if (img == fileUrl || m.fileUrl == fileUrl) {
+                                            m.copy(imageUrl = null, imageBase64 = null, fileUrl = null, fileName = null, fileType = null, fileSize = null)
+                                        } else {
+                                            m
+                                        }
+                                    }
+                                    chatMessagesMap[chatId] = updated
+                                }
+                                activeChatMessages = chatMessagesMap[activeChatId] ?: emptyList()
+                            }
                         )
                     }
                     AppScreen.LANGUAGE -> {
                         LanguageScreen(
                             isDarkTheme = isDarkTheme,
+                            currentLanguage = currentLanguage,
+                            onLanguageChange = { langCode ->
+                                currentLanguage = langCode
+                                LocalizationManager.saveLanguage(this@MainActivity, langCode)
+                                Toast.makeText(this@MainActivity, "Idioma atualizado com sucesso", Toast.LENGTH_SHORT).show()
+                            },
                             onBackClick = { currentScreen = AppScreen.PROFILE }
                         )
                     }
@@ -457,7 +646,21 @@ class MainActivity : ComponentActivity() {
                         LibraryScreen(
                             isDarkTheme = isDarkTheme,
                             userEmail = currentEmail,
-                            onBackClick = { currentScreen = AppScreen.HOME }
+                            onBackClick = { currentScreen = AppScreen.HOME },
+                            onFileDeleted = { fileUrl ->
+                                for ((chatId, msgs) in chatMessagesMap.entries.toList()) {
+                                    val updated = msgs.map { m ->
+                                        val img = m.imageBase64 ?: m.imageUrl
+                                        if (img == fileUrl || m.fileUrl == fileUrl) {
+                                            m.copy(imageUrl = null, imageBase64 = null, fileUrl = null, fileName = null, fileType = null, fileSize = null)
+                                        } else {
+                                            m
+                                        }
+                                    }
+                                    chatMessagesMap[chatId] = updated
+                                }
+                                activeChatMessages = chatMessagesMap[activeChatId] ?: emptyList()
+                            }
                         )
                     }
                     AppScreen.RECENTES -> {
@@ -471,11 +674,13 @@ class MainActivity : ComponentActivity() {
                                 activeChatId = chatItem.id
                                 activeChatMessages = chatMessagesMap[chatItem.id] ?: emptyList()
                                 currentScreen = AppScreen.HOME
-                            }
+                            },
+                            onChatDeleted = onChatDeleted
                         )
                     }
                 }
             }
+          }
         }
     }
 }
@@ -553,7 +758,12 @@ private fun saveSession(context: android.content.Context, email: String, name: S
 
 private fun clearSession(context: android.content.Context) {
     val prefs = context.getSharedPreferences("otho_session", android.content.Context.MODE_PRIVATE)
-    prefs.edit().clear().apply()
+    prefs.edit()
+        .remove("email")
+        .remove("name")
+        .remove("birth_date")
+        .remove("avatar_url")
+        .apply()
 }
 
 private fun uriToBase64(context: android.content.Context, uri: android.net.Uri): String? {
