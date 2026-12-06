@@ -173,9 +173,20 @@ object LibraryStorageManager {
                 CoroutineScope(Dispatchers.IO).launch {
                     for (file in newlyAdded) {
                         try {
-                            val bytes = try {
+                            val b64 = try {
                                 if (file.fileUrl.startsWith("content://") || file.fileUrl.startsWith("file://")) {
-                                    context.contentResolver.openInputStream(android.net.Uri.parse(file.fileUrl))?.use { it.readBytes() }
+                                    val stream = context.contentResolver.openInputStream(android.net.Uri.parse(file.fileUrl))
+                                    val bytes = stream?.readBytes()
+                                    stream?.close()
+                                    if (bytes != null && bytes.isNotEmpty()) {
+                                        android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                                    } else {
+                                        null
+                                    }
+                                } else if (file.fileUrl.startsWith("data:")) {
+                                    file.fileUrl.substringAfter("base64,").trim()
+                                } else if (file.fileUrl.length > 100) {
+                                    file.fileUrl
                                 } else {
                                     null
                                 }
@@ -183,22 +194,16 @@ object LibraryStorageManager {
                                 null
                             }
 
-                            val b64 = if (bytes != null) {
-                                android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-                            } else if (file.fileUrl.startsWith("data:")) {
-                                file.fileUrl
-                            } else {
-                                android.util.Base64.encodeToString(file.fileUrl.toByteArray(), android.util.Base64.NO_WRAP)
+                            if (!b64.isNullOrBlank()) {
+                                com.app.otho.network.ChatApiClient.uploadLibraryFile(
+                                    userEmail = userEmail,
+                                    name = file.name,
+                                    fileType = file.fileType,
+                                    fileSize = file.fileSize,
+                                    fileBase64 = b64,
+                                    badgeText = file.badgeText
+                                )
                             }
-
-                            com.app.otho.network.ChatApiClient.uploadLibraryFile(
-                                userEmail = userEmail,
-                                name = file.name,
-                                fileType = file.fileType,
-                                fileSize = file.fileSize,
-                                fileBase64 = b64,
-                                badgeText = file.badgeText
-                            )
                         } catch (_: Exception) {}
                     }
                 }
