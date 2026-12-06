@@ -77,6 +77,7 @@ fun RecentesScreen(
     var newChatName by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val strings = com.app.otho.data.LocalAppStrings.current
 
     fun saveRecentesHistory() {
         val currentSaved = ChatHistoryManager.loadLocalChats(context)
@@ -117,9 +118,8 @@ fun RecentesScreen(
     val sortedAndFilteredChats = chatHistory
         .sortedByDescending { it.isPinned }
         .filter { 
-            it.title != "Nova conversa" && 
             it.title.isNotBlank() && 
-            it.title.contains(searchQuery, ignoreCase = true) 
+            (it.title.contains(searchQuery, ignoreCase = true) || (it.title == "Nova conversa" && strings.newChat.contains(searchQuery, ignoreCase = true)))
         }
 
     Scaffold(
@@ -240,7 +240,7 @@ fun RecentesScreen(
                             )
                             Spacer(modifier = Modifier.width(16.dp))
                             Text(
-                                text = chatItem.title,
+                                text = if (chatItem.title == "Nova conversa") strings.newChat else chatItem.title,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Normal,
                                 color = textColor

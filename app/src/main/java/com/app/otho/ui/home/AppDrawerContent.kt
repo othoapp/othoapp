@@ -248,7 +248,7 @@ fun AppDrawerContent(
 
                 Spacer(modifier = Modifier.height(24.dp))
 
-                val visibleChats = sortedChats.filter { it.title != "Nova conversa" && it.title.isNotBlank() }
+                val visibleChats = sortedChats.filter { it.title.isNotBlank() }
                 val drawerChats = visibleChats.take(9)
 
                 if (visibleChats.isNotEmpty()) {
@@ -300,7 +300,7 @@ fun AppDrawerContent(
                                     )
                                     Spacer(modifier = Modifier.width(16.dp))
                                     Text(
-                                        text = chatItem.title,
+                                        text = if (chatItem.title == "Nova conversa") strings.newChat else chatItem.title,
                                         fontSize = 15.sp,
                                         color = textColor,
                                         maxLines = 1,
