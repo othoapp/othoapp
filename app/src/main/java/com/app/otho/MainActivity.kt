@@ -263,7 +263,7 @@ class MainActivity : ComponentActivity() {
                             }.toMutableList()
                         )
                     }
-                    LibraryStorageManager.syncChatFilesToLibrary(this@MainActivity, currentSessions)
+                    LibraryStorageManager.syncChatFilesToLibrary(this@MainActivity, currentSessions, currentEmail)
                 } catch (_: Exception) {}
             }
 

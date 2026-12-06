@@ -3,6 +3,9 @@ package com.app.otho.data
 import android.content.Context
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 data class StoredLibraryFile(
     val id: String = java.util.UUID.randomUUID().toString(),
@@ -108,7 +111,7 @@ object LibraryStorageManager {
         }
     }
 
-    fun syncChatFilesToLibrary(context: Context, sessions: List<ChatSessionItem>) {
+    fun syncChatFilesToLibrary(context: Context, sessions: List<ChatSessionItem>, userEmail: String? = null) {
         val existing = loadFiles(context)
         val seenKeys = existing.map { file ->
             val norm = normalizeUrl(file.fileUrl)
@@ -117,6 +120,7 @@ object LibraryStorageManager {
 
         var changed = false
         val newList = existing.toMutableList()
+        val newlyAdded = mutableListOf<StoredLibraryFile>()
 
         for (session in sessions) {
             for (msg in session.messages) {
@@ -134,6 +138,7 @@ object LibraryStorageManager {
                             fileUrl = img
                         )
                         newList.add(0, newFile)
+                        newlyAdded.add(newFile)
                         seenKeys.add(key)
                         changed = true
                     }
@@ -154,6 +159,7 @@ object LibraryStorageManager {
                             badgeText = msg.fileType ?: "DOC"
                         )
                         newList.add(0, newFile)
+                        newlyAdded.add(newFile)
                         seenKeys.add(key)
                         changed = true
                     }
@@ -163,6 +169,23 @@ object LibraryStorageManager {
 
         if (changed) {
             saveFiles(context, newList)
+            if (!userEmail.isNullOrBlank() && newlyAdded.isNotEmpty()) {
+                CoroutineScope(Dispatchers.IO).launch {
+                    for (file in newlyAdded) {
+                        try {
+                            val b64 = if (file.fileUrl.startsWith("data:")) file.fileUrl else android.util.Base64.encodeToString(file.fileUrl.toByteArray(), android.util.Base64.NO_WRAP)
+                            com.app.otho.network.ChatApiClient.uploadLibraryFile(
+                                userEmail = userEmail,
+                                name = file.name,
+                                fileType = file.fileType,
+                                fileSize = file.fileSize,
+                                fileBase64 = b64,
+                                badgeText = file.badgeText
+                            )
+                        } catch (_: Exception) {}
+                    }
+                }
+            }
         }
     }
 }
