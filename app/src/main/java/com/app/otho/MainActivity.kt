@@ -544,10 +544,7 @@ class MainActivity : ComponentActivity() {
                             onLibraryClick = { currentScreen = AppScreen.LIBRARY },
                             onSeeAllChatsClick = { currentScreen = AppScreen.RECENTES },
                             onNewChatClick = {
-                                val newId = System.currentTimeMillis().toString()
-                                chatHistory.add(0, ChatItem(newId, "Nova conversa"))
-                                activeChatId = newId
-                                activeChatMessages = emptyList()
+                                startNewChatSession()
                             },
                             onChatItemClick = { chatItem ->
                                 activeChatId = chatItem.id
@@ -651,10 +648,7 @@ class MainActivity : ComponentActivity() {
                                     chatMessagesMap.clear()
                                     try { ChatApiClient.clearHistory(currentEmail) } catch (_: Exception) {}
 
-                                    val newId = System.currentTimeMillis().toString()
-                                    chatHistory.add(0, ChatItem(newId, "Nova conversa"))
-                                    activeChatId = newId
-                                    activeChatMessages = emptyList()
+                                    startNewChatSession()
 
                                     Toast.makeText(this@MainActivity, "Histórico de conversas limpo!", Toast.LENGTH_SHORT).show()
                                 }
