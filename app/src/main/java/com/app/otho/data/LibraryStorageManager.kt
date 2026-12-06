@@ -19,13 +19,36 @@ object LibraryStorageManager {
     private const val KEY_FILES = "stored_files"
     private val gson = Gson()
 
+    private fun normalizeUrl(url: String?): String {
+        if (url.isNullOrBlank()) return ""
+        return if (url.contains("base64,")) {
+            url.substringAfter("base64,").trim()
+        } else {
+            url.trim()
+        }
+    }
+
     fun loadFiles(context: Context): MutableList<StoredLibraryFile> {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val json = prefs.getString(KEY_FILES, null) ?: return mutableListOf()
         return try {
             val type = object : TypeToken<MutableList<StoredLibraryFile>>() {}.type
             val list: MutableList<StoredLibraryFile>? = gson.fromJson(json, type)
-            list ?: mutableListOf()
+            if (list.isNullOrEmpty()) return mutableListOf()
+
+            val seenKeys = mutableSetOf<String>()
+            val deduplicated = mutableListOf<StoredLibraryFile>()
+            for (file in list) {
+                val normUrl = normalizeUrl(file.fileUrl)
+                val key = if (normUrl.length > 30) normUrl.take(120) else if (file.fileUrl.isNotBlank()) file.fileUrl else file.name
+                if (seenKeys.add(key)) {
+                    deduplicated.add(file)
+                }
+            }
+            if (deduplicated.size != list.size) {
+                saveFiles(context, deduplicated)
+            }
+            deduplicated
         } catch (_: Exception) {
             mutableListOf()
         }
@@ -39,7 +62,12 @@ object LibraryStorageManager {
 
     fun addFile(context: Context, file: StoredLibraryFile) {
         val list = loadFiles(context)
-        list.removeAll { it.id == file.id || (file.fileUrl.isNotBlank() && it.fileUrl == file.fileUrl) || it.name == file.name }
+        val normFileUrl = normalizeUrl(file.fileUrl)
+        list.removeAll { 
+            it.id == file.id || 
+            (file.fileUrl.isNotBlank() && normalizeUrl(it.fileUrl) == normFileUrl) || 
+            it.name == file.name 
+        }
         list.add(0, file)
         saveFiles(context, list)
     }
@@ -82,17 +110,21 @@ object LibraryStorageManager {
 
     fun syncChatFilesToLibrary(context: Context, sessions: List<ChatSessionItem>) {
         val existing = loadFiles(context)
-        val mutableUrls = existing.map { it.fileUrl }.filter { it.isNotBlank() }.toMutableSet()
-        val mutableNames = existing.map { it.name }.toMutableSet()
-        var changed = false
+        val seenKeys = existing.map { file ->
+            val norm = normalizeUrl(file.fileUrl)
+            if (norm.length > 30) norm.take(120) else if (file.fileUrl.isNotBlank()) file.fileUrl else file.name
+        }.toMutableSet()
 
+        var changed = false
         val newList = existing.toMutableList()
 
         for (session in sessions) {
             for (msg in session.messages) {
                 val img = msg.imageBase64 ?: msg.imageUrl
                 if (!img.isNullOrBlank() && img.length > 50) {
-                    if (!mutableUrls.contains(img)) {
+                    val normImg = normalizeUrl(img)
+                    val key = if (normImg.length > 30) normImg.take(120) else img
+                    if (!seenKeys.contains(key)) {
                         val newFile = StoredLibraryFile(
                             id = "chat_img_${java.util.UUID.randomUUID()}",
                             name = "Imagem_${android.text.format.DateFormat.format("yyyyMMdd_HHmmss", msg.timestamp)}.png",
@@ -102,14 +134,16 @@ object LibraryStorageManager {
                             fileUrl = img
                         )
                         newList.add(0, newFile)
-                        mutableUrls.add(img)
+                        seenKeys.add(key)
                         changed = true
                     }
                 }
                 val fName = msg.fileName
                 val fUrl = msg.fileUrl
                 if (!fName.isNullOrBlank() && !fUrl.isNullOrBlank()) {
-                    if (!mutableUrls.contains(fUrl) && !mutableNames.contains(fName)) {
+                    val normUrl = normalizeUrl(fUrl)
+                    val key = if (normUrl.length > 30) normUrl.take(120) else fName
+                    if (!seenKeys.contains(key)) {
                         val newFile = StoredLibraryFile(
                             id = "chat_doc_${java.util.UUID.randomUUID()}",
                             name = fName,
@@ -120,8 +154,7 @@ object LibraryStorageManager {
                             badgeText = msg.fileType ?: "DOC"
                         )
                         newList.add(0, newFile)
-                        mutableUrls.add(fUrl)
-                        mutableNames.add(fName)
+                        seenKeys.add(key)
                         changed = true
                     }
                 }

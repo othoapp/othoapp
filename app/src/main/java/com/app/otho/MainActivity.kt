@@ -177,7 +177,32 @@ class MainActivity : ComponentActivity() {
                         val remoteConversations = ChatApiClient.getConversations(currentEmail)
                         if (remoteConversations.isNotEmpty()) {
                             for (conv in remoteConversations) {
-                                if (conv.title != "Nova conversa" && !chatHistory.any { it.id == conv.id }) {
+                                if (conv.title.isBlank() || conv.title == "Nova conversa") continue
+
+                                val existingIndex = chatHistory.indexOfFirst {
+                                    it.id == conv.id || (it.title.trim().lowercase() == conv.title.trim().lowercase())
+                                }
+
+                                if (existingIndex != -1) {
+                                    val existingItem = chatHistory[existingIndex]
+                                    val oldId = existingItem.id
+                                    chatHistory[existingIndex] = existingItem.copy(id = conv.id, isPinned = conv.isPinned)
+
+                                    val remoteMsgs = ChatApiClient.getMessages(conv.id)
+                                    if (remoteMsgs.isNotEmpty()) {
+                                        val mappedRemote = remoteMsgs.map { m ->
+                                            ChatMessage(text = m.text ?: "", isUser = m.isUser, imageUrl = m.imageUrl)
+                                        }
+                                        val localMsgs = chatMessagesMap.remove(oldId) ?: emptyList()
+                                        val combined = (localMsgs + mappedRemote).distinctBy { "${it.isUser}_${it.text.trim()}_${it.imageUrl ?: ""}" }
+                                        chatMessagesMap[conv.id] = combined
+                                    } else if (oldId != conv.id) {
+                                        val localMsgs = chatMessagesMap.remove(oldId)
+                                        if (localMsgs != null) {
+                                            chatMessagesMap[conv.id] = localMsgs
+                                        }
+                                    }
+                                } else {
                                     chatHistory.add(ChatItem(conv.id, conv.title, conv.isPinned))
                                     val remoteMsgs = ChatApiClient.getMessages(conv.id)
                                     if (remoteMsgs.isNotEmpty()) {
@@ -186,6 +211,24 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
+                            }
+
+                            val seenTitles = mutableSetOf<String>()
+                            val seenIds = mutableSetOf<String>()
+                            val uniqueChats = mutableListOf<ChatItem>()
+                            for (chat in chatHistory) {
+                                val cleanTitle = chat.title.trim().lowercase()
+                                if (chat.title == "Nova conversa") {
+                                    if (seenIds.add(chat.id)) uniqueChats.add(chat)
+                                } else {
+                                    if (seenIds.add(chat.id) && seenTitles.add(cleanTitle)) {
+                                        uniqueChats.add(chat)
+                                    }
+                                }
+                            }
+                            if (uniqueChats.size != chatHistory.size) {
+                                chatHistory.clear()
+                                chatHistory.addAll(uniqueChats)
                             }
                         }
                     } catch (_: Exception) {}

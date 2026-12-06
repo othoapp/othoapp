@@ -42,7 +42,32 @@ object ChatHistoryManager {
             if (!file.exists()) return emptyList()
             val json = file.readText()
             val type = object : TypeToken<List<ChatSessionItem>>() {}.type
-            gson.fromJson<List<ChatSessionItem>>(json, type) ?: emptyList()
+            val list: List<ChatSessionItem>? = gson.fromJson(json, type)
+            if (list.isNullOrEmpty()) return emptyList()
+
+            val seenIds = mutableSetOf<String>()
+            val seenTitles = mutableSetOf<String>()
+            val result = mutableListOf<ChatSessionItem>()
+
+            for (session in list) {
+                val cleanTitle = session.title.trim().lowercase()
+                val isDup = if (session.title == "Nova conversa") {
+                    !seenIds.add(session.id)
+                } else {
+                    !seenIds.add(session.id) || !seenTitles.add(cleanTitle)
+                }
+
+                if (!isDup) {
+                    val uniqueMsgs = session.messages.distinctBy { msg ->
+                        "${msg.isUser}_${msg.text.trim()}_${msg.imageUrl ?: ""}_${msg.imageBase64 ?: ""}_${msg.fileUrl ?: ""}"
+                    }.toMutableList()
+                    session.messages.clear()
+                    session.messages.addAll(uniqueMsgs)
+                    result.add(session)
+                }
+            }
+
+            result
         } catch (_: Exception) {
             emptyList()
         }
@@ -51,7 +76,29 @@ object ChatHistoryManager {
     fun saveLocalChats(context: Context, chats: List<ChatSessionItem>) {
         try {
             val file = getFile(context)
-            val json = gson.toJson(chats)
+            val seenIds = mutableSetOf<String>()
+            val seenTitles = mutableSetOf<String>()
+            val deduplicated = mutableListOf<ChatSessionItem>()
+
+            for (session in chats) {
+                val cleanTitle = session.title.trim().lowercase()
+                val isDup = if (session.title == "Nova conversa") {
+                    !seenIds.add(session.id)
+                } else {
+                    !seenIds.add(session.id) || !seenTitles.add(cleanTitle)
+                }
+
+                if (!isDup) {
+                    val uniqueMsgs = session.messages.distinctBy { msg ->
+                        "${msg.isUser}_${msg.text.trim()}_${msg.imageUrl ?: ""}_${msg.imageBase64 ?: ""}_${msg.fileUrl ?: ""}"
+                    }.toMutableList()
+                    session.messages.clear()
+                    session.messages.addAll(uniqueMsgs)
+                    deduplicated.add(session)
+                }
+            }
+
+            val json = gson.toJson(deduplicated)
             file.writeText(json)
         } catch (_: Exception) {}
     }
