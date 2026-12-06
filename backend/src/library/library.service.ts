@@ -1,40 +1,20 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as crypto from 'crypto';
-import { S3Client, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
 import { DatabaseService } from '../database/database.service';
+import { S3StorageService } from '../s3/s3.service';
 
 @Injectable()
 export class LibraryService {
   private readonly logger = new Logger(LibraryService.name);
 
-  constructor(private readonly databaseService: DatabaseService) {}
+  constructor(
+    private readonly databaseService: DatabaseService,
+    private readonly s3StorageService: S3StorageService,
+  ) {}
 
   private emailToUuid(email: string): string {
     const hash = crypto.createHash('md5').update(email || 'default@email.com').digest('hex');
     return `${hash.substring(0,8)}-${hash.substring(8,12)}-${hash.substring(12,16)}-${hash.substring(16,20)}-${hash.substring(20,32)}`;
-  }
-
-  private getS3Client(): { s3: S3Client; bucketName: string } | null {
-    const bucketName = process.env.AWS_S3_BUCKET_NAME || process.env.AWS_BUCKET_NAME || process.env.S3_BUCKET_NAME || '';
-    const accessKeyId = process.env.AWS_ACCESS_KEY_ID || process.env.AWS_KEY_ID || process.env.S3_ACCESS_KEY_ID || '';
-    const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY || process.env.AWS_SECRET_KEY || process.env.S3_SECRET_ACCESS_KEY || '';
-    const region = process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || 'us-east-1';
-    const endpoint = process.env.AWS_S3_ENDPOINT || process.env.S3_ENDPOINT || undefined;
-
-    if (!bucketName || !accessKeyId || !secretAccessKey) {
-      return null;
-    }
-
-    const s3 = new S3Client({
-      region,
-      credentials: {
-        accessKeyId,
-        secretAccessKey,
-      },
-      ...(endpoint ? { endpoint, forcePathStyle: true } : {}),
-    });
-
-    return { s3, bucketName };
   }
 
   private formatBytes(bytes: number): string {
@@ -110,28 +90,10 @@ export class LibraryService {
 
       let fileUrl = fileBase64.startsWith('data:') ? fileBase64 : `data:image/jpeg;base64,${fileBase64}`;
 
-      const s3Config = this.getS3Client();
-      if (s3Config) {
-        try {
-          const mimeType = this.getMimeType(fileType, name);
-          await s3Config.s3.send(
-            new PutObjectCommand({
-              Bucket: s3Config.bucketName,
-              Key: objectKey,
-              Body: buffer,
-              ContentType: mimeType,
-            })
-          );
-
-          const region = process.env.AWS_REGION || 'us-east-1';
-          fileUrl = process.env.AWS_S3_PUBLIC_URL
-            ? `${process.env.AWS_S3_PUBLIC_URL}/${objectKey}`
-            : `https://${s3Config.bucketName}.s3.${region}.amazonaws.com/${objectKey}`;
-
-          this.logger.log(`Arquivo enviado para AWS S3 (${s3Config.bucketName}): ${objectKey}`);
-        } catch (s3Err: any) {
-          this.logger.error(`Erro no upload AWS S3: ${s3Err.message}`);
-        }
+      const mimeType = this.getMimeType(fileType, name);
+      const s3Url = await this.s3StorageService.uploadBuffer(buffer, objectKey, mimeType);
+      if (s3Url) {
+        fileUrl = s3Url;
       }
 
       await this.databaseService.query(`
@@ -192,20 +154,7 @@ export class LibraryService {
       if (res.rows.length > 0) {
         const objectKey = res.rows[0].object_key;
         if (objectKey) {
-          const s3Config = this.getS3Client();
-          if (s3Config) {
-            try {
-              await s3Config.s3.send(
-                new DeleteObjectCommand({
-                  Bucket: s3Config.bucketName,
-                  Key: objectKey,
-                })
-              );
-              this.logger.log(`Arquivo removido do AWS S3 (${s3Config.bucketName}): ${objectKey}`);
-            } catch (s3Err: any) {
-              this.logger.error(`Erro ao remover do S3: ${s3Err.message}`);
-            }
-          }
+          await this.s3StorageService.deleteObject(objectKey);
         }
       }
 

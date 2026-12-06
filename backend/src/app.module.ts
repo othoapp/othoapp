@@ -6,9 +6,10 @@ import { DatabaseModule } from './database/database.module';
 import { AuthModule } from './auth/auth.module';
 import { SupabaseModule } from './supabase/supabase.module';
 import { LibraryModule } from './library/library.module';
+import { S3Module } from './s3/s3.module';
 
 @Module({
-  imports: [DatabaseModule, SupabaseModule, AuthModule, ChatModule, LibraryModule],
+  imports: [DatabaseModule, SupabaseModule, AuthModule, ChatModule, LibraryModule, S3Module],
   controllers: [AppController],
   providers: [AppService],
 })
