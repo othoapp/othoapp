@@ -151,6 +151,12 @@ class MainActivity : ComponentActivity() {
             val coroutineScope = rememberCoroutineScope()
 
             fun startNewChatSession() {
+                val currentMessages = chatMessagesMap[activeChatId] ?: emptyList()
+                val currentChat = chatHistory.find { it.id == activeChatId }
+                if (currentChat != null && currentChat.title == "Nova conversa" && currentMessages.isEmpty()) {
+                    return
+                }
+
                 val existingEmpty = chatHistory.firstOrNull { it.title == "Nova conversa" && (chatMessagesMap[it.id].isNullOrEmpty()) }
                 if (existingEmpty != null) {
                     activeChatId = existingEmpty.id
@@ -160,6 +166,12 @@ class MainActivity : ComponentActivity() {
                     chatHistory.add(0, ChatItem(newId, "Nova conversa"))
                     activeChatId = newId
                     activeChatMessages = emptyList()
+                }
+
+                val emptyNovaChats = chatHistory.filter { it.title == "Nova conversa" && chatMessagesMap[it.id].isNullOrEmpty() }
+                if (emptyNovaChats.size > 1) {
+                    val keepId = activeChatId
+                    chatHistory.removeAll { it.title == "Nova conversa" && chatMessagesMap[it.id].isNullOrEmpty() && it.id != keepId }
                 }
             }
 
