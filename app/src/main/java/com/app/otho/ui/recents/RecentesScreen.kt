@@ -118,8 +118,9 @@ fun RecentesScreen(
     val sortedAndFilteredChats = chatHistory
         .sortedByDescending { it.isPinned }
         .filter { 
+            it.title != "Nova conversa" && 
             it.title.isNotBlank() && 
-            (it.title.contains(searchQuery, ignoreCase = true) || (it.title == "Nova conversa" && strings.newChat.contains(searchQuery, ignoreCase = true)))
+            it.title.contains(searchQuery, ignoreCase = true) 
         }
 
     Scaffold(
