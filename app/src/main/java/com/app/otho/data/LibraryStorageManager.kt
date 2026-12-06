@@ -173,7 +173,24 @@ object LibraryStorageManager {
                 CoroutineScope(Dispatchers.IO).launch {
                     for (file in newlyAdded) {
                         try {
-                            val b64 = if (file.fileUrl.startsWith("data:")) file.fileUrl else android.util.Base64.encodeToString(file.fileUrl.toByteArray(), android.util.Base64.NO_WRAP)
+                            val bytes = try {
+                                if (file.fileUrl.startsWith("content://") || file.fileUrl.startsWith("file://")) {
+                                    context.contentResolver.openInputStream(android.net.Uri.parse(file.fileUrl))?.use { it.readBytes() }
+                                } else {
+                                    null
+                                }
+                            } catch (_: Exception) {
+                                null
+                            }
+
+                            val b64 = if (bytes != null) {
+                                android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                            } else if (file.fileUrl.startsWith("data:")) {
+                                file.fileUrl
+                            } else {
+                                android.util.Base64.encodeToString(file.fileUrl.toByteArray(), android.util.Base64.NO_WRAP)
+                            }
+
                             com.app.otho.network.ChatApiClient.uploadLibraryFile(
                                 userEmail = userEmail,
                                 name = file.name,
