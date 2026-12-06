@@ -110,10 +110,12 @@ class MainActivity : ComponentActivity() {
             var activeChatId by remember { mutableStateOf(initialNewChatId) }
             val chatHistory = remember {
                 val list = mutableStateListOf<ChatItem>()
-                list.add(ChatItem(initialNewChatId, "Nova conversa"))
+                val emptyNova = savedLocalChats.find { it.title == "Nova conversa" && it.messages.isEmpty() }
+                val startId = emptyNova?.id ?: initialNewChatId
+                list.add(ChatItem(startId, "Nova conversa"))
                 if (savedLocalChats.isNotEmpty()) {
                     for (c in savedLocalChats) {
-                        if (c.title != "Nova conversa" && c.id != initialNewChatId) {
+                        if (c.id != startId && c.id != initialNewChatId) {
                             list.add(ChatItem(c.id, c.title, c.isPinned))
                         }
                     }
@@ -148,6 +150,19 @@ class MainActivity : ComponentActivity() {
             var currentUserToken by remember { mutableStateOf("") }
             val coroutineScope = rememberCoroutineScope()
 
+            fun startNewChatSession() {
+                val existingEmpty = chatHistory.firstOrNull { it.title == "Nova conversa" && (chatMessagesMap[it.id].isNullOrEmpty()) }
+                if (existingEmpty != null) {
+                    activeChatId = existingEmpty.id
+                    activeChatMessages = chatMessagesMap[existingEmpty.id] ?: emptyList()
+                } else {
+                    val newId = System.currentTimeMillis().toString()
+                    chatHistory.add(0, ChatItem(newId, "Nova conversa"))
+                    activeChatId = newId
+                    activeChatMessages = emptyList()
+                }
+            }
+
             val onChatDeleted: (String) -> Unit = { deletedId ->
                 chatMessagesMap.remove(deletedId)
                 if (activeChatId == deletedId) {
@@ -156,19 +171,9 @@ class MainActivity : ComponentActivity() {
                         activeChatId = nextChat.id
                         activeChatMessages = chatMessagesMap[activeChatId] ?: emptyList()
                     } else {
-                        val newId = System.currentTimeMillis().toString()
-                        chatHistory.add(0, ChatItem(newId, "Nova conversa"))
-                        activeChatId = newId
-                        activeChatMessages = emptyList()
+                        startNewChatSession()
                     }
                 }
-            }
-
-            fun startNewChatSession() {
-                val newId = System.currentTimeMillis().toString()
-                chatHistory.add(0, ChatItem(newId, "Nova conversa"))
-                activeChatId = newId
-                activeChatMessages = emptyList()
             }
 
             androidx.compose.runtime.LaunchedEffect(currentEmail) {
