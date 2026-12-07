@@ -98,7 +98,7 @@ export class ChatService {
     let openRouterMessages: any[] = [
       {
         role: 'system',
-        content: 'Você é o Otho, um assistente de IA extremamente inteligente, amigável e direto. Responda em português de forma clara e útil. Você tem acesso ao histórico completo da conversa e a todas as imagens enviadas anteriormente pelo usuário.'
+        content: 'Você é o Otho, um assistente de IA extremamente inteligente, amigável e direto. IMPORTANTE: Você DEVE identificar o idioma da mensagem do usuário e responder SEMPRE EXATAMENTE NO MESMO IDIOMA em que o usuário escreveu (por exemplo, se o usuário escrever em inglês, responda em inglês; se em espanhol, responda em espanhol; se em português, responda em português; e assim por diante para qualquer idioma). Você tem acesso ao histórico completo da conversa e a todas as imagens enviadas anteriormente pelo usuário.'
       }
     ];
 
@@ -621,7 +621,7 @@ export class ChatService {
             messages: [
               {
                 role: 'system',
-                content: 'Você é o Otho, um assistente de IA extremamente inteligente, amigável e direto. Responda em português de forma clara e útil.'
+                content: 'Você é o Otho, um assistente de IA extremamente inteligente, amigável e direto. IMPORTANTE: Responda SEMPRE no mesmo idioma em que o usuário escreveu a mensagem.'
               },
               {
                 role: 'user',
