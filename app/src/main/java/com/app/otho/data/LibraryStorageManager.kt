@@ -182,46 +182,6 @@ object LibraryStorageManager {
 
         if (changed) {
             saveFiles(context, newList)
-            if (!userEmail.isNullOrBlank() && newlyAdded.isNotEmpty()) {
-                CoroutineScope(Dispatchers.IO).launch {
-                    for (file in newlyAdded) {
-                        try {
-                            val b64 = try {
-                                if (file.fileUrl.startsWith("content://") || file.fileUrl.startsWith("file://")) {
-                                    val stream = context.contentResolver.openInputStream(android.net.Uri.parse(file.fileUrl))
-                                    val bytes = stream?.readBytes()
-                                    stream?.close()
-                                    if (bytes != null && bytes.isNotEmpty()) {
-                                        android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-                                    } else {
-                                        null
-                                    }
-                                } else if (file.fileUrl.startsWith("data:")) {
-                                    file.fileUrl.substringAfter("base64,").trim()
-                                } else if (file.fileUrl.length > 100) {
-                                    file.fileUrl
-                                } else {
-                                    null
-                                }
-                            } catch (_: Exception) {
-                                null
-                            }
-
-                            val cleanB64 = com.app.otho.network.sanitizeBase64(b64)
-                            if (!cleanB64.isNullOrBlank()) {
-                                com.app.otho.network.ChatApiClient.uploadLibraryFile(
-                                    userEmail = userEmail,
-                                    name = file.name,
-                                    fileType = file.fileType,
-                                    fileSize = file.fileSize,
-                                    fileBase64 = cleanB64,
-                                    badgeText = file.badgeText
-                                )
-                            }
-                        } catch (_: Exception) {}
-                    }
-                }
-            }
         }
     }
 }
