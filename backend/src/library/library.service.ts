@@ -81,10 +81,25 @@ export class LibraryService {
         [userId]
       );
 
-      return res.rows.map(r => ({
-        ...r,
-        fileSize: this.formatBytes(Number(r.fileSize || 0))
-      }));
+      const files = [];
+      for (const r of res.rows) {
+        let displayUrl = r.fileUrl;
+        const objectKey = r.storageKey;
+        if (objectKey && (!r.fileUrl || r.fileUrl.includes('.r2.cloudflarestorage.com'))) {
+          try {
+            const signed = await this.s3StorageService.getSignedUrlForObject(objectKey, 86400);
+            if (signed) {
+              displayUrl = signed;
+            }
+          } catch (_e) {}
+        }
+        files.push({
+          ...r,
+          fileUrl: displayUrl || r.fileUrl,
+          fileSize: this.formatBytes(Number(r.fileSize || 0))
+        });
+      }
+      return files;
     } catch (err: any) {
       this.logger.error(`Erro ao buscar arquivos da biblioteca no Neon: ${err.message}`);
       return [];
@@ -127,6 +142,15 @@ export class LibraryService {
 
     await this.ensureTableMigrated();
 
+    // Generate signed URL for immediate display in app
+    let displayUrl = s3Url;
+    try {
+      const signed = await this.s3StorageService.getSignedUrlForObject(objectKey, 86400);
+      if (signed) {
+        displayUrl = signed;
+      }
+    } catch (_e) {}
+
     // 2. Save metadata in Neon PostgreSQL
     const res = await this.databaseService.query(
       `INSERT INTO library_files (user_id, folder_id, file_name, file_type, file_size, file_url, object_key, badge_text)
@@ -139,7 +163,7 @@ export class LibraryService {
     this.logger.log(`File successfully uploaded and recorded in Neon: ${row.name} (Key: ${objectKey})`);
     return {
       ...row,
-      fileUrl: s3Url,
+      fileUrl: displayUrl,
       fileSize: this.formatBytes(buffer.length)
     };
   }

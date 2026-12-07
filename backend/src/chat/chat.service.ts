@@ -230,10 +230,10 @@ export class ChatService {
         );
         this.logger.log(`Conversa ${activeChatId} atualizada com resposta da IA no Neon.`);
 
-        const targetMediaUrl = responseData.imageUrl || responseData.fileUrl || (s3UserImgUrl && !s3UserImgUrl.startsWith('data:') ? s3UserImgUrl : null);
-        if (userEmail && targetMediaUrl && !targetMediaUrl.startsWith('data:')) {
-          const objectKey = targetMediaUrl.includes('.r2.cloudflarestorage.com/')
-            ? targetMediaUrl.split('.r2.cloudflarestorage.com/')[1]
+        const aiMediaUrl = responseData.imageUrl || responseData.fileUrl;
+        if (userEmail && aiMediaUrl && !aiMediaUrl.startsWith('data:')) {
+          const objectKey = aiMediaUrl.includes('.r2.cloudflarestorage.com/')
+            ? aiMediaUrl.split('.r2.cloudflarestorage.com/')[1]
             : `chat/assets/${userId}/${Date.now()}_asset`;
 
           await this.databaseService.query(`
@@ -250,21 +250,20 @@ export class ChatService {
               created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
             );
           `);
-          await this.databaseService.query(`ALTER TABLE library_files ALTER COLUMN object_key DROP NOT NULL;`).catch(() => {});
 
           await this.databaseService.query(
             `INSERT INTO library_files (user_id, file_name, file_type, file_size, file_url, object_key)
              VALUES ($1, $2, $3, $4, $5, $6)`,
             [
               userId,
-              responseData.fileName || `Asset_${Date.now()}.png`,
+              responseData.fileName || `Asset_${Date.now()}.${responseData.imageUrl ? 'png' : 'pdf'}`,
               responseData.fileType || (responseData.imageUrl ? 'IMAGE' : 'PDF'),
               1024 * 1024,
-              targetMediaUrl,
+              aiMediaUrl,
               objectKey
             ]
           );
-          this.logger.log(`Asset successfully recorded in library_files: ${objectKey}`);
+          this.logger.log(`AI Asset successfully recorded in library_files: ${objectKey}`);
         }
       } catch (dbErr: any) {
         this.logger.error(`Erro ao salvar resposta da IA no Neon: ${dbErr.message}`);
