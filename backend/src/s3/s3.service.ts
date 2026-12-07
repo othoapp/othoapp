@@ -70,8 +70,24 @@ export class S3StorageService {
       this.initClient();
     }
     if (!this.s3Client) {
-      throw new Error('S3Client não inicializado. Verifique se as variáveis R2_ACCOUNT_ID, R2_ACCESS_KEY_ID e R2_SECRET_ACCESS_KEY estão ativas no Render.');
+      throw new Error('S3Client não inicializado. Verifique se as variáveis R2_ACCOUNT_ID, R2_ACCESS_KEY_ID e R2_SECRET_ACCESS_KEY estão configuradas corretamente no Render.');
     }
+  }
+
+  private cleanObjectKey(key: string): string {
+    if (!key) return '';
+    let clean = key.trim();
+    if (clean.includes('.r2.cloudflarestorage.com/')) {
+      clean = clean.split('.r2.cloudflarestorage.com/')[1];
+    } else if (clean.includes('.r2.dev/')) {
+      clean = clean.split('.r2.dev/')[1];
+    } else if (clean.startsWith('http://') || clean.startsWith('https://')) {
+      const parts = clean.split('/');
+      if (parts.length > 3) {
+        clean = parts.slice(3).join('/');
+      }
+    }
+    return clean.replace(/^\/+/, '');
   }
 
   public async uploadBuffer(buffer: Buffer, objectKey: string, contentType: string = 'application/octet-stream'): Promise<string> {
@@ -82,7 +98,7 @@ export class S3StorageService {
     }
 
     const cleanBucket = (this.bucketName || 'otho-storage').trim();
-    const cleanKey = (objectKey || '').trim().replace(/^\/+/, '');
+    const cleanKey = this.cleanObjectKey(objectKey);
     const type = (contentType || 'application/octet-stream').trim();
 
     if (!cleanBucket || !cleanKey) {
@@ -148,16 +164,18 @@ export class S3StorageService {
 
   public async deleteObject(objectKey: string): Promise<boolean> {
     this.ensureClient();
-    if (!objectKey) return false;
+    const cleanKey = this.cleanObjectKey(objectKey);
+    if (!cleanKey) return false;
 
     try {
+      this.logger.log(`Deleting object from Cloudflare R2 -> Bucket: "${this.bucketName}", Key: "${cleanKey}"`);
       await this.s3Client!.send(
         new DeleteObjectCommand({
           Bucket: (this.bucketName || 'otho-storage').trim(),
-          Key: objectKey.trim().replace(/^\/+/, ''),
+          Key: cleanKey,
         })
       );
-      this.logger.log(`Object deleted from Cloudflare R2: ${objectKey}`);
+      this.logger.log(`Object successfully deleted from Cloudflare R2: ${cleanKey}`);
       return true;
     } catch (err: any) {
       this.logger.error(`Error deleting object from Cloudflare R2 (${objectKey}): code=${err.name || err.Code}, message=${err.message}`);
@@ -167,12 +185,13 @@ export class S3StorageService {
 
   public async objectExists(objectKey: string): Promise<boolean> {
     this.ensureClient();
-    if (!objectKey) return false;
+    const cleanKey = this.cleanObjectKey(objectKey);
+    if (!cleanKey) return false;
     try {
       await this.s3Client!.send(
         new HeadObjectCommand({
           Bucket: (this.bucketName || 'otho-storage').trim(),
-          Key: objectKey.trim().replace(/^\/+/, ''),
+          Key: cleanKey,
         })
       );
       return true;
@@ -183,11 +202,12 @@ export class S3StorageService {
 
   public async getSignedUrlForObject(objectKey: string, expiresInSeconds: number = 3600): Promise<string | null> {
     this.ensureClient();
-    if (!objectKey) return null;
+    const cleanKey = this.cleanObjectKey(objectKey);
+    if (!cleanKey) return null;
     try {
       const command = new GetObjectCommand({
         Bucket: (this.bucketName || 'otho-storage').trim(),
-        Key: objectKey.trim().replace(/^\/+/, ''),
+        Key: cleanKey,
       });
       const url = await getSignedUrl(this.s3Client!, command, { expiresIn: expiresInSeconds });
       return url;
