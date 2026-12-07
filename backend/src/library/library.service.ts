@@ -169,38 +169,54 @@ export class LibraryService {
   }
 
   async deleteFile(id: string) {
+    return this.deleteFileAdvanced(id);
+  }
+
+  async deleteFileAdvanced(identifier: string) {
     try {
       await this.ensureTableMigrated();
+      if (!identifier) return { success: false };
 
-      const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-      let res: any;
-      if (uuidRegex.test(id)) {
-        res = await this.databaseService.query(
-          `SELECT object_key FROM library_files WHERE id = $1`,
-          [id]
-        );
+      const decodedId = decodeURIComponent(identifier);
+
+      let extractedKey = '';
+      if (decodedId.includes('.r2.cloudflarestorage.com/')) {
+        extractedKey = decodedId.split('.r2.cloudflarestorage.com/')[1].split('?')[0];
+      } else if (decodedId.includes('.r2.dev/')) {
+        extractedKey = decodedId.split('.r2.dev/')[1].split('?')[0];
+      } else if (decodedId.startsWith('http://') || decodedId.startsWith('https://')) {
+        const parts = decodedId.split('/');
+        if (parts.length > 3) {
+          extractedKey = parts.slice(3).join('/').split('?')[0];
+        }
       } else {
-        res = await this.databaseService.query(
-          `SELECT object_key FROM library_files WHERE id::text = $1 OR object_key = $1 OR file_url = $1`,
-          [id]
-        );
+        extractedKey = decodedId;
       }
+
+      const res = await this.databaseService.query(
+        `SELECT object_key FROM library_files WHERE id::text = $1 OR object_key = $1 OR file_url = $1 OR object_key = $2 OR file_url = $2`,
+        [decodedId, extractedKey]
+      );
+
+      const keysToDelete = new Set<string>();
+      if (extractedKey) keysToDelete.add(extractedKey);
 
       for (const row of res.rows) {
         if (row.object_key) {
-          await this.s3StorageService.deleteObject(row.object_key);
+          keysToDelete.add(row.object_key);
         }
       }
 
-      // Also delete by object_key directly in case id passed was object_key
-      await this.s3StorageService.deleteObject(id);
-
-      if (uuidRegex.test(id)) {
-        await this.databaseService.query(`DELETE FROM library_files WHERE id = $1`, [id]);
-      } else {
-        await this.databaseService.query(`DELETE FROM library_files WHERE id::text = $1 OR object_key = $1 OR file_url = $1`, [id]);
+      for (const key of keysToDelete) {
+        if (key) {
+          await this.s3StorageService.deleteObject(key);
+        }
       }
-      await this.databaseService.query(`DELETE FROM library_files WHERE object_key = $1`, [id]);
+
+      await this.databaseService.query(
+        `DELETE FROM library_files WHERE id::text = $1 OR object_key = $1 OR file_url = $1 OR object_key = $2 OR file_url = $2`,
+        [decodedId, extractedKey]
+      );
 
       return { success: true };
     } catch (err: any) {

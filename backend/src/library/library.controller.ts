@@ -23,8 +23,8 @@ export class LibraryController {
     return await this.libraryService.uploadFile(userEmail, name, fileType, fileSize, fileBase64, folderId, badgeText);
   }
 
-  @Delete('files/:id')
+  @Delete('files/:id(*)')
   async deleteFile(@Param('id') id: string) {
-    return await this.libraryService.deleteFile(id);
+    return await this.libraryService.deleteFileAdvanced(id);
   }
 }
