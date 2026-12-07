@@ -186,18 +186,21 @@ export class LibraryService {
         );
       }
 
-      if (res.rows.length > 0) {
-        const objectKey = res.rows[0].object_key;
-        if (objectKey) {
-          await this.s3StorageService.deleteObject(objectKey);
+      for (const row of res.rows) {
+        if (row.object_key) {
+          await this.s3StorageService.deleteObject(row.object_key);
         }
       }
+
+      // Also delete by object_key directly in case id passed was object_key
+      await this.s3StorageService.deleteObject(id);
 
       if (uuidRegex.test(id)) {
         await this.databaseService.query(`DELETE FROM library_files WHERE id = $1`, [id]);
       } else {
         await this.databaseService.query(`DELETE FROM library_files WHERE id::text = $1 OR object_key = $1 OR file_url = $1`, [id]);
       }
+      await this.databaseService.query(`DELETE FROM library_files WHERE object_key = $1`, [id]);
 
       return { success: true };
     } catch (err: any) {
