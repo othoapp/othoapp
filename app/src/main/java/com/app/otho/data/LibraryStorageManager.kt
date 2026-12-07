@@ -124,44 +124,57 @@ object LibraryStorageManager {
 
         for (session in sessions) {
             for (msg in session.messages) {
-                val img = msg.imageBase64 ?: msg.imageUrl
-                if (!img.isNullOrBlank() && img.length > 50) {
-                    val normImg = normalizeUrl(img)
-                    val key = if (normImg.length > 30) normImg.take(120) else img
+                val fName = msg.fileName
+                val fUrl = msg.fileUrl
+                val hasDoc = !fName.isNullOrBlank() && !fUrl.isNullOrBlank()
+
+                if (hasDoc) {
+                    val safeName = fName!!
+                    val safeUrl = fUrl!!
+                    val normUrl = normalizeUrl(safeUrl)
+                    val key = if (normUrl.length > 30) normUrl.take(120) else safeName
                     if (!seenKeys.contains(key)) {
+                        val ext = safeName.substringAfterLast('.', "").uppercase()
+                        val calculatedType = when {
+                            ext in listOf("PNG", "JPG", "JPEG", "WEBP") -> "IMAGE"
+                            ext == "PDF" -> "PDF"
+                            ext in listOf("XLS", "XLSX") -> "EXCEL"
+                            ext in listOf("PPT", "PPTX") -> "PPT"
+                            else -> msg.fileType ?: "PDF"
+                        }
                         val newFile = StoredLibraryFile(
-                            id = "chat_img_${java.util.UUID.randomUUID()}",
-                            name = "Imagem_${android.text.format.DateFormat.format("yyyyMMdd_HHmmss", msg.timestamp)}.png",
-                            fileSize = "1.2 MB",
-                            fileType = "IMAGE",
+                            id = "chat_doc_${java.util.UUID.randomUUID()}",
+                            name = safeName,
+                            fileSize = msg.fileSize ?: "1.5 MB",
+                            fileType = calculatedType,
                             date = android.text.format.DateFormat.format("dd/MM/yyyy", msg.timestamp).toString(),
-                            fileUrl = img
+                            fileUrl = safeUrl,
+                            badgeText = calculatedType
                         )
                         newList.add(0, newFile)
                         newlyAdded.add(newFile)
                         seenKeys.add(key)
                         changed = true
                     }
-                }
-                val fName = msg.fileName
-                val fUrl = msg.fileUrl
-                if (!fName.isNullOrBlank() && !fUrl.isNullOrBlank()) {
-                    val normUrl = normalizeUrl(fUrl)
-                    val key = if (normUrl.length > 30) normUrl.take(120) else fName
-                    if (!seenKeys.contains(key)) {
-                        val newFile = StoredLibraryFile(
-                            id = "chat_doc_${java.util.UUID.randomUUID()}",
-                            name = fName,
-                            fileSize = msg.fileSize ?: "1.5 MB",
-                            fileType = msg.fileType ?: "PDF",
-                            date = android.text.format.DateFormat.format("dd/MM/yyyy", msg.timestamp).toString(),
-                            fileUrl = fUrl,
-                            badgeText = msg.fileType ?: "DOC"
-                        )
-                        newList.add(0, newFile)
-                        newlyAdded.add(newFile)
-                        seenKeys.add(key)
-                        changed = true
+                } else {
+                    val img = msg.imageBase64 ?: msg.imageUrl
+                    if (!img.isNullOrBlank() && img.length > 50) {
+                        val normImg = normalizeUrl(img)
+                        val key = if (normImg.length > 30) normImg.take(120) else img
+                        if (!seenKeys.contains(key)) {
+                            val newFile = StoredLibraryFile(
+                                id = "chat_img_${java.util.UUID.randomUUID()}",
+                                name = "Imagem_${android.text.format.DateFormat.format("yyyyMMdd_HHmmss", msg.timestamp)}.png",
+                                fileSize = "1.2 MB",
+                                fileType = "IMAGE",
+                                date = android.text.format.DateFormat.format("dd/MM/yyyy", msg.timestamp).toString(),
+                                fileUrl = img
+                            )
+                            newList.add(0, newFile)
+                            newlyAdded.add(newFile)
+                            seenKeys.add(key)
+                            changed = true
+                        }
                     }
                 }
             }

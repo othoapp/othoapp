@@ -1813,9 +1813,17 @@ fun MainHomeScreen(
                                         }
 
                                         val textToSend = messageText.trim()
+
+                                        val imageAttachment = pendingAttachments.firstOrNull { att ->
+                                            att.mimeType.startsWith("image/") || 
+                                            att.name.endsWith(".jpg", true) || 
+                                            att.name.endsWith(".png", true) || 
+                                            att.name.endsWith(".jpeg", true) || 
+                                            att.name.endsWith(".webp", true)
+                                        }
+
                                         val imageBase64ToSend = editingImageBase64 
-                                            ?: pendingAttachments.firstOrNull { it.mimeType.startsWith("image/") && it.base64 != null }?.base64 
-                                            ?: pendingAttachments.firstOrNull { it.base64 != null }?.base64 
+                                            ?: imageAttachment?.base64
                                             ?: run {
                                                 val lower = textToSend.lowercase()
                                                 val isEditingIntent = listOf("mude", "altere", "remova", "adicione", "coloque", "edite", "estilo", "fundo").any { lower.contains(it) }
@@ -1837,6 +1845,8 @@ fun MainHomeScreen(
                                         val fileUrlToSend = firstDoc?.uri?.toString() ?: firstDoc?.base64
                                         val fileNameToSend = firstDoc?.name
                                         val fileTypeToSend = fileNameToSend?.substringAfterLast('.')?.uppercase()
+
+                                        val payloadToSend = imageBase64ToSend ?: firstDoc?.base64
 
                                         messageText = ""
                                         pendingAttachments.clear()
@@ -1871,7 +1881,7 @@ fun MainHomeScreen(
                                             while (attempts < maxAttempts && (response == null || (response.reply.isNullOrBlank() && response.imageUrl.isNullOrBlank() && response.imageBase64.isNullOrBlank()))) {
                                                 attempts++
                                                 try {
-                                                    response = onSendMessage(textToSend, imageBase64ToSend)
+                                                    response = onSendMessage(textToSend, payloadToSend)
                                                 } catch (e: Exception) {
                                                     lastErr = e.localizedMessage
                                                     if (attempts < maxAttempts) {
