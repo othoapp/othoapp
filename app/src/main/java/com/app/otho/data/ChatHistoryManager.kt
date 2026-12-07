@@ -46,18 +46,10 @@ object ChatHistoryManager {
             if (list.isNullOrEmpty()) return emptyList()
 
             val seenIds = mutableSetOf<String>()
-            val seenTitles = mutableSetOf<String>()
             val result = mutableListOf<ChatSessionItem>()
 
             for (session in list) {
-                val cleanTitle = session.title.trim().lowercase()
-                val isDup = if (session.title == "Nova conversa") {
-                    !seenIds.add(session.id)
-                } else {
-                    !seenIds.add(session.id) || !seenTitles.add(cleanTitle)
-                }
-
-                if (!isDup) {
+                if (seenIds.add(session.id)) {
                     val uniqueMsgs = session.messages.distinctBy { msg ->
                         "${msg.isUser}_${msg.text.trim()}_${msg.imageUrl ?: ""}_${msg.imageBase64 ?: ""}_${msg.fileUrl ?: ""}"
                     }.toMutableList()
@@ -77,18 +69,10 @@ object ChatHistoryManager {
         try {
             val file = getFile(context)
             val seenIds = mutableSetOf<String>()
-            val seenTitles = mutableSetOf<String>()
             val deduplicated = mutableListOf<ChatSessionItem>()
 
             for (session in chats) {
-                val cleanTitle = session.title.trim().lowercase()
-                val isDup = if (session.title == "Nova conversa") {
-                    !seenIds.add(session.id)
-                } else {
-                    !seenIds.add(session.id) || !seenTitles.add(cleanTitle)
-                }
-
-                if (!isDup) {
+                if (seenIds.add(session.id)) {
                     val uniqueMsgs = session.messages.distinctBy { msg ->
                         "${msg.isUser}_${msg.text.trim()}_${msg.imageUrl ?: ""}_${msg.imageBase64 ?: ""}_${msg.fileUrl ?: ""}"
                     }.toMutableList()

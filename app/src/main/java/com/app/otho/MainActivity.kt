@@ -106,7 +106,7 @@ class MainActivity : ComponentActivity() {
                 }
                 java.util.Locale.setDefault(locale)
             }
-            val initialNewChatId = remember { System.currentTimeMillis().toString() }
+            val initialNewChatId = remember { java.util.UUID.randomUUID().toString() }
             var activeChatId by remember { mutableStateOf(initialNewChatId) }
             val chatHistory = remember {
                 val list = mutableStateListOf<ChatItem>()
@@ -153,6 +153,19 @@ class MainActivity : ComponentActivity() {
             var currentUserToken by remember { mutableStateOf("") }
             val coroutineScope = rememberCoroutineScope()
 
+            fun toBackendUuid(id: String): String {
+                if (id.isBlank()) return java.util.UUID.randomUUID().toString()
+                val uuidRegex = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", RegexOption.IGNORE_CASE)
+                if (uuidRegex.matches(id)) return id
+                return try {
+                    val md5 = java.security.MessageDigest.getInstance("MD5").digest(id.toByteArray())
+                    val hex = md5.joinToString("") { "%02x".format(it) }
+                    "${hex.substring(0,8)}-${hex.substring(8,12)}-${hex.substring(12,16)}-${hex.substring(16,20)}-${hex.substring(20,32)}"
+                } catch (_: Exception) {
+                    id
+                }
+            }
+
             fun startNewChatSession() {
                 val currentMessages = chatMessagesMap[activeChatId] ?: emptyList()
                 val currentChat = chatHistory.find { it.id == activeChatId }
@@ -165,7 +178,7 @@ class MainActivity : ComponentActivity() {
                     activeChatId = existingEmpty.id
                     activeChatMessages = chatMessagesMap[existingEmpty.id] ?: emptyList()
                 } else {
-                    val newId = System.currentTimeMillis().toString()
+                    val newId = java.util.UUID.randomUUID().toString()
                     chatHistory.add(0, ChatItem(newId, "Nova conversa"))
                     activeChatId = newId
                     activeChatMessages = emptyList()
@@ -200,7 +213,7 @@ class MainActivity : ComponentActivity() {
                                 if (conv.title.isBlank() || conv.title == "Nova conversa") continue
 
                                 val existingIndex = chatHistory.indexOfFirst {
-                                    it.id == conv.id
+                                    it.id == conv.id || toBackendUuid(it.id) == conv.id
                                 }
 
                                 if (existingIndex != -1) {
