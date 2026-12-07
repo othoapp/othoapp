@@ -1,130 +1,199 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { S3Client, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, DeleteObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { GetObjectCommand } from '@aws-sdk/client-s3';
 
 @Injectable()
 export class S3StorageService {
   private readonly logger = new Logger(S3StorageService.name);
   private s3Client: S3Client | null = null;
-  private bucketName: string = '';
+  private bucketName: string = 'otho-storage';
 
   constructor() {
     this.initClient();
   }
 
   private initClient() {
-    const bucketName = (process.env.AWS_S3_BUCKET_NAME || process.env.AWS_BUCKET_NAME || process.env.S3_BUCKET_NAME || '').trim();
-    const accessKeyId = (process.env.AWS_ACCESS_KEY_ID || process.env.AWS_KEY_ID || process.env.S3_ACCESS_KEY_ID || '').trim();
-    const secretAccessKey = (process.env.AWS_SECRET_ACCESS_KEY || process.env.AWS_SECRET_KEY || process.env.S3_SECRET_ACCESS_KEY || '').trim();
-    const region = (process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || 'us-east-1').trim();
-    const endpoint = (process.env.AWS_S3_ENDPOINT || process.env.S3_ENDPOINT || '').trim() || undefined;
+    try {
+      const accessKeyId = (process.env.R2_ACCESS_KEY_ID || process.env.AWS_ACCESS_KEY_ID || '').trim();
+      const secretAccessKey = (process.env.R2_SECRET_ACCESS_KEY || process.env.AWS_SECRET_ACCESS_KEY || '').trim();
+      const r2AccountId = (process.env.R2_ACCOUNT_ID || '').trim();
+      let endpointEnv = (process.env.R2_ENDPOINT || process.env.AWS_S3_ENDPOINT || '').trim();
 
-    if (!bucketName || !accessKeyId || !secretAccessKey) {
-      this.logger.warn('Credenciais S3 ou Bucket Name não configurados nas variáveis de ambiente.');
-      return;
+      let endpoint = '';
+      if (r2AccountId) {
+        endpoint = `https://${r2AccountId}.r2.cloudflarestorage.com`;
+      } else if (endpointEnv) {
+        endpoint = endpointEnv.replace(/\/+$/, '');
+        if (endpoint.includes('.r2.cloudflarestorage.com')) {
+          endpoint = endpoint.split('.r2.cloudflarestorage.com')[0] + '.r2.cloudflarestorage.com';
+        }
+      }
+
+      const envBucket = (process.env.R2_BUCKET_NAME || process.env.AWS_S3_BUCKET_NAME || 'otho-storage').trim();
+      this.bucketName = envBucket || 'otho-storage';
+
+      if (!accessKeyId || !secretAccessKey || !endpoint) {
+        this.logger.error(
+          `CRITICAL: Cloudflare R2 credentials or Endpoint missing in Render env vars. ` +
+          `HasAccessKey: ${!!accessKeyId}, HasSecretKey: ${!!secretAccessKey}, HasEndpoint: ${!!endpoint}`
+        );
+        this.s3Client = null;
+        return;
+      }
+
+      this.s3Client = new S3Client({
+        region: 'auto',
+        credentials: {
+          accessKeyId,
+          secretAccessKey,
+        },
+        endpoint,
+        forcePathStyle: true,
+        requestChecksumCalculation: 'WHEN_REQUIRED',
+        responseChecksumValidation: 'WHEN_REQUIRED',
+      });
+
+      this.logger.log(`Cloudflare R2 S3Client initialized successfully -> Bucket: "${this.bucketName}", Endpoint: "${endpoint}"`);
+    } catch (err: any) {
+      this.logger.error(`Critical error in S3StorageService initClient: ${err.message}`, err.stack);
+      this.s3Client = null;
     }
-
-    this.bucketName = bucketName;
-    this.s3Client = new S3Client({
-      region,
-      credentials: {
-        accessKeyId,
-        secretAccessKey,
-      },
-      ...(endpoint ? { endpoint, forcePathStyle: true } : {}),
-    });
   }
 
   public getBucketName(): string {
     return this.bucketName;
   }
 
-  public async uploadBuffer(buffer: Buffer, objectKey: string, contentType: string = 'application/octet-stream'): Promise<string | null> {
-    if (!this.s3Client || !this.bucketName) {
-      this.logger.error('S3Client não inicializado. Impossível realizar upload.');
-      return null;
+  private ensureClient() {
+    if (!this.s3Client) {
+      this.initClient();
     }
-
-    try {
-      const cleanBucket = (this.bucketName || '').trim();
-      const cleanKey = (objectKey || '').trim().replace(/^\/+/, '');
-      const type = (contentType || 'application/octet-stream').trim();
-
-      if (!cleanBucket || !cleanKey) {
-        throw new Error('Bucket ou ObjectKey inválidos ou vazios.');
-      }
-
-      this.logger.log(`Enviando para S3 -> Bucket: "${cleanBucket}", Key: "${cleanKey}", ContentType: "${type}", Size: ${buffer.length} bytes`);
-
-      await this.s3Client.send(
-        new PutObjectCommand({
-          Bucket: cleanBucket,
-          Key: cleanKey,
-          Body: buffer,
-          ContentType: type,
-        })
-      );
-
-      const region = process.env.AWS_REGION || 'us-east-1';
-      const publicUrl = process.env.AWS_S3_PUBLIC_URL
-        ? `${process.env.AWS_S3_PUBLIC_URL.trim()}/${cleanKey}`
-        : `https://${cleanBucket}.s3.${region}.amazonaws.com/${cleanKey}`;
-
-      this.logger.log(`Upload S3 bem-sucedido para object_key: ${cleanKey}`);
-      return publicUrl;
-    } catch (err: any) {
-      this.logger.error(`Erro PUT no S3 (object_key: ${objectKey}): code=${err.name || err.Code}, message=${err.message}, requestId=${err.$metadata?.requestId}`, err.stack);
-      throw err;
+    if (!this.s3Client) {
+      throw new Error('S3Client não inicializado. Verifique se as variáveis R2_ACCOUNT_ID, R2_ACCESS_KEY_ID e R2_SECRET_ACCESS_KEY estão ativas no Render.');
     }
   }
 
-  public async uploadBase64(base64Data: string, folder: string, fileName: string): Promise<string | null> {
-    if (!base64Data) return null;
+  public async uploadBuffer(buffer: Buffer, objectKey: string, contentType: string = 'application/octet-stream'): Promise<string> {
+    this.ensureClient();
 
-    try {
-      const rawB64 = base64Data.includes(',') ? base64Data.split(',')[1] : base64Data;
-      const cleanBase64 = rawB64.replace(/[^A-Za-z0-9+/=]/g, '');
-      const buffer = Buffer.from(cleanBase64, 'base64');
-
-      if (buffer.length === 0) {
-        this.logger.warn('Buffer gerado a partir do base64 está vazio.');
-        return null;
-      }
-
-      const safeFolder = folder.replace(/[^a-zA-Z0-9_/]/g, '_');
-      const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
-      const objectKey = `${safeFolder}/${Date.now()}_${safeName}`;
-
-      let contentType = 'application/octet-stream';
-      if (base64Data.startsWith('data:image/png')) contentType = 'image/png';
-      else if (base64Data.startsWith('data:image/webp')) contentType = 'image/webp';
-      else if (base64Data.startsWith('data:application/pdf')) contentType = 'application/pdf';
-      else if (base64Data.startsWith('data:image/')) contentType = 'image/jpeg';
-      else if (safeName.endsWith('.png')) contentType = 'image/png';
-      else if (safeName.endsWith('.pdf')) contentType = 'application/pdf';
-      else if (safeName.endsWith('.jpg') || safeName.endsWith('.jpeg')) contentType = 'image/jpeg';
-
-      return await this.uploadBuffer(buffer, objectKey, contentType);
-    } catch (err: any) {
-      this.logger.error(`Erro ao processar base64 para upload no S3: ${err.message}`);
-      return null;
+    if (!buffer || buffer.length === 0) {
+      throw new Error('Upload buffer is empty or invalid.');
     }
+
+    const cleanBucket = (this.bucketName || 'otho-storage').trim();
+    const cleanKey = (objectKey || '').trim().replace(/^\/+/, '');
+    const type = (contentType || 'application/octet-stream').trim();
+
+    if (!cleanBucket || !cleanKey) {
+      throw new Error('Invalid bucket or objectKey for R2 upload.');
+    }
+
+    this.logger.log(`Uploading to Cloudflare R2 -> Bucket: "${cleanBucket}", Key: "${cleanKey}", ContentType: "${type}", Size: ${buffer.length} bytes`);
+
+    await this.s3Client!.send(
+      new PutObjectCommand({
+        Bucket: cleanBucket,
+        Key: cleanKey,
+        Body: buffer,
+        ContentType: type,
+      })
+    );
+
+    const publicUrlBase = (process.env.R2_PUBLIC_URL || '').trim();
+    const fileUrl = publicUrlBase ? `${publicUrlBase.replace(/\/+$/, '')}/${cleanKey}` : `https://${cleanBucket}.r2.cloudflarestorage.com/${cleanKey}`;
+
+    this.logger.log(`Cloudflare R2 upload successful. File URL: ${fileUrl}`);
+    return fileUrl;
+  }
+
+  public async uploadBase64(base64Data: string, folder: string, fileName: string): Promise<string> {
+    if (!base64Data) {
+      throw new Error('Base64 data is empty.');
+    }
+
+    if (base64Data.startsWith('http://') || base64Data.startsWith('https://')) {
+      return base64Data;
+    }
+
+    const rawB64 = base64Data.includes(',') ? base64Data.split(',')[1] : base64Data;
+    const cleanBase64 = rawB64.replace(/[^A-Za-z0-9+/=]/g, '');
+
+    if (cleanBase64.length < 10) {
+      throw new Error('Invalid base64 string length.');
+    }
+
+    const buffer = Buffer.from(cleanBase64, 'base64');
+    if (buffer.length === 0) {
+      throw new Error('Generated buffer from base64 is empty.');
+    }
+
+    const safeFolder = (folder || 'general').replace(/[^a-zA-Z0-9_/]/g, '_');
+    const safeName = (fileName || `file_${Date.now()}`).replace(/[^a-zA-Z0-9._-]/g, '_');
+    const objectKey = `${safeFolder}/${Date.now()}_${safeName}`;
+
+    let contentType = 'application/octet-stream';
+    if (base64Data.startsWith('data:image/png')) contentType = 'image/png';
+    else if (base64Data.startsWith('data:image/webp')) contentType = 'image/webp';
+    else if (base64Data.startsWith('data:application/pdf')) contentType = 'application/pdf';
+    else if (base64Data.startsWith('data:image/')) contentType = 'image/jpeg';
+    else if (safeName.endsWith('.png')) contentType = 'image/png';
+    else if (safeName.endsWith('.pdf')) contentType = 'application/pdf';
+    else if (safeName.endsWith('.jpg') || safeName.endsWith('.jpeg')) contentType = 'image/jpeg';
+    else if (safeName.endsWith('.docx')) contentType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    else if (safeName.endsWith('.xlsx')) contentType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+    return await this.uploadBuffer(buffer, objectKey, contentType);
   }
 
   public async deleteObject(objectKey: string): Promise<boolean> {
-    if (!this.s3Client || !this.bucketName || !objectKey) return false;
+    this.ensureClient();
+    if (!objectKey) return false;
 
     try {
-      await this.s3Client.send(
+      await this.s3Client!.send(
         new DeleteObjectCommand({
-          Bucket: this.bucketName.trim(),
+          Bucket: (this.bucketName || 'otho-storage').trim(),
           Key: objectKey.trim().replace(/^\/+/, ''),
         })
       );
-      this.logger.log(`Objeto deletado do S3: ${objectKey}`);
+      this.logger.log(`Object deleted from Cloudflare R2: ${objectKey}`);
       return true;
     } catch (err: any) {
-      this.logger.error(`Erro ao deletar objeto do S3 (${objectKey}): code=${err.name || err.Code}, message=${err.message}`);
+      this.logger.error(`Error deleting object from Cloudflare R2 (${objectKey}): code=${err.name || err.Code}, message=${err.message}`);
       return false;
+    }
+  }
+
+  public async objectExists(objectKey: string): Promise<boolean> {
+    this.ensureClient();
+    if (!objectKey) return false;
+    try {
+      await this.s3Client!.send(
+        new HeadObjectCommand({
+          Bucket: (this.bucketName || 'otho-storage').trim(),
+          Key: objectKey.trim().replace(/^\/+/, ''),
+        })
+      );
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  public async getSignedUrlForObject(objectKey: string, expiresInSeconds: number = 3600): Promise<string | null> {
+    this.ensureClient();
+    if (!objectKey) return null;
+    try {
+      const command = new GetObjectCommand({
+        Bucket: (this.bucketName || 'otho-storage').trim(),
+        Key: objectKey.trim().replace(/^\/+/, ''),
+      });
+      const url = await getSignedUrl(this.s3Client!, command, { expiresIn: expiresInSeconds });
+      return url;
+    } catch (err: any) {
+      this.logger.error(`Error generating signed URL for (${objectKey}): ${err.message}`);
+      return null;
     }
   }
 }

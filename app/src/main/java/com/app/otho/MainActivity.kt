@@ -141,6 +141,9 @@ class MainActivity : ComponentActivity() {
                 map
             }
             var activeChatMessages by remember { mutableStateOf<List<ChatMessage>>(chatMessagesMap[activeChatId] ?: emptyList()) }
+            androidx.compose.runtime.LaunchedEffect(activeChatId) {
+                activeChatMessages = chatMessagesMap[activeChatId] ?: emptyList()
+            }
             var currentScreen by remember { mutableStateOf(if (savedEmail.isNotBlank()) AppScreen.HOME else AppScreen.AUTH_WELCOME) }
             var currentEmail by remember { mutableStateOf(savedEmail) }
             var currentUserName by remember { mutableStateOf(savedName) }
@@ -197,7 +200,7 @@ class MainActivity : ComponentActivity() {
                                 if (conv.title.isBlank() || conv.title == "Nova conversa") continue
 
                                 val existingIndex = chatHistory.indexOfFirst {
-                                    it.id == conv.id || (it.title.trim().lowercase() == conv.title.trim().lowercase())
+                                    it.id == conv.id
                                 }
 
                                 if (existingIndex != -1) {
@@ -237,17 +240,11 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
 
-                            val seenTitles = mutableSetOf<String>()
                             val seenIds = mutableSetOf<String>()
                             val uniqueChats = mutableListOf<ChatItem>()
                             for (chat in chatHistory) {
-                                val cleanTitle = chat.title.trim().lowercase()
-                                if (chat.title == "Nova conversa") {
-                                    if (seenIds.add(chat.id)) uniqueChats.add(chat)
-                                } else {
-                                    if (seenIds.add(chat.id) && seenTitles.add(cleanTitle)) {
-                                        uniqueChats.add(chat)
-                                    }
+                                if (seenIds.add(chat.id)) {
+                                    uniqueChats.add(chat)
                                 }
                             }
                             if (uniqueChats.size != chatHistory.size) {

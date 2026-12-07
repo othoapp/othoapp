@@ -33,8 +33,8 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
           file_name VARCHAR(255) NOT NULL,
           file_type VARCHAR(100) NOT NULL,
           file_size BIGINT DEFAULT 0,
-          file_url TEXT,
-          object_key TEXT,
+          file_url TEXT NOT NULL,
+          object_key TEXT NOT NULL,
           badge_text VARCHAR(100),
           created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
         );

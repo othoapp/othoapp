@@ -230,29 +230,41 @@ export class ChatService {
         );
         this.logger.log(`Conversa ${activeChatId} atualizada com resposta da IA no Neon.`);
 
-        if (userEmail && (formattedImgUrl || responseData.imageUrl || responseData.fileUrl)) {
-          const mediaUrl = responseData.imageUrl || responseData.fileUrl || formattedImgUrl;
-          if (mediaUrl) {
-            await this.databaseService.query(`
-              CREATE TABLE IF NOT EXISTS library_files (
-                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-                user_id VARCHAR(255) NOT NULL,
-                folder_id VARCHAR(255),
-                file_name VARCHAR(255) NOT NULL,
-                file_type VARCHAR(100) NOT NULL,
-                file_size BIGINT DEFAULT 0,
-                file_url TEXT,
-                object_key TEXT,
-                badge_text VARCHAR(100),
-                created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-              );
-            `);
-            await this.databaseService.query(
-              `INSERT INTO library_files (user_id, file_name, file_type, file_size, file_url)
-               VALUES ($1, $2, $3, $4, $5)`,
-              [userId, responseData.fileName || `Arquivo_${Date.now()}.png`, responseData.fileType || (responseData.imageUrl ? 'IMAGE' : 'PDF'), 1024 * 1024, mediaUrl]
+        const targetMediaUrl = responseData.imageUrl || responseData.fileUrl || (s3UserImgUrl && !s3UserImgUrl.startsWith('data:') ? s3UserImgUrl : null);
+        if (userEmail && targetMediaUrl && !targetMediaUrl.startsWith('data:')) {
+          const objectKey = targetMediaUrl.includes('.r2.cloudflarestorage.com/')
+            ? targetMediaUrl.split('.r2.cloudflarestorage.com/')[1]
+            : `chat/assets/${userId}/${Date.now()}_asset`;
+
+          await this.databaseService.query(`
+            CREATE TABLE IF NOT EXISTS library_files (
+              id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+              user_id VARCHAR(255) NOT NULL,
+              folder_id VARCHAR(255),
+              file_name VARCHAR(255) NOT NULL,
+              file_type VARCHAR(100) NOT NULL,
+              file_size BIGINT DEFAULT 0,
+              file_url TEXT NOT NULL,
+              object_key TEXT NOT NULL,
+              badge_text VARCHAR(100),
+              created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
             );
-          }
+          `);
+          await this.databaseService.query(`ALTER TABLE library_files ALTER COLUMN object_key DROP NOT NULL;`).catch(() => {});
+
+          await this.databaseService.query(
+            `INSERT INTO library_files (user_id, file_name, file_type, file_size, file_url, object_key)
+             VALUES ($1, $2, $3, $4, $5, $6)`,
+            [
+              userId,
+              responseData.fileName || `Asset_${Date.now()}.png`,
+              responseData.fileType || (responseData.imageUrl ? 'IMAGE' : 'PDF'),
+              1024 * 1024,
+              targetMediaUrl,
+              objectKey
+            ]
+          );
+          this.logger.log(`Asset successfully recorded in library_files: ${objectKey}`);
         }
       } catch (dbErr: any) {
         this.logger.error(`Erro ao salvar resposta da IA no Neon: ${dbErr.message}`);

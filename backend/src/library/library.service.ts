@@ -48,13 +48,12 @@ export class LibraryService {
           file_name VARCHAR(255) NOT NULL,
           file_type VARCHAR(100) NOT NULL,
           file_size BIGINT DEFAULT 0,
-          file_url TEXT,
-          object_key TEXT,
+          file_url TEXT NOT NULL,
+          object_key TEXT NOT NULL,
           badge_text VARCHAR(100),
           created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
         );
       `);
-      // Safe migrations for missing columns
       await this.databaseService.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS file_url TEXT;`);
       await this.databaseService.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS object_key TEXT;`);
       await this.databaseService.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS folder_id VARCHAR(255);`);
@@ -93,44 +92,56 @@ export class LibraryService {
   }
 
   async uploadFile(userEmail: string, name: string, fileType: string, fileSize: string, fileBase64: string, folderId?: string, badgeText?: string) {
-    try {
-      const userId = this.emailToUuid(userEmail);
-      const rawB64 = fileBase64 && fileBase64.includes(',') ? fileBase64.split(',')[1] : (fileBase64 || '');
-      const cleanBase64 = rawB64.replace(/[^A-Za-z0-9+/=]/g, '');
-      const buffer = Buffer.from(cleanBase64, 'base64');
-      const sizeBytes = buffer.length > 0 ? buffer.length : 2048;
-
-      const safeEmail = userEmail.replace(/[^a-zA-Z0-9]/g, '_');
-      const safeName = name.replace(/[^a-zA-Z0-9._-]/g, '_');
-      const objectKey = `library/${safeEmail}/${Date.now()}_${safeName}`;
-
-      let fileUrl = fileBase64.startsWith('data:') ? fileBase64 : `data:image/jpeg;base64,${fileBase64}`;
-
-      const mimeType = this.getMimeType(fileType, name);
-      const s3Url = await this.s3StorageService.uploadBuffer(buffer, objectKey, mimeType);
-      if (s3Url) {
-        fileUrl = s3Url;
-      }
-
-      await this.ensureTableMigrated();
-
-      const res = await this.databaseService.query(
-        `INSERT INTO library_files (user_id, folder_id, file_name, file_type, file_size, file_url, object_key, badge_text)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-         RETURNING id, file_name as "name", file_type as "fileType", file_size as "fileSize", file_url as "fileUrl", object_key as "storageKey", badge_text as "badgeText", created_at as "createdAt"`,
-        [userId, folderId || null, name, fileType, sizeBytes, fileUrl, objectKey, badgeText || null]
-      );
-
-      const row = res.rows[0];
-      return {
-        ...row,
-        fileUrl: row.fileUrl || fileUrl,
-        fileSize: this.formatBytes(sizeBytes)
-      };
-    } catch (err: any) {
-      this.logger.error(`Erro ao fazer upload na biblioteca no Neon: ${err.message}`);
-      return null;
+    if (!userEmail || !fileBase64) {
+      throw new Error('userEmail and fileBase64 are required for library upload.');
     }
+
+    const userId = this.emailToUuid(userEmail);
+
+    if (fileBase64.startsWith('http://') || fileBase64.startsWith('https://')) {
+      throw new Error('Direct HTTP URLs cannot be uploaded without binary data.');
+    }
+
+    const rawB64 = fileBase64.includes(',') ? fileBase64.split(',')[1] : fileBase64;
+    const cleanBase64 = rawB64.replace(/[^A-Za-z0-9+/=]/g, '');
+
+    if (cleanBase64.length < 10) {
+      throw new Error('Invalid base64 data for upload.');
+    }
+
+    const buffer = Buffer.from(cleanBase64, 'base64');
+    if (buffer.length === 0) {
+      throw new Error('Decoded file buffer is empty.');
+    }
+
+    const safeEmail = userEmail.replace(/[^a-zA-Z0-9]/g, '_');
+    const safeName = (name || `file_${Date.now()}`).replace(/[^a-zA-Z0-9._-]/g, '_');
+    const objectKey = `library/${safeEmail}/${Date.now()}_${safeName}`;
+    const mimeType = this.getMimeType(fileType, name);
+
+    // 1. Upload to Cloudflare R2 FIRST
+    const s3Url = await this.s3StorageService.uploadBuffer(buffer, objectKey, mimeType);
+    if (!s3Url || s3Url.startsWith('data:')) {
+      throw new Error('Failed to upload file to Cloudflare R2 storage.');
+    }
+
+    await this.ensureTableMigrated();
+
+    // 2. Save metadata in Neon PostgreSQL
+    const res = await this.databaseService.query(
+      `INSERT INTO library_files (user_id, folder_id, file_name, file_type, file_size, file_url, object_key, badge_text)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       RETURNING id, file_name as "name", file_type as "fileType", file_size as "fileSize", file_url as "fileUrl", object_key as "storageKey", badge_text as "badgeText", created_at as "createdAt"`,
+      [userId, folderId || null, name, fileType, buffer.length, s3Url, objectKey, badgeText || null]
+    );
+
+    const row = res.rows[0];
+    this.logger.log(`File successfully uploaded and recorded in Neon: ${row.name} (Key: ${objectKey})`);
+    return {
+      ...row,
+      fileUrl: s3Url,
+      fileSize: this.formatBytes(buffer.length)
+    };
   }
 
   async deleteFile(id: string) {
