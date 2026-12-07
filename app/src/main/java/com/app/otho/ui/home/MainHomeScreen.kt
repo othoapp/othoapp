@@ -1814,25 +1814,35 @@ fun MainHomeScreen(
 
                                         val textToSend = messageText.trim()
 
-                                        val imageAttachment = pendingAttachments.firstOrNull { att ->
+                                        val imageAttachments = pendingAttachments.filter { att ->
                                             att.mimeType.startsWith("image/") || 
                                             att.name.endsWith(".jpg", true) || 
                                             att.name.endsWith(".png", true) || 
                                             att.name.endsWith(".jpeg", true) || 
                                             att.name.endsWith(".webp", true)
+                                        }.mapNotNull { it.base64 }
+
+                                        val allImages = mutableListOf<String>()
+                                        if (editingImageBase64 != null) {
+                                            allImages.add(editingImageBase64!!)
+                                        }
+                                        imageAttachments.forEach { b64 ->
+                                            if (!allImages.contains(b64)) {
+                                                allImages.add(b64)
+                                            }
                                         }
 
-                                        val imageBase64ToSend = editingImageBase64 
-                                            ?: imageAttachment?.base64
-                                            ?: run {
-                                                val lower = textToSend.lowercase()
-                                                val isEditingIntent = listOf("mude", "altere", "remova", "adicione", "coloque", "edite", "estilo", "fundo").any { lower.contains(it) }
-                                                if (isEditingIntent) {
-                                                    messages.lastOrNull { !it.isUser && (!it.imageUrl.isNullOrBlank() || !it.imageBase64.isNullOrBlank()) }?.let { it.imageBase64 ?: it.imageUrl }
-                                                } else {
-                                                    null
+                                        if (allImages.isEmpty()) {
+                                            val lower = textToSend.lowercase()
+                                            val isEditingIntent = listOf("mude", "altere", "remova", "adicione", "coloque", "edite", "estilo", "fundo").any { lower.contains(it) }
+                                            if (isEditingIntent) {
+                                                messages.lastOrNull { !it.isUser && (!it.imageUrl.isNullOrBlank() || !it.imageBase64.isNullOrBlank()) }?.let { 
+                                                    it.imageBase64?.let { b64 -> allImages.add(b64) } ?: it.imageUrl?.let { url -> allImages.add(url) }
                                                 }
                                             }
+                                        }
+
+                                        val imageBase64ToSend = allImages.firstOrNull()
 
                                         val firstDoc = pendingAttachments.firstOrNull { att ->
                                             val isImg = att.mimeType.startsWith("image/") || 
