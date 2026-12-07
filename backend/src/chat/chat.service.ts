@@ -44,6 +44,78 @@ export class ChatService {
     return `${hash.substring(0,8)}-${hash.substring(8,12)}-${hash.substring(12,16)}-${hash.substring(16,20)}-${hash.substring(20,32)}`;
   }
 
+  private async extractTextFromDocument(base64Data: string, fileName?: string): Promise<string | null> {
+    if (!base64Data) return null;
+    try {
+      const rawB64 = base64Data.includes(',') ? base64Data.split(',')[1] : base64Data;
+      const cleanB64 = rawB64.replace(/[^A-Za-z0-9+/=]/g, '');
+      const buffer = Buffer.from(cleanB64, 'base64');
+      if (buffer.length === 0) return null;
+
+      const lowerName = (fileName || '').toLowerCase();
+
+      // TXT / CSV / JSON
+      if (base64Data.startsWith('data:text/') || lowerName.endsWith('.txt') || lowerName.endsWith('.csv') || lowerName.endsWith('.json')) {
+        return buffer.toString('utf-8');
+      }
+
+      // PDF
+      if (base64Data.startsWith('data:application/pdf') || lowerName.endsWith('.pdf')) {
+        try {
+          const pdfParse = require('pdf-parse');
+          const parsed = await pdfParse(buffer);
+          if (parsed && parsed.text && parsed.text.trim().length > 0) {
+            return parsed.text.trim();
+          }
+        } catch (pdfErr: any) {
+          this.logger.error(`pdf-parse error: ${pdfErr.message}`);
+        }
+      }
+
+      // DOCX
+      if (lowerName.endsWith('.docx') || base64Data.includes('wordprocessingml')) {
+        try {
+          const mammoth = require('mammoth');
+          const result = await mammoth.extractRawText({ buffer });
+          if (result && result.value && result.value.trim().length > 0) {
+            return result.value.trim();
+          }
+        } catch (docxErr: any) {
+          this.logger.error(`mammoth error: ${docxErr.message}`);
+        }
+      }
+
+      // XLSX / XLS
+      if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls') || base64Data.includes('spreadsheetml')) {
+        try {
+          const XLSX = require('xlsx');
+          const workbook = XLSX.read(buffer, { type: 'buffer' });
+          let sheetText = '';
+          for (const sheetName of workbook.SheetNames) {
+            const sheet = workbook.Sheets[sheetName];
+            sheetText += `--- Sheet: ${sheetName} ---\n` + XLSX.utils.sheet_to_txt(sheet) + '\n';
+          }
+          if (sheetText.trim().length > 0) {
+            return sheetText.trim();
+          }
+        } catch (xlsxErr: any) {
+          this.logger.error(`xlsx error: ${xlsxErr.message}`);
+        }
+      }
+
+      // Fallback: UTF-8 string text
+      const str = buffer.toString('utf-8');
+      if (str && str.trim().length > 0 && !str.includes('\uFFFD')) {
+        return str.trim();
+      }
+
+      return null;
+    } catch (err: any) {
+      this.logger.error(`Error extracting document text: ${err.message}`);
+      return null;
+    }
+  }
+
   async handleMessage(message: string, imageBase64?: string, chatId?: string, userEmail?: string, aiId?: string, userToken?: string): Promise<ChatResponseData> {
     const openRouterApiKey = (process.env.Open_Router || process.env.OPENROUTER_API_KEY || '').trim();
 
@@ -68,10 +140,29 @@ export class ChatService {
     const userId = this.emailToUuid(userEmail || 'usuario@email.com');
     const chatTitle = cleanMessage.length > 28 ? cleanMessage.substring(0, 25) + '...' : (cleanMessage || 'Nova conversa');
 
+    let extractedDocText: string | null = null;
     let s3UserImgUrl: string | null = null;
+
     if (imageBase64 && imageBase64.length > 50) {
-      s3UserImgUrl = await this.s3StorageService.uploadBase64(imageBase64, `chat/user/${userEmail || 'default'}`, 'chat_image.jpg');
+      const isDoc = imageBase64.startsWith('data:application/') ||
+                    imageBase64.startsWith('data:text/') ||
+                    cleanMessage.toLowerCase().includes('.pdf') ||
+                    cleanMessage.toLowerCase().includes('.docx') ||
+                    cleanMessage.toLowerCase().includes('.xlsx') ||
+                    cleanMessage.toLowerCase().includes('.txt');
+
+      if (isDoc) {
+        extractedDocText = await this.extractTextFromDocument(imageBase64);
+        try {
+          s3UserImgUrl = await this.s3StorageService.uploadBase64(imageBase64, `documents/${userEmail || 'default'}`, 'attached_document');
+        } catch (_e) {}
+      } else {
+        try {
+          s3UserImgUrl = await this.s3StorageService.uploadBase64(imageBase64, `chat/user/${userEmail || 'default'}`, 'chat_image.jpg');
+        } catch (_e) {}
+      }
     }
+
     const formattedImgUrl = s3UserImgUrl || (imageBase64 ? (imageBase64.startsWith('data:') ? imageBase64 : `data:image/jpeg;base64,${imageBase64}`) : null);
 
     // 1. Garantir que a coluna image_url existe em chat_messages e salvar conversa e mensagem do usuário
@@ -98,7 +189,7 @@ export class ChatService {
     let openRouterMessages: any[] = [
       {
         role: 'system',
-        content: 'Você é o Otho, um assistente de IA extremamente inteligente, amigável e direto. IMPORTANTE: Você DEVE identificar o idioma da mensagem do usuário e responder SEMPRE EXATAMENTE NO MESMO IDIOMA em que o usuário escreveu (por exemplo, se o usuário escrever em inglês, responda em inglês; se em espanhol, responda em espanhol; se em português, responda em português; e assim por diante para qualquer idioma). Você tem acesso ao histórico completo da conversa e a todas as imagens enviadas anteriormente pelo usuário.'
+        content: 'Você é o Otho, um assistente de IA extremamente inteligente, amigável e direto. IMPORTANTE: Você DEVE identificar o idioma da mensagem do usuário e responder SEMPRE EXATAMENTE NO MESMO IDIOMA em que o usuário escreveu (por exemplo, se o usuário escrever em inglês, responda em inglês; se em espanhol, responda em espanhol; se em português, responda em português; e assim por diante para qualquer idioma). Você tem acesso ao histórico completo da conversa, a todos os documentos anexados e a todas as imagens enviadas anteriormente pelo usuário.'
       }
     ];
 
@@ -142,6 +233,14 @@ export class ChatService {
           { type: 'text', text: cleanMessage },
           { type: 'image_url', image_url: { url: formattedImgUrl } }
         ] : cleanMessage
+      });
+    }
+
+    // Injetar o texto do documento anexado para leitura da IA
+    if (extractedDocText && extractedDocText.trim().length > 0) {
+      openRouterMessages.push({
+        role: 'user',
+        content: `[CONTEÚDO DO DOCUMENTO ANEXADO PELO USUÁRIO PARA LEITURA E ANÁLISE DETALHADA]:\n\n--- INÍCIO DO DOCUMENTO ---\n${extractedDocText.substring(0, 15000)}\n--- FIM DO DOCUMENTO ---\n\nPergunta/Instrução do usuário: ${cleanMessage || 'Por favor, leia, analise e resuma este documento.'}`
       });
     }
 
@@ -216,10 +315,12 @@ export class ChatService {
     // 6. Salvar resposta da IA no Neon PostgreSQL e sincronizar com Storage S3 e Library
     if (responseData) {
       if (responseData.imageBase64 && responseData.imageBase64.length > 50) {
-        const s3AiUrl = await this.s3StorageService.uploadBase64(responseData.imageBase64, `chat/ai/${userEmail || 'default'}`, 'generated_image.png');
-        if (s3AiUrl) {
-          responseData.imageUrl = s3AiUrl;
-        }
+        try {
+          const s3AiUrl = await this.s3StorageService.uploadBase64(responseData.imageBase64, `chat/ai/${userEmail || 'default'}`, 'generated_image.png');
+          if (s3AiUrl) {
+            responseData.imageUrl = s3AiUrl;
+          }
+        } catch (_e) {}
       }
 
       try {
