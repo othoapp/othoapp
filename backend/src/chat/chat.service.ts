@@ -155,7 +155,8 @@ export class ChatService {
     let extractedDocText: string | null = null;
     const uploadedImageUrls: string[] = [];
 
-    for (const imgB64 of imagesToProcess) {
+    for (let i = 0; i < imagesToProcess.length; i++) {
+      const imgB64 = imagesToProcess[i];
       if (imgB64 && imgB64.length > 50) {
         const isDoc = imgB64.startsWith('data:application/') ||
                       imgB64.startsWith('data:text/') ||
@@ -169,15 +170,16 @@ export class ChatService {
         }
 
         try {
+          const uniqueSuffix = `${Date.now()}_${i}_${Math.random().toString(36).substring(2, 7)}`;
           const folder = isDoc ? `library/documents/${userEmail || 'default'}` : `library/user/${userEmail || 'default'}`;
-          const filename = isDoc ? 'attached_document' : 'chat_image.jpg';
+          const filename = isDoc ? `document_${uniqueSuffix}.pdf` : `chat_image_${uniqueSuffix}.jpg`;
           const s3Url = await this.s3StorageService.uploadBase64(imgB64, folder, filename);
           if (s3Url && !s3Url.startsWith('data:')) {
             uploadedImageUrls.push(s3Url);
 
             const userObjKey = s3Url.includes('.r2.cloudflarestorage.com/')
               ? s3Url.split('.r2.cloudflarestorage.com/')[1].split('?')[0]
-              : `library/user/${userId}/${Date.now()}_attachment`;
+              : `library/user/${userId}/${uniqueSuffix}_attachment`;
 
             await this.databaseService.query(`
               CREATE TABLE IF NOT EXISTS library_files (
@@ -199,7 +201,7 @@ export class ChatService {
                VALUES ($1, $2, $3, $4, $5, $6)`,
               [
                 userId,
-                isDoc ? `Doc_${Date.now()}.pdf` : `Chat_Upload_${Date.now()}.jpg`,
+                isDoc ? `Doc_${uniqueSuffix}.pdf` : `Chat_Upload_${uniqueSuffix}.jpg`,
                 isDoc ? 'PDF' : 'IMAGE',
                 1024 * 1024,
                 s3Url,
