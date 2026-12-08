@@ -205,13 +205,18 @@ export class ChatService {
               );
             `);
 
+            const nowStr = new Date().toISOString().replace(/[^0-9]/g, '').slice(0, 14);
+            const randCode = Math.floor(Math.random() * 9000 + 1000);
+            const fileName = isDoc ? `Documento_${nowStr}.pdf` : `Imagem_${nowStr}_${randCode}.png`;
+            const fileType = isDoc ? 'PDF' : 'IMAGE';
+
             await this.databaseService.query(
               `INSERT INTO library_files (user_id, file_name, file_type, file_size, file_url, object_key)
                VALUES ($1, $2, $3, $4, $5, $6)`,
               [
                 userId,
-                isDoc ? `Doc_${uniqueSuffix}.pdf` : `Chat_Upload_${uniqueSuffix}.jpg`,
-                isDoc ? 'PDF' : 'IMAGE',
+                fileName,
+                fileType,
                 1024 * 1024,
                 s3Url,
                 userObjKey
