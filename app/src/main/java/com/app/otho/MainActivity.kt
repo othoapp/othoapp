@@ -562,10 +562,13 @@ class MainActivity : ComponentActivity() {
                                 currentScreen = AppScreen.HOME
                             },
                             onChatDeleted = onChatDeleted,
-                            onSendMessage = { message, imageBase64 ->
+                            onSendMessage = { message, payload ->
+                                val imageBase64Str = payload as? String
+                                val imageBase64ListParam = if (payload is List<*>) payload.filterIsInstance<String>() else null
                                 ChatApiClient.sendChatMessage(
                                     userMessage = message,
-                                    imageBase64 = imageBase64,
+                                    imageBase64 = imageBase64Str,
+                                    imageBase64List = imageBase64ListParam,
                                     chatId = activeChatId,
                                     userEmail = currentEmail,
                                     userToken = currentUserToken,

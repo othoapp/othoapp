@@ -559,7 +559,7 @@ fun MainHomeScreen(
     onNewChatClick: () -> Unit = {},
     onChatItemClick: (ChatItem) -> Unit = {},
     onChatDeleted: (String) -> Unit = {},
-    onSendMessage: suspend (String, String?) -> ChatResponse = { _, _ -> ChatResponse(reply = "Resposta simulada") }
+    onSendMessage: suspend (String, Any?) -> ChatResponse = { _, _ -> ChatResponse(reply = "Resposta simulada") }
 ) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -1060,29 +1060,42 @@ fun MainHomeScreen(
                                                 Spacer(modifier = Modifier.height(8.dp))
                                             }
 
-                                            if (hasUserImage) {
-                                                val rawModel = msg.imageUrl ?: msg.imageBase64
-                                                val imgModel = remember(rawModel) {
-                                                    when {
-                                                        rawModel.isNullOrBlank() -> null
-                                                        rawModel.startsWith("http") || rawModel.startsWith("data:") -> rawModel
-                                                        else -> "data:image/png;base64,$rawModel"
+                                            val imageList = mutableListOf<String>()
+                                            if (!msg.imageBase64List.isNullOrEmpty()) {
+                                                imageList.addAll(msg.imageBase64List!!)
+                                            } else {
+                                                val single = msg.imageUrl ?: msg.imageBase64
+                                                if (!single.isNullOrBlank()) {
+                                                    imageList.add(single)
+                                                }
+                                            }
+
+                                            if (imageList.isNotEmpty()) {
+                                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    for (rawModel in imageList) {
+                                                        val imgModel = remember(rawModel) {
+                                                            when {
+                                                                rawModel.isNullOrBlank() -> null
+                                                                rawModel.startsWith("http") || rawModel.startsWith("data:") -> rawModel
+                                                                else -> "data:image/png;base64,$rawModel"
+                                                            }
+                                                        }
+                                                        if (imgModel != null) {
+                                                            AsyncImage(
+                                                                model = imgModel,
+                                                                contentDescription = "Imagem enviada",
+                                                                modifier = Modifier
+                                                                    .widthIn(max = 200.dp)
+                                                                    .heightIn(max = 160.dp)
+                                                                    .clip(RoundedCornerShape(14.dp))
+                                                                    .clickable { fullscreenImageBase64 = rawModel },
+                                                                contentScale = ContentScale.Crop
+                                                            )
+                                                        }
                                                     }
                                                 }
-                                                if (imgModel != null) {
-                                                    AsyncImage(
-                                                        model = imgModel,
-                                                        contentDescription = "Imagem enviada",
-                                                        modifier = Modifier
-                                                            .widthIn(max = 200.dp)
-                                                            .heightIn(max = 160.dp)
-                                                            .clip(RoundedCornerShape(14.dp))
-                                                            .clickable { fullscreenImageBase64 = rawModel },
-                                                        contentScale = ContentScale.Crop
-                                                    )
-                                                    if (msg.text.isNotBlank()) {
-                                                        Spacer(modifier = Modifier.height(8.dp))
-                                                    }
+                                                if (msg.text.isNotBlank()) {
+                                                    Spacer(modifier = Modifier.height(8.dp))
                                                 }
                                             }
                                             val userDisplayText = msg.text.trim()
@@ -1856,7 +1869,7 @@ fun MainHomeScreen(
                                         val fileNameToSend = firstDoc?.name
                                         val fileTypeToSend = fileNameToSend?.substringAfterLast('.')?.uppercase()
 
-                                        val payloadToSend = imageBase64ToSend ?: firstDoc?.base64
+                                        val payloadToSend: Any? = if (allImages.isNotEmpty()) allImages else (imageBase64ToSend ?: firstDoc?.base64)
 
                                         messageText = ""
                                         pendingAttachments.clear()
@@ -1876,6 +1889,7 @@ fun MainHomeScreen(
                                             text = textToSend,
                                             isUser = true,
                                             imageBase64 = imageBase64ToSend,
+                                            imageBase64List = allImages.takeIf { it.size > 1 },
                                             fileUrl = fileUrlToSend,
                                             fileName = fileNameToSend,
                                             fileType = fileTypeToSend
