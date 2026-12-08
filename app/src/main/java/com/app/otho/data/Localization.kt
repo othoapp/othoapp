@@ -150,9 +150,9 @@ class AppStrings(val langCode: String) {
         else -> "Documentos"
     }
     val helpCenter: String get() = when (langCode) {
-        "en" -> "Help center"
-        "es" -> "Centro de ayuda"
-        else -> "Central de ajuda"
+        "en" -> "Report a problem"
+        "es" -> "Reportar un problema"
+        else -> "Relatar um problema"
     }
     val back: String get() = when (langCode) {
         "en" -> "Back"
