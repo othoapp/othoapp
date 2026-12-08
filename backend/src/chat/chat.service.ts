@@ -137,9 +137,18 @@ export class ChatService {
 
     const cleanMessage = (message || '').trim();
 
-    const imagesToProcess = (imageBase64List && imageBase64List.length > 0)
-      ? imageBase64List
-      : (imageBase64 ? [imageBase64] : []);
+    let imagesToProcess: string[] = [];
+    if (Array.isArray(imageBase64List)) {
+      imagesToProcess = imageBase64List.filter(Boolean);
+    } else if (typeof imageBase64List === 'string' && (imageBase64List as string).trim().length > 0) {
+      imagesToProcess = (imageBase64List as string).split(',').map(s => s.trim()).filter(Boolean);
+    } else if (imageBase64) {
+      if (imageBase64.includes(',') && imageBase64.length > 500) {
+        imagesToProcess = imageBase64.split(',').map(s => s.trim()).filter(Boolean);
+      } else {
+        imagesToProcess = [imageBase64];
+      }
+    }
 
     if (!cleanMessage && imagesToProcess.length === 0) {
       return {
