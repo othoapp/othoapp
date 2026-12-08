@@ -1765,8 +1765,8 @@ fun MainHomeScreen(
                                     modifier = Modifier.size(40.dp)
                                 ) {
                                     Icon(
-                                        painter = painterResource(id = R.drawable.ic_attachment),
-                                        contentDescription = "Anexar arquivo",
+                                        painter = painterResource(id = R.drawable.ic_add),
+                                        contentDescription = "Adicionar anexo",
                                         tint = if (isDarkTheme) Color(0xFF9CA3AF) else Color(0xFF4B5563),
                                         modifier = Modifier.size(22.dp)
                                     )
