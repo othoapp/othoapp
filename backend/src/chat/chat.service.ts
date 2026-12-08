@@ -377,11 +377,22 @@ export class ChatService {
   async deleteChat(chatId: string) {
     try {
       const uuid = this.ensureUuid(chatId);
+
+      const msgRes = await this.databaseService.query(
+        `SELECT image_url FROM chat_messages WHERE conversation_id = $1`,
+        [uuid]
+      );
+      for (const row of msgRes.rows) {
+        if (row.image_url && !row.image_url.startsWith('data:')) {
+          await this.s3StorageService.deleteObject(row.image_url);
+        }
+      }
+
       await this.databaseService.query(`DELETE FROM chat_conversations WHERE id = $1`, [uuid]);
-      this.logger.log(`Chat ${chatId} apagado do Neon PostgreSQL com sucesso.`);
+      this.logger.log(`Chat ${chatId} e seus arquivos associados apagados do Neon e do Cloudflare R2 com sucesso.`);
       return { success: true };
     } catch (err: any) {
-      this.logger.error(`Erro ao deletar chat no Neon: ${err.message}`);
+      this.logger.error(`Erro ao deletar chat no Neon/R2: ${err.message}`);
       return { success: false, message: err.message };
     }
   }

@@ -131,6 +131,7 @@ export class LibraryService {
 
     const safeEmail = userEmail.replace(/[^a-zA-Z0-9]/g, '_');
     const safeName = (name || `file_${Date.now()}`).replace(/[^a-zA-Z0-9._-]/g, '_');
+    // Unified library storage structure
     const objectKey = `library/${safeEmail}/${Date.now()}_${safeName}`;
     const mimeType = this.getMimeType(fileType, name);
 
@@ -172,13 +173,12 @@ export class LibraryService {
     return this.deleteFileAdvanced(id);
   }
 
-  async deleteFileAdvanced(identifier: string) {
+  async deleteFileAdvanced(identifier: string, userEmail?: string) {
     try {
       await this.ensureTableMigrated();
       if (!identifier) return { success: false };
 
       const decodedId = decodeURIComponent(identifier);
-
       let extractedKey = '';
       if (decodedId.includes('.r2.cloudflarestorage.com/')) {
         extractedKey = decodedId.split('.r2.cloudflarestorage.com/')[1].split('?')[0];
@@ -193,10 +193,16 @@ export class LibraryService {
         extractedKey = decodedId;
       }
 
-      const res = await this.databaseService.query(
-        `SELECT object_key FROM library_files WHERE id::text = $1 OR object_key = $1 OR file_url = $1 OR object_key = $2 OR file_url = $2`,
-        [decodedId, extractedKey]
-      );
+      let queryStr = `SELECT object_key, user_id FROM library_files WHERE id::text = $1 OR object_key = $1 OR file_url = $1 OR object_key = $2 OR file_url = $2`;
+      let queryParams: any[] = [decodedId, extractedKey];
+
+      if (userEmail) {
+        const userId = this.emailToUuid(userEmail);
+        queryStr = `SELECT object_key, user_id FROM library_files WHERE (id::text = $1 OR object_key = $1 OR file_url = $1 OR object_key = $2 OR file_url = $2) AND user_id = $3`;
+        queryParams.push(userId);
+      }
+
+      const res = await this.databaseService.query(queryStr, queryParams);
 
       const keysToDelete = new Set<string>();
       if (extractedKey) keysToDelete.add(extractedKey);
@@ -213,10 +219,15 @@ export class LibraryService {
         }
       }
 
-      await this.databaseService.query(
-        `DELETE FROM library_files WHERE id::text = $1 OR object_key = $1 OR file_url = $1 OR object_key = $2 OR file_url = $2`,
-        [decodedId, extractedKey]
-      );
+      let deleteStr = `DELETE FROM library_files WHERE id::text = $1 OR object_key = $1 OR file_url = $1 OR object_key = $2 OR file_url = $2`;
+      let deleteParams: any[] = [decodedId, extractedKey];
+      if (userEmail) {
+        const userId = this.emailToUuid(userEmail);
+        deleteStr = `DELETE FROM library_files WHERE (id::text = $1 OR object_key = $1 OR file_url = $1 OR object_key = $2 OR file_url = $2) AND user_id = $3`;
+        deleteParams.push(userId);
+      }
+
+      await this.databaseService.query(deleteStr, deleteParams);
 
       return { success: true };
     } catch (err: any) {
