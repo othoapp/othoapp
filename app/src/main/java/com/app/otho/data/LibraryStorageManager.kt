@@ -16,7 +16,7 @@ data class StoredLibraryFile(
 
 fun formatFileSize(bytes: Long): String {
     if (bytes <= 0) return "0 B"
-    val k = 1024.0
+    val k = 1000.0
     val sizes = arrayOf("B", "KB", "MB", "GB", "TB")
     val i = (Math.log(bytes.toDouble()) / Math.log(k)).toInt().coerceIn(0, sizes.size - 1)
     if (i == 0) return "$bytes B"

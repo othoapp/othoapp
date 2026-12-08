@@ -122,9 +122,10 @@ fun StorageScreen(
     val totalMb = if (files.isEmpty()) 0.0 else files.sumOf { file ->
         val sizeStr = file.size
         when {
-            sizeStr.contains("GB", true) -> sizeStr.replace("GB", "", true).trim().replace(",", ".").toDoubleOrNull()?.times(1024.0) ?: 0.0
+            sizeStr.contains("GB", true) -> sizeStr.replace("GB", "", true).trim().replace(",", ".").toDoubleOrNull()?.times(1000.0) ?: 0.0
             sizeStr.contains("MB", true) -> sizeStr.replace("MB", "", true).trim().replace(",", ".").toDoubleOrNull() ?: 0.0
-            sizeStr.contains("KB", true) -> sizeStr.replace("KB", "", true).trim().replace(",", ".").toDoubleOrNull()?.div(1024.0) ?: 0.0
+            sizeStr.contains("KB", true) -> sizeStr.replace("KB", "", true).trim().replace(",", ".").toDoubleOrNull()?.div(1000.0) ?: 0.0
+            sizeStr.contains("B", true) -> sizeStr.replace("B", "", true).trim().replace(",", ".").toDoubleOrNull()?.div(1000000.0) ?: 0.0
             else -> 0.0
         }
     }
@@ -132,8 +133,8 @@ fun StorageScreen(
     val progress = (totalMb / maxMb).toFloat().coerceIn(0f, 1f)
     val percentage = (progress * 100).toInt()
     val formattedStorage = when {
-        totalMb >= 1024.0 -> String.format(java.util.Locale.US, "%.1f GB", totalMb / 1024.0)
-        totalMb > 0.0 -> String.format(java.util.Locale.US, "%.1f MB", totalMb)
+        totalMb >= 1000.0 -> String.format(java.util.Locale.forLanguageTag("pt-BR"), "%.2f GB", totalMb / 1000.0).replace(".", ",")
+        totalMb > 0.0 -> String.format(java.util.Locale.forLanguageTag("pt-BR"), "%.2f MB", totalMb).replace(".", ",").replace(",00", "")
         else -> "0 MB"
     }
 
