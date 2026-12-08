@@ -1071,26 +1071,54 @@ fun MainHomeScreen(
                                             }
 
                                             if (imageList.isNotEmpty()) {
-                                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                    for (rawModel in imageList) {
-                                                        val imgModel = remember(rawModel) {
-                                                            when {
-                                                                rawModel.isNullOrBlank() -> null
-                                                                rawModel.startsWith("http") || rawModel.startsWith("data:") -> rawModel
-                                                                else -> "data:image/png;base64,$rawModel"
-                                                            }
+                                                if (imageList.size == 1) {
+                                                    val rawModel = imageList.first()
+                                                    val imgModel = remember(rawModel) {
+                                                        when {
+                                                            rawModel.isNullOrBlank() -> null
+                                                            rawModel.startsWith("http") || rawModel.startsWith("data:") -> rawModel
+                                                            else -> "data:image/png;base64,$rawModel"
                                                         }
-                                                        if (imgModel != null) {
-                                                            AsyncImage(
-                                                                model = imgModel,
-                                                                contentDescription = "Imagem enviada",
-                                                                modifier = Modifier
-                                                                    .widthIn(max = 200.dp)
-                                                                    .heightIn(max = 160.dp)
-                                                                    .clip(RoundedCornerShape(14.dp))
-                                                                    .clickable { fullscreenImageBase64 = rawModel },
-                                                                contentScale = ContentScale.Crop
-                                                            )
+                                                    }
+                                                    if (imgModel != null) {
+                                                        AsyncImage(
+                                                            model = imgModel,
+                                                            contentDescription = "Imagem enviada",
+                                                            modifier = Modifier
+                                                                .widthIn(max = 200.dp)
+                                                                .heightIn(max = 160.dp)
+                                                                .clip(RoundedCornerShape(14.dp))
+                                                                .clickable { fullscreenImageBase64 = rawModel },
+                                                            contentScale = ContentScale.Crop
+                                                        )
+                                                    }
+                                                } else {
+                                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                        for (rowImages in imageList.chunked(3)) {
+                                                            Row(
+                                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                            ) {
+                                                                for (rawModel in rowImages) {
+                                                                    val imgModel = remember(rawModel) {
+                                                                        when {
+                                                                            rawModel.isNullOrBlank() -> null
+                                                                            rawModel.startsWith("http") || rawModel.startsWith("data:") -> rawModel
+                                                                            else -> "data:image/png;base64,$rawModel"
+                                                                        }
+                                                                    }
+                                                                    if (imgModel != null) {
+                                                                        AsyncImage(
+                                                                            model = imgModel,
+                                                                            contentDescription = "Imagem enviada",
+                                                                            modifier = Modifier
+                                                                                .size(76.dp)
+                                                                                .clip(RoundedCornerShape(10.dp))
+                                                                                .clickable { fullscreenImageBase64 = rawModel },
+                                                                            contentScale = ContentScale.Crop
+                                                                        )
+                                                                    }
+                                                                }
+                                                            }
                                                         }
                                                     }
                                                 }
