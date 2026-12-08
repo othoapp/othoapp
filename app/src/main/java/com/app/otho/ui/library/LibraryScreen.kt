@@ -2,6 +2,7 @@ package com.app.otho.ui.library
 
 import android.net.Uri
 import android.widget.Toast
+import com.app.otho.data.formatFileSize
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -149,12 +150,7 @@ fun LibraryScreen(
                     }
                 } catch (_: Exception) {}
 
-                val formattedSize = when {
-                    realSizeBytes > 1024 * 1024 -> String.format(java.util.Locale.US, "%.1f MB", realSizeBytes / (1024.0 * 1024.0))
-                    realSizeBytes > 1024 -> "${realSizeBytes / 1024} KB"
-                    realSizeBytes > 0 -> "$realSizeBytes B"
-                    else -> "1.0 MB"
-                }
+                val formattedSize = if (realSizeBytes > 0) formatFileSize(realSizeBytes) else "Desconhecido"
 
                 val b64 = withContext(Dispatchers.IO) {
                     try {

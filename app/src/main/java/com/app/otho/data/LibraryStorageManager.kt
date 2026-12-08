@@ -3,9 +3,6 @@ package com.app.otho.data
 import android.content.Context
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
 data class StoredLibraryFile(
     val id: String = java.util.UUID.randomUUID().toString(),
@@ -16,6 +13,22 @@ data class StoredLibraryFile(
     val fileUrl: String = "",
     val badgeText: String? = null
 )
+
+fun formatFileSize(bytes: Long): String {
+    if (bytes <= 0) return "0 B"
+    val k = 1024.0
+    val sizes = arrayOf("B", "KB", "MB", "GB", "TB")
+    val i = (Math.log(bytes.toDouble()) / Math.log(k)).toInt().coerceIn(0, sizes.size - 1)
+    if (i == 0) return "$bytes B"
+    val valD = bytes / Math.pow(k, i.toDouble())
+    var formatted = String.format(java.util.Locale("pt", "BR"), "%.2f", valD).replace(".", ",")
+    if (formatted.endsWith(",00")) {
+        formatted = formatted.substringBefore(",00")
+    } else if (formatted.endsWith("0")) {
+        formatted = formatted.dropLast(1)
+    }
+    return "$formatted ${sizes[i]}"
+}
 
 object LibraryStorageManager {
     private const val PREFS_NAME = "otho_library_prefs"
