@@ -19,10 +19,16 @@ export class LibraryService {
 
   private formatBytes(bytes: number): string {
     if (!bytes || bytes <= 0) return '0 B';
-    if (bytes >= 1024 * 1024) {
-      return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    const k = 1024;
+    const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    if (i === 0) return `${bytes} B`;
+    const val = parseFloat((bytes / Math.pow(k, i)).toFixed(2));
+    let formatted = val.toString().replace('.', ',');
+    if (formatted.endsWith(',0')) {
+      formatted = formatted.slice(0, -2);
     }
-    return `${Math.round(bytes / 1024)} KB`;
+    return `${formatted} ${sizes[i]}`;
   }
 
   private getMimeType(fileType: string, fileName: string): string {
@@ -131,7 +137,6 @@ export class LibraryService {
 
     const safeEmail = userEmail.replace(/[^a-zA-Z0-9]/g, '_');
     const safeName = (name || `file_${Date.now()}`).replace(/[^a-zA-Z0-9._-]/g, '_');
-    // Unified library storage structure
     const objectKey = `library/${safeEmail}/${Date.now()}_${safeName}`;
     const mimeType = this.getMimeType(fileType, name);
 
@@ -143,7 +148,6 @@ export class LibraryService {
 
     await this.ensureTableMigrated();
 
-    // Generate signed URL for immediate display in app
     let displayUrl = s3Url;
     try {
       const signed = await this.s3StorageService.getSignedUrlForObject(objectKey, 86400);
@@ -152,7 +156,7 @@ export class LibraryService {
       }
     } catch (_e) {}
 
-    // 2. Save metadata in Neon PostgreSQL
+    // 2. Save metadata in Neon PostgreSQL with REAL buffer length in bytes
     const res = await this.databaseService.query(
       `INSERT INTO library_files (user_id, folder_id, file_name, file_type, file_size, file_url, object_key, badge_text)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -161,7 +165,7 @@ export class LibraryService {
     );
 
     const row = res.rows[0];
-    this.logger.log(`File successfully uploaded and recorded in Neon: ${row.name} (Key: ${objectKey})`);
+    this.logger.log(`File successfully uploaded and recorded in Neon: ${row.name} (Key: ${objectKey}, Size: ${buffer.length} bytes)`);
     return {
       ...row,
       fileUrl: displayUrl,

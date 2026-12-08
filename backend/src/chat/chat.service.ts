@@ -209,6 +209,7 @@ export class ChatService {
             const randCode = Math.floor(Math.random() * 9000 + 1000);
             const fileName = isDoc ? `Documento_${nowStr}.pdf` : `Imagem_${nowStr}_${randCode}.png`;
             const fileType = isDoc ? 'PDF' : 'IMAGE';
+            const realBytes = Buffer.from(imgB64.includes(',') ? imgB64.split(',')[1] : imgB64, 'base64').length;
 
             await this.databaseService.query(
               `INSERT INTO library_files (user_id, file_name, file_type, file_size, file_url, object_key)
@@ -217,7 +218,7 @@ export class ChatService {
                 userId,
                 fileName,
                 fileType,
-                1024 * 1024,
+                realBytes,
                 s3Url,
                 userObjKey
               ]
@@ -426,6 +427,8 @@ export class ChatService {
             );
           `);
 
+          const aiRealBytes = responseData.imageBase64 ? Buffer.from(responseData.imageBase64.includes(',') ? responseData.imageBase64.split(',')[1] : responseData.imageBase64, 'base64').length : 512 * 1024;
+
           await this.databaseService.query(
             `INSERT INTO library_files (user_id, file_name, file_type, file_size, file_url, object_key)
              VALUES ($1, $2, $3, $4, $5, $6)`,
@@ -433,7 +436,7 @@ export class ChatService {
               userId,
               responseData.fileName || `Asset_${Date.now()}.${responseData.imageUrl ? 'png' : 'pdf'}`,
               responseData.fileType || (responseData.imageUrl ? 'IMAGE' : 'PDF'),
-              1024 * 1024,
+              aiRealBytes,
               aiMediaUrl,
               objectKey
             ]
