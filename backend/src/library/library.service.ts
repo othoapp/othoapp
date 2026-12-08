@@ -19,16 +19,12 @@ export class LibraryService {
 
   private formatBytes(bytes: number): string {
     if (!bytes || bytes <= 0) return '0 B';
-    const k = 1024;
-    const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+    const k = 1000;
+    const sizes = ['B', 'kB', 'MB', 'GB', 'TB'];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
     if (i === 0) return `${bytes} B`;
-    const val = parseFloat((bytes / Math.pow(k, i)).toFixed(2));
-    let formatted = val.toString().replace('.', ',');
-    if (formatted.endsWith(',0')) {
-      formatted = formatted.slice(0, -2);
-    }
-    return `${formatted} ${sizes[i]}`;
+    const val = (bytes / Math.pow(k, i)).toFixed(2);
+    return `${val} ${sizes[i]}`;
   }
 
   private getMimeType(fileType: string, fileName: string): string {
