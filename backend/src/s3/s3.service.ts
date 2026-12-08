@@ -200,6 +200,23 @@ export class S3StorageService {
     }
   }
 
+  public async getObjectSize(objectKey: string): Promise<number | null> {
+    this.ensureClient();
+    const cleanKey = this.cleanObjectKey(objectKey);
+    if (!cleanKey) return null;
+    try {
+      const head = await this.s3Client!.send(
+        new HeadObjectCommand({
+          Bucket: (this.bucketName || 'otho-storage').trim(),
+          Key: cleanKey,
+        })
+      );
+      return head.ContentLength ?? null;
+    } catch (e) {
+      return null;
+    }
+  }
+
   public async getSignedUrlForObject(objectKey: string, expiresInSeconds: number = 3600): Promise<string | null> {
     this.ensureClient();
     const cleanKey = this.cleanObjectKey(objectKey);

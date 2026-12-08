@@ -91,18 +91,36 @@ export class LibraryService {
       for (const r of res.rows) {
         let displayUrl = r.fileUrl;
         const objectKey = r.storageKey;
-        if (objectKey && (!r.fileUrl || r.fileUrl.includes('.r2.cloudflarestorage.com'))) {
+        let realBytes = Number(r.fileSize || 0);
+
+        if (objectKey) {
           try {
-            const signed = await this.s3StorageService.getSignedUrlForObject(objectKey, 86400);
-            if (signed) {
-              displayUrl = signed;
+            const r2Size = await this.s3StorageService.getObjectSize(objectKey);
+            if (r2Size !== null && r2Size > 0) {
+              realBytes = r2Size;
+              if (r2Size !== Number(r.fileSize || 0)) {
+                await this.databaseService.query(
+                  `UPDATE library_files SET file_size = $1 WHERE id = $2`,
+                  [r2Size, r.id]
+                );
+              }
             }
           } catch (_e) {}
+
+          if (!r.fileUrl || r.fileUrl.includes('.r2.cloudflarestorage.com')) {
+            try {
+              const signed = await this.s3StorageService.getSignedUrlForObject(objectKey, 86400);
+              if (signed) {
+                displayUrl = signed;
+              }
+            } catch (_e) {}
+          }
         }
+
         files.push({
           ...r,
           fileUrl: displayUrl || r.fileUrl,
-          fileSize: this.formatBytes(Number(r.fileSize || 0))
+          fileSize: this.formatBytes(realBytes)
         });
       }
       return files;
