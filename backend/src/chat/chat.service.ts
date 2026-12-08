@@ -181,6 +181,41 @@ export class ChatService {
          VALUES ($1, 'user', $2, $3)`,
         [activeChatId, cleanMessage, formattedImgUrl]
       );
+
+      if (userEmail && s3UserImgUrl && !s3UserImgUrl.startsWith('data:')) {
+        const userObjKey = s3UserImgUrl.includes('.r2.cloudflarestorage.com/')
+          ? s3UserImgUrl.split('.r2.cloudflarestorage.com/')[1].split('?')[0]
+          : `library/user/${userId}/${Date.now()}_attachment`;
+
+        await this.databaseService.query(`
+          CREATE TABLE IF NOT EXISTS library_files (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            user_id VARCHAR(255) NOT NULL,
+            folder_id VARCHAR(255),
+            file_name VARCHAR(255) NOT NULL,
+            file_type VARCHAR(100) NOT NULL,
+            file_size BIGINT DEFAULT 0,
+            file_url TEXT NOT NULL,
+            object_key TEXT NOT NULL,
+            badge_text VARCHAR(100),
+            created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+          );
+        `);
+
+        await this.databaseService.query(
+          `INSERT INTO library_files (user_id, file_name, file_type, file_size, file_url, object_key)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [
+            userId,
+            `Chat_Upload_${Date.now()}.jpg`,
+            'IMAGE',
+            1024 * 1024,
+            s3UserImgUrl,
+            userObjKey
+          ]
+        );
+        this.logger.log(`User chat attachment successfully recorded in library_files: ${userObjKey}`);
+      }
     } catch (dbErr: any) {
       this.logger.error(`Erro ao salvar mensagem do usuário no Neon: ${dbErr.message}`);
     }
