@@ -65,6 +65,7 @@ fun ProfileScreen(
     onDataControlClick: () -> Unit = {},
     onLanguageClick: () -> Unit = {},
     onFeedbackClick: () -> Unit = {},
+    onReportProblemClick: () -> Unit = {},
     onLogoutClick: () -> Unit = {}
 ) {
     var showLogoutDialog by remember { mutableStateOf(false) }
@@ -245,7 +246,7 @@ fun ProfileScreen(
                         .fillMaxWidth()
                         .padding(vertical = 8.dp)
                 ) {
-                    ProfileMenuItem(iconRes = R.drawable.ic_help, title = strings.helpCenter, textColor = textColor, onClick = onFeedbackClick)
+                    ProfileMenuItem(iconRes = R.drawable.ic_help, title = strings.helpCenter, textColor = textColor, onClick = onReportProblemClick)
                     ProfileMenuItem(iconRes = R.drawable.ic_feedback, title = strings.feedback, textColor = textColor, onClick = onFeedbackClick)
                 }
             }

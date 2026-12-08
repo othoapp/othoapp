@@ -52,6 +52,7 @@ import com.app.otho.ui.profile.LanguageScreen
 import com.app.otho.ui.profile.NotificationsScreen
 import com.app.otho.ui.profile.PremiumScreen
 import com.app.otho.ui.profile.ProfileScreen
+import com.app.otho.ui.profile.ReportProblemScreen
 import com.app.otho.ui.recents.RecentesScreen
 import com.app.otho.ui.profile.StorageScreen
 import com.app.otho.ui.theme.OthoTheme
@@ -73,6 +74,7 @@ enum class AppScreen {
     APPEARANCE,
     DATA_CONTROL,
     STORAGE,
+    REPORT_PROBLEM,
     LANGUAGE,
     NOTIFICATIONS,
     FEEDBACK,
@@ -595,6 +597,7 @@ class MainActivity : ComponentActivity() {
                             onNotificationsClick = { currentScreen = AppScreen.NOTIFICATIONS },
                             onLanguageClick = { currentScreen = AppScreen.LANGUAGE },
                             onFeedbackClick = { currentScreen = AppScreen.FEEDBACK },
+                            onReportProblemClick = { currentScreen = AppScreen.REPORT_PROBLEM },
                             onLogoutClick = {
                                 clearSession(this@MainActivity)
                                 currentEmail = ""
@@ -729,6 +732,13 @@ class MainActivity : ComponentActivity() {
                     }
                     AppScreen.FEEDBACK -> {
                         FeedbackScreen(
+                            isDarkTheme = isDarkTheme,
+                            onBackClick = { currentScreen = AppScreen.PROFILE },
+                            onSubmitClick = { currentScreen = AppScreen.PROFILE }
+                        )
+                    }
+                    AppScreen.REPORT_PROBLEM -> {
+                        ReportProblemScreen(
                             isDarkTheme = isDarkTheme,
                             onBackClick = { currentScreen = AppScreen.PROFILE },
                             onSubmitClick = { currentScreen = AppScreen.PROFILE }
