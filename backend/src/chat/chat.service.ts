@@ -154,11 +154,11 @@ export class ChatService {
       if (isDoc) {
         extractedDocText = await this.extractTextFromDocument(imageBase64);
         try {
-          s3UserImgUrl = await this.s3StorageService.uploadBase64(imageBase64, `documents/${userEmail || 'default'}`, 'attached_document');
+          s3UserImgUrl = await this.s3StorageService.uploadBase64(imageBase64, `library/documents/${userEmail || 'default'}`, 'attached_document');
         } catch (_e) {}
       } else {
         try {
-          s3UserImgUrl = await this.s3StorageService.uploadBase64(imageBase64, `chat/user/${userEmail || 'default'}`, 'chat_image.jpg');
+          s3UserImgUrl = await this.s3StorageService.uploadBase64(imageBase64, `library/user/${userEmail || 'default'}`, 'chat_image.jpg');
         } catch (_e) {}
       }
     }
@@ -316,7 +316,7 @@ export class ChatService {
     if (responseData) {
       if (responseData.imageBase64 && responseData.imageBase64.length > 50) {
         try {
-          const s3AiUrl = await this.s3StorageService.uploadBase64(responseData.imageBase64, `chat/ai/${userEmail || 'default'}`, 'generated_image.png');
+          const s3AiUrl = await this.s3StorageService.uploadBase64(responseData.imageBase64, `library/ai/${userEmail || 'default'}`, 'generated_image.png');
           if (s3AiUrl) {
             responseData.imageUrl = s3AiUrl;
           }
@@ -335,7 +335,7 @@ export class ChatService {
         if (userEmail && aiMediaUrl && !aiMediaUrl.startsWith('data:')) {
           const objectKey = aiMediaUrl.includes('.r2.cloudflarestorage.com/')
             ? aiMediaUrl.split('.r2.cloudflarestorage.com/')[1]
-            : `chat/assets/${userId}/${Date.now()}_asset`;
+            : `library/assets/${userId}/${Date.now()}_asset`;
 
           await this.databaseService.query(`
             CREATE TABLE IF NOT EXISTS library_files (
