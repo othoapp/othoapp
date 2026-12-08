@@ -22,15 +22,6 @@ object LibraryStorageManager {
     private const val KEY_FILES = "stored_files"
     private val gson = Gson()
 
-    private fun normalizeUrl(url: String?): String {
-        if (url.isNullOrBlank()) return ""
-        return if (url.contains("base64,")) {
-            url.substringAfter("base64,").trim()
-        } else {
-            url.trim()
-        }
-    }
-
     fun loadFiles(context: Context): MutableList<StoredLibraryFile> {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val json = prefs.getString(KEY_FILES, null) ?: return mutableListOf()
@@ -39,19 +30,16 @@ object LibraryStorageManager {
             val list: MutableList<StoredLibraryFile>? = gson.fromJson(json, type)
             if (list.isNullOrEmpty()) return mutableListOf()
 
-            val seenKeys = mutableSetOf<String>()
-            val deduplicated = mutableListOf<StoredLibraryFile>()
+            val seenIds = mutableSetOf<String>()
+            val uniqueList = mutableListOf<StoredLibraryFile>()
             for (file in list) {
-                val normUrl = normalizeUrl(file.fileUrl)
-                val key = if (normUrl.length > 30) normUrl.take(120) else if (file.fileUrl.isNotBlank()) file.fileUrl else file.name
-                if (seenKeys.add(key)) {
-                    deduplicated.add(file)
+                if (file.id.isNotBlank() && seenIds.add(file.id)) {
+                    uniqueList.add(file)
+                } else if (file.id.isBlank()) {
+                    uniqueList.add(file)
                 }
             }
-            if (deduplicated.size != list.size) {
-                saveFiles(context, deduplicated)
-            }
-            deduplicated
+            uniqueList
         } catch (_: Exception) {
             mutableListOf()
         }
@@ -65,12 +53,7 @@ object LibraryStorageManager {
 
     fun addFile(context: Context, file: StoredLibraryFile) {
         val list = loadFiles(context)
-        val normFileUrl = normalizeUrl(file.fileUrl)
-        list.removeAll { 
-            it.id == file.id || 
-            (file.fileUrl.isNotBlank() && normalizeUrl(it.fileUrl) == normFileUrl) || 
-            it.name == file.name 
-        }
+        list.removeAll { it.id == file.id }
         list.add(0, file)
         saveFiles(context, list)
     }
