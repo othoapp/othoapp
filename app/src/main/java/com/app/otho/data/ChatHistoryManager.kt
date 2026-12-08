@@ -11,6 +11,7 @@ data class ChatMessageItem(
     val text: String,
     var imageUrl: String? = null,
     var imageBase64: String? = null,
+    var imageBase64List: List<String>? = null,
     var fileUrl: String? = null,
     var fileName: String? = null,
     var fileType: String? = null,
