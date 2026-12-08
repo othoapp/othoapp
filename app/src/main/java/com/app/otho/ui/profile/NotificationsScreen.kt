@@ -86,8 +86,8 @@ fun NotificationsScreen(
 
             // Notification Item 1: Respostas / Push
             NotificationCardItem(
-                iconRes = R.drawable.ic_bell,
-                isRaster = false,
+                iconRes = R.drawable.ic_chat_custom,
+                isRaster = true,
                 title = strings.pushNotifications,
                 subtitle = strings.pushSubtitle,
                 checked = responsesEnabled,
@@ -124,6 +124,12 @@ fun NotificationCardItem(
     val textColor = if (isDarkTheme) Color.White else Color(0xFF111827)
     val subTextColor = if (isDarkTheme) Color(0xFF9CA3AF) else Color(0xFF6B7280)
 
+    val iconTint = when {
+        isRaster && !isDarkTheme -> Color(0xFF111827)
+        isRaster -> Color.Unspecified
+        else -> textColor
+    }
+
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
@@ -138,7 +144,7 @@ fun NotificationCardItem(
             Icon(
                 painter = painterResource(id = iconRes),
                 contentDescription = null,
-                tint = if (isRaster) Color.Unspecified else textColor,
+                tint = iconTint,
                 modifier = Modifier.size(28.dp)
             )
             Spacer(modifier = Modifier.width(16.dp))
