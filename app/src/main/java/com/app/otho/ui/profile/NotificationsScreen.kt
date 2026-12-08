@@ -84,10 +84,10 @@ fun NotificationsScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Notification Item 1: Respostas
+            // Notification Item 1: Respostas / Push
             NotificationCardItem(
-                iconRes = R.drawable.ic_chat_custom,
-                isRaster = true,
+                iconRes = R.drawable.ic_bell,
+                isRaster = false,
                 title = strings.pushNotifications,
                 subtitle = strings.pushSubtitle,
                 checked = responsesEnabled,
