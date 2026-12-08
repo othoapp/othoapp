@@ -26,6 +26,7 @@ fun sanitizeBase64(input: String?): String? {
 data class ChatRequest(
     val message: String,
     val imageBase64: String? = null,
+    val imageBase64List: List<String>? = null,
     val chatId: String? = null,
     val userEmail: String? = null,
     val aiId: String? = null,
@@ -240,11 +241,32 @@ object RetrofitClient {
 }
 
 object ChatApiClient {
-    suspend fun sendChatMessage(userMessage: String, imageBase64: String? = null, chatId: String? = null, userEmail: String? = null, aiId: String? = null, userToken: String? = null, language: String? = null): ChatResponse {
+    suspend fun sendChatMessage(
+        userMessage: String,
+        imageBase64: String? = null,
+        imageBase64List: List<String>? = null,
+        chatId: String? = null,
+        userEmail: String? = null,
+        aiId: String? = null,
+        userToken: String? = null,
+        language: String? = null
+    ): ChatResponse {
         return withContext(Dispatchers.IO) {
             try {
                 val cleanB64 = sanitizeBase64(imageBase64)
-                val response = RetrofitClient.apiService.sendMessage(ChatRequest(userMessage, cleanB64, chatId, userEmail, aiId, userToken, language))
+                val cleanList = imageBase64List?.mapNotNull { sanitizeBase64(it) }?.takeIf { it.isNotEmpty() }
+                val response = RetrofitClient.apiService.sendMessage(
+                    ChatRequest(
+                        message = userMessage,
+                        imageBase64 = cleanB64,
+                        imageBase64List = cleanList,
+                        chatId = chatId,
+                        userEmail = userEmail,
+                        aiId = aiId,
+                        userToken = userToken,
+                        language = language
+                    )
+                )
                 response
             } catch (e: HttpException) {
                 val errorBody = e.response()?.errorBody()?.string()

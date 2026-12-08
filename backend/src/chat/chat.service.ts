@@ -116,7 +116,15 @@ export class ChatService {
     }
   }
 
-  async handleMessage(message: string, imageBase64?: string, chatId?: string, userEmail?: string, aiId?: string, userToken?: string): Promise<ChatResponseData> {
+  async handleMessage(
+    message: string,
+    imageBase64?: string,
+    chatId?: string,
+    userEmail?: string,
+    aiId?: string,
+    userToken?: string,
+    imageBase64List?: string[]
+  ): Promise<ChatResponseData> {
     const openRouterApiKey = (process.env.Open_Router || process.env.OPENROUTER_API_KEY || '').trim();
 
     if (!openRouterApiKey || openRouterApiKey === '' || openRouterApiKey.includes('sua_chave')) {
@@ -129,7 +137,11 @@ export class ChatService {
 
     const cleanMessage = (message || '').trim();
 
-    if (!cleanMessage && !imageBase64) {
+    const imagesToProcess = (imageBase64List && imageBase64List.length > 0)
+      ? imageBase64List
+      : (imageBase64 ? [imageBase64] : []);
+
+    if (!cleanMessage && imagesToProcess.length === 0) {
       return {
         reply: 'Por favor, envie uma mensagem válida, arquivo ou imagem.',
         timestamp: new Date().toISOString(),
@@ -141,29 +153,65 @@ export class ChatService {
     const chatTitle = cleanMessage.length > 28 ? cleanMessage.substring(0, 25) + '...' : (cleanMessage || 'Nova conversa');
 
     let extractedDocText: string | null = null;
-    let s3UserImgUrl: string | null = null;
+    const uploadedImageUrls: string[] = [];
 
-    if (imageBase64 && imageBase64.length > 50) {
-      const isDoc = imageBase64.startsWith('data:application/') ||
-                    imageBase64.startsWith('data:text/') ||
-                    cleanMessage.toLowerCase().includes('.pdf') ||
-                    cleanMessage.toLowerCase().includes('.docx') ||
-                    cleanMessage.toLowerCase().includes('.xlsx') ||
-                    cleanMessage.toLowerCase().includes('.txt');
+    for (const imgB64 of imagesToProcess) {
+      if (imgB64 && imgB64.length > 50) {
+        const isDoc = imgB64.startsWith('data:application/') ||
+                      imgB64.startsWith('data:text/') ||
+                      cleanMessage.toLowerCase().includes('.pdf') ||
+                      cleanMessage.toLowerCase().includes('.docx') ||
+                      cleanMessage.toLowerCase().includes('.xlsx') ||
+                      cleanMessage.toLowerCase().includes('.txt');
 
-      if (isDoc) {
-        extractedDocText = await this.extractTextFromDocument(imageBase64);
+        if (isDoc && !extractedDocText) {
+          extractedDocText = await this.extractTextFromDocument(imgB64);
+        }
+
         try {
-          s3UserImgUrl = await this.s3StorageService.uploadBase64(imageBase64, `library/documents/${userEmail || 'default'}`, 'attached_document');
-        } catch (_e) {}
-      } else {
-        try {
-          s3UserImgUrl = await this.s3StorageService.uploadBase64(imageBase64, `library/user/${userEmail || 'default'}`, 'chat_image.jpg');
+          const folder = isDoc ? `library/documents/${userEmail || 'default'}` : `library/user/${userEmail || 'default'}`;
+          const filename = isDoc ? 'attached_document' : 'chat_image.jpg';
+          const s3Url = await this.s3StorageService.uploadBase64(imgB64, folder, filename);
+          if (s3Url && !s3Url.startsWith('data:')) {
+            uploadedImageUrls.push(s3Url);
+
+            const userObjKey = s3Url.includes('.r2.cloudflarestorage.com/')
+              ? s3Url.split('.r2.cloudflarestorage.com/')[1].split('?')[0]
+              : `library/user/${userId}/${Date.now()}_attachment`;
+
+            await this.databaseService.query(`
+              CREATE TABLE IF NOT EXISTS library_files (
+                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                user_id VARCHAR(255) NOT NULL,
+                folder_id VARCHAR(255),
+                file_name VARCHAR(255) NOT NULL,
+                file_type VARCHAR(100) NOT NULL,
+                file_size BIGINT DEFAULT 0,
+                file_url TEXT NOT NULL,
+                object_key TEXT NOT NULL,
+                badge_text VARCHAR(100),
+                created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+              );
+            `);
+
+            await this.databaseService.query(
+              `INSERT INTO library_files (user_id, file_name, file_type, file_size, file_url, object_key)
+               VALUES ($1, $2, $3, $4, $5, $6)`,
+              [
+                userId,
+                isDoc ? `Doc_${Date.now()}.pdf` : `Chat_Upload_${Date.now()}.jpg`,
+                isDoc ? 'PDF' : 'IMAGE',
+                1024 * 1024,
+                s3Url,
+                userObjKey
+              ]
+            );
+          }
         } catch (_e) {}
       }
     }
 
-    const formattedImgUrl = s3UserImgUrl || (imageBase64 ? (imageBase64.startsWith('data:') ? imageBase64 : `data:image/jpeg;base64,${imageBase64}`) : null);
+    const formattedImgUrl = uploadedImageUrls.length > 0 ? uploadedImageUrls.join(',') : (imageBase64 ? (imageBase64.startsWith('data:') ? imageBase64 : `data:image/jpeg;base64,${imageBase64}`) : null);
 
     // 1. Garantir que a coluna image_url existe em chat_messages e salvar conversa e mensagem do usuário
     try {
@@ -181,41 +229,6 @@ export class ChatService {
          VALUES ($1, 'user', $2, $3)`,
         [activeChatId, cleanMessage, formattedImgUrl]
       );
-
-      if (userEmail && s3UserImgUrl && !s3UserImgUrl.startsWith('data:')) {
-        const userObjKey = s3UserImgUrl.includes('.r2.cloudflarestorage.com/')
-          ? s3UserImgUrl.split('.r2.cloudflarestorage.com/')[1].split('?')[0]
-          : `library/user/${userId}/${Date.now()}_attachment`;
-
-        await this.databaseService.query(`
-          CREATE TABLE IF NOT EXISTS library_files (
-            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-            user_id VARCHAR(255) NOT NULL,
-            folder_id VARCHAR(255),
-            file_name VARCHAR(255) NOT NULL,
-            file_type VARCHAR(100) NOT NULL,
-            file_size BIGINT DEFAULT 0,
-            file_url TEXT NOT NULL,
-            object_key TEXT NOT NULL,
-            badge_text VARCHAR(100),
-            created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-          );
-        `);
-
-        await this.databaseService.query(
-          `INSERT INTO library_files (user_id, file_name, file_type, file_size, file_url, object_key)
-           VALUES ($1, $2, $3, $4, $5, $6)`,
-          [
-            userId,
-            `Chat_Upload_${Date.now()}.jpg`,
-            'IMAGE',
-            1024 * 1024,
-            s3UserImgUrl,
-            userObjKey
-          ]
-        );
-        this.logger.log(`User chat attachment successfully recorded in library_files: ${userObjKey}`);
-      }
     } catch (dbErr: any) {
       this.logger.error(`Erro ao salvar mensagem do usuário no Neon: ${dbErr.message}`);
     }
@@ -243,14 +256,18 @@ export class ChatService {
         const imgUrl = row.image_url;
 
         if (imgUrl && imgUrl.trim().length > 0) {
-          const cleanB64 = imgUrl.includes(',') ? imgUrl.split(',')[1] : imgUrl;
-          const dataUrl = imgUrl.startsWith('data:') ? imgUrl : `data:image/jpeg;base64,${cleanB64}`;
+          const urls = imgUrl.split(',');
+          const contentParts: any[] = [{ type: 'text', text: content || 'Analise esta(s) imagem(ns).' }];
+          for (const u of urls) {
+            const trimmed = u.trim();
+            if (!trimmed) continue;
+            const cleanB64 = trimmed.includes(',') ? trimmed.split(',')[1] : trimmed;
+            const dataUrl = trimmed.startsWith('data:') ? trimmed : (trimmed.startsWith('http') ? trimmed : `data:image/jpeg;base64,${cleanB64}`);
+            contentParts.push({ type: 'image_url', image_url: { url: dataUrl } });
+          }
           openRouterMessages.push({
             role: role,
-            content: [
-              { type: 'text', text: content || 'Analise esta imagem.' },
-              { type: 'image_url', image_url: { url: dataUrl } }
-            ]
+            content: contentParts
           });
         } else {
           openRouterMessages.push({
@@ -262,12 +279,18 @@ export class ChatService {
     } catch (histErr: any) {
       this.logger.error(`Erro ao recuperar histórico multimodal: ${histErr.message}`);
       // Fallback
+      const fallbackContent: any[] = [{ type: 'text', text: cleanMessage }];
+      if (formattedImgUrl) {
+        const urls = formattedImgUrl.split(',');
+        for (const u of urls) {
+          const trimmed = u.trim();
+          if (!trimmed) continue;
+          fallbackContent.push({ type: 'image_url', image_url: { url: trimmed } });
+        }
+      }
       openRouterMessages.push({
         role: 'user',
-        content: formattedImgUrl ? [
-          { type: 'text', text: cleanMessage },
-          { type: 'image_url', image_url: { url: formattedImgUrl } }
-        ] : cleanMessage
+        content: fallbackContent
       });
     }
 
