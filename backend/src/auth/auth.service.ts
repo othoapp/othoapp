@@ -438,37 +438,70 @@ export class AuthService {
         }
       }
 
-      // 2. Se o token exchange direto não retornou UID, assegura via Admin API
+      // 2. Se o token exchange direto não retornou UID, verificar primeiro se já existe uma conta com esse e-mail no Supabase Auth
       if (!supabaseUid && realEmail) {
-        const adminRes = await fetch(`${url}/auth/v1/admin/users`, {
-          method: 'POST',
-          headers: {
-            'apikey': key,
-            'Authorization': `Bearer ${key}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            email: realEmail,
-            email_confirm: true,
-            app_metadata: { provider: 'google', providers: ['google'] },
-            user_metadata: { name: realName, avatar_url: realAvatarUrl },
-          }),
+        const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
+        const adminHeaders: Record<string, string> = {
+          'apikey': key,
+          'Content-Type': 'application/json',
+        };
+        if (serviceKey && serviceKey.split('.').length === 3) {
+          adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
+        } else {
+          adminHeaders['Authorization'] = `Bearer ${key}`;
+        }
+
+        const listRes = await fetch(`${url}/auth/v1/admin/users`, {
+          headers: adminHeaders,
         });
 
-        if (adminRes.ok) {
-          const adminData = await adminRes.json();
-          supabaseUid = adminData.id || adminData.user?.id || null;
-        } else {
-          const listRes = await fetch(`${url}/auth/v1/admin/users`, {
-            headers: {
-              'apikey': key,
-              'Authorization': `Bearer ${key}`,
-            },
+        let existingAuthUser: any = null;
+        if (listRes.ok) {
+          const listData = await listRes.json();
+          existingAuthUser = listData.users?.find((u: any) => u.email?.toLowerCase() === realEmail.toLowerCase());
+        }
+
+        if (existingAuthUser) {
+          // VINCULAÇÃO NATIVA: Conta já existe (ex: criada por E-mail + OTP ou Senha)
+          supabaseUid = existingAuthUser.id;
+          const currentProviders: string[] = existingAuthUser.app_metadata?.providers || ['email'];
+          if (!currentProviders.includes('google')) {
+            currentProviders.push('google');
+          }
+
+          await fetch(`${url}/auth/v1/admin/users/${supabaseUid}`, {
+            method: 'PUT',
+            headers: adminHeaders,
+            body: JSON.stringify({
+              email_confirm: true,
+              app_metadata: {
+                ...existingAuthUser.app_metadata,
+                provider: 'google',
+                providers: currentProviders,
+              },
+              user_metadata: {
+                ...existingAuthUser.user_metadata,
+                name: realName || existingAuthUser.user_metadata?.name,
+                avatar_url: realAvatarUrl || existingAuthUser.user_metadata?.avatar_url,
+              },
+            }),
           });
-          if (listRes.ok) {
-            const listData = await listRes.json();
-            const found = listData.users?.find((u: any) => u.email.toLowerCase() === realEmail.toLowerCase());
-            if (found) supabaseUid = found.id;
+          this.logger.log(`Supabase Auth: Provedor Google vinculado à conta existente de ${realEmail} (UUID preservado: ${supabaseUid}, Provedores: ${currentProviders.join(', ')})`);
+        } else {
+          const adminRes = await fetch(`${url}/auth/v1/admin/users`, {
+            method: 'POST',
+            headers: adminHeaders,
+            body: JSON.stringify({
+              email: realEmail,
+              email_confirm: true,
+              app_metadata: { provider: 'google', providers: ['google'] },
+              user_metadata: { name: realName, avatar_url: realAvatarUrl },
+            }),
+          });
+
+          if (adminRes.ok) {
+            const adminData = await adminRes.json();
+            supabaseUid = adminData.id || adminData.user?.id || null;
           }
         }
       }
@@ -598,6 +631,66 @@ export class AuthService {
     } catch (error: any) {
       this.logger.error('Erro na recuperação de senha:', error);
       return { success: false, message: error.message };
+    }
+  }
+
+  async auditDuplicates() {
+    try {
+      const url = this.supabaseService.getUrl();
+      const key = this.supabaseService.getKey();
+      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
+
+      const adminHeaders: Record<string, string> = { 'apikey': key };
+      if (serviceKey && serviceKey.split('.').length === 3) {
+        adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
+      }
+
+      const listRes = await fetch(`${url}/auth/v1/admin/users`, {
+        headers: adminHeaders,
+      });
+
+      if (!listRes.ok) {
+        return { success: false, message: 'Não foi possível consultar Supabase Auth Admin API.' };
+      }
+
+      const listData = await listRes.json();
+      const users: any[] = listData.users || [];
+
+      const emailMap = new Map<string, any[]>();
+      for (const u of users) {
+        const e = (u.email || '').toLowerCase().trim();
+        if (e) {
+          if (!emailMap.has(e)) emailMap.set(e, []);
+          emailMap.get(e)!.push({
+            id: u.id,
+            email: u.email,
+            providers: u.app_metadata?.providers || [u.app_metadata?.provider || 'email'],
+            created_at: u.created_at,
+            last_sign_in_at: u.last_sign_in_at,
+          });
+        }
+      }
+
+      const duplicates: Record<string, any[]> = {};
+      let totalDuplicateEmails = 0;
+      emailMap.forEach((userList, email) => {
+        if (userList.length > 1) {
+          duplicates[email] = userList;
+          totalDuplicateEmails++;
+        }
+      });
+
+      return {
+        success: true,
+        totalUsersAnalyzed: users.length,
+        totalDuplicateEmails,
+        duplicates,
+        message: totalDuplicateEmails === 0
+          ? 'Análise concluída com sucesso: Não existem usuários duplicados no Supabase Auth.'
+          : `Foram identificados ${totalDuplicateEmails} e-mail(s) com contas duplicadas.`
+      };
+    } catch (err: any) {
+      return { success: false, error: err.message };
     }
   }
 }

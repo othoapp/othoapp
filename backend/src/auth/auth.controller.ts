@@ -1,10 +1,15 @@
-import { Controller, Post, Body, HttpCode, HttpStatus, Logger } from '@nestjs/common';
+import { Controller, Post, Get, Body, HttpCode, HttpStatus, Logger } from '@nestjs/common';
 import { AuthService } from './auth.service';
 
 @Controller('auth')
 export class AuthController {
   private readonly logger = new Logger(AuthController.name);
   constructor(private readonly authService: AuthService) {}
+
+  @Get('audit-duplicates')
+  async auditDuplicates() {
+    return await this.authService.auditDuplicates();
+  }
 
   @Post('check-email')
   @HttpCode(HttpStatus.OK)
