@@ -1869,9 +1869,16 @@ fun MainHomeScreen(
 
                                         val payloadToSend: Any? = if (allImages.isNotEmpty()) allImages else (imageBase64ToSend ?: firstDoc?.base64)
 
-                                        if (pendingAttachments.isNotEmpty()) {
+                                        val attachmentsToUpload = pendingAttachments.toList()
+                                        val imagesToUpload = allImages.toList()
+
+                                        messageText = ""
+                                        pendingAttachments.clear()
+                                        editingImageBase64 = null
+
+                                        if (attachmentsToUpload.isNotEmpty() || imagesToUpload.isNotEmpty()) {
                                             scope.launch(Dispatchers.IO) {
-                                                for (att in pendingAttachments) {
+                                                for (att in attachmentsToUpload) {
                                                     val b64 = att.base64 ?: att.uri?.let { uriToBase64(context, it) }
                                                     if (b64 != null) {
                                                         val cleanB64 = com.app.otho.network.sanitizeBase64(b64)
@@ -1929,12 +1936,53 @@ fun MainHomeScreen(
                                                         }
                                                     }
                                                 }
+
+                                                for ((idx, imgB64) in imagesToUpload.withIndex()) {
+                                                    val cleanB64 = com.app.otho.network.sanitizeBase64(imgB64)
+                                                    if (!cleanB64.isNullOrBlank()) {
+                                                        val imgName = "Imagem_${System.currentTimeMillis()}_$idx.png"
+                                                        val localStoredFile = com.app.otho.data.StoredLibraryFile(
+                                                            id = java.util.UUID.randomUUID().toString(),
+                                                            name = imgName,
+                                                            fileSize = "Imagem",
+                                                            fileType = "IMAGE",
+                                                            date = "Hoje",
+                                                            fileUrl = imgB64,
+                                                            badgeText = null
+                                                        )
+                                                        com.app.otho.data.LibraryStorageManager.addFile(context, localStoredFile)
+
+                                                        if (userEmail.isNotBlank()) {
+                                                            try {
+                                                                val uploaded = com.app.otho.network.ChatApiClient.uploadLibraryFile(
+                                                                    userEmail = userEmail,
+                                                                    name = imgName,
+                                                                    fileType = "IMAGE",
+                                                                    fileSize = "Imagem",
+                                                                    fileBase64 = cleanB64,
+                                                                    badgeText = null
+                                                                )
+                                                                if (uploaded != null) {
+                                                                    com.app.otho.data.LibraryStorageManager.deleteFile(context, localStoredFile.id)
+                                                                    com.app.otho.data.LibraryStorageManager.addFile(
+                                                                        context,
+                                                                        com.app.otho.data.StoredLibraryFile(
+                                                                            id = uploaded.id,
+                                                                            name = uploaded.name,
+                                                                            fileSize = uploaded.fileSize,
+                                                                            fileType = uploaded.fileType,
+                                                                            date = uploaded.createdAt?.substringBefore("T") ?: "Hoje",
+                                                                            fileUrl = uploaded.fileUrl,
+                                                                            badgeText = uploaded.badgeText
+                                                                        )
+                                                                    )
+                                                                }
+                                                            } catch (_: Exception) {}
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
-
-                                        messageText = ""
-                                        pendingAttachments.clear()
-                                        editingImageBase64 = null
 
                                         val imageKeywords = listOf(
                                             "crie uma imagem", "gere uma imagem", "cria uma imagem", "gera uma imagem",
