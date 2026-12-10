@@ -224,91 +224,86 @@ export class LibraryService {
     return this.deleteFileAdvanced(id);
   }
 
-  async deleteFileAdvanced(identifier: string, userEmail?: string) {
+  async deleteFileAdvanced(identifier: string, userEmail?: string, fileUrl?: string, fileName?: string) {
     try {
       await this.ensureTableMigrated();
-      if (!identifier) return { success: false };
+      if (!identifier && !fileUrl && !fileName) return { success: false };
 
-      const decodedId = decodeURIComponent(identifier);
-      let extractedKey = '';
-      if (decodedId.includes('.r2.cloudflarestorage.com/')) {
-        extractedKey = decodedId.split('.r2.cloudflarestorage.com/')[1].split('?')[0];
-      } else if (decodedId.includes('.r2.dev/')) {
-        extractedKey = decodedId.split('.r2.dev/')[1].split('?')[0];
-      } else if (decodedId.startsWith('http://') || decodedId.startsWith('https://')) {
-        const parts = decodedId.split('/');
-        if (parts.length > 3) {
-          extractedKey = parts.slice(3).join('/').split('?')[0];
+      const decodedId = decodeURIComponent(identifier || '');
+      const decodedUrl = decodeURIComponent(fileUrl || '');
+      const decodedName = decodeURIComponent(fileName || '');
+
+      const keysToDelete = new Set<string>();
+
+      for (const val of [decodedId, decodedUrl]) {
+        if (val) {
+          let extractedKey = '';
+          if (val.includes('.r2.cloudflarestorage.com/')) {
+            extractedKey = val.split('.r2.cloudflarestorage.com/')[1].split('?')[0];
+          } else if (val.includes('.r2.dev/')) {
+            extractedKey = val.split('.r2.dev/')[1].split('?')[0];
+          } else if (val.startsWith('http://') || val.startsWith('https://')) {
+            const parts = val.split('/');
+            if (parts.length > 3) {
+              extractedKey = parts.slice(3).join('/').split('?')[0];
+            }
+          } else if (val.includes('library/')) {
+            extractedKey = val.substring(val.indexOf('library/')).split('?')[0];
+          } else {
+            extractedKey = val;
+          }
+          if (extractedKey) keysToDelete.add(extractedKey);
         }
-      } else {
-        extractedKey = decodedId;
       }
 
-      let queryStr = `SELECT id, object_key, user_id, file_size, file_url, file_name FROM library_files WHERE id::text = $1 OR object_key = $1 OR file_url = $1 OR file_name = $1 OR object_key = $2 OR file_url = $2 OR file_name = $2`;
-      let queryParams: any[] = [decodedId, extractedKey];
+      let userId = userEmail ? this.emailToUuid(userEmail) : null;
 
-      if (userEmail) {
-        const userId = this.emailToUuid(userEmail);
-        queryStr = `SELECT id, object_key, user_id, file_size, file_url, file_name FROM library_files WHERE (id::text = $1 OR object_key = $1 OR file_url = $1 OR file_name = $1 OR object_key = $2 OR file_url = $2 OR file_name = $2) AND user_id = $3`;
+      let queryStr = `SELECT id, object_key, user_id, file_size, file_url, file_name FROM library_files WHERE id::text = $1 OR object_key = $1 OR file_url = $1 OR file_name = $1 OR object_key = $2 OR file_url = $2 OR file_name = $2`;
+      let queryParams: any[] = [decodedId, decodedUrl];
+
+      if (decodedName) {
+        queryStr += ` OR file_name = $3`;
+        queryParams.push(decodedName);
+      }
+
+      if (userId) {
+        queryStr = `SELECT id, object_key, user_id, file_size, file_url, file_name FROM library_files WHERE (${queryStr.split('WHERE ')[1]}) AND user_id = $${queryParams.length + 1}`;
         queryParams.push(userId);
       }
 
-      const res = await this.databaseService.query(queryStr, queryParams);
+      const res = await this.databaseService.query(queryStr, queryParams).catch(() => ({ rows: [] }));
 
-      const keysToDelete = new Set<string>();
-      if (extractedKey) keysToDelete.add(extractedKey);
-
-      let targetUserId: string | null = userEmail ? this.emailToUuid(userEmail) : null;
-      let targetFileSize: number = 0;
-
+      let extractedKey = decodedId;
       for (const row of res.rows) {
-        if (row.object_key) {
-          keysToDelete.add(row.object_key);
-        }
+        if (row.object_key) keysToDelete.add(row.object_key);
         if (row.file_url) {
-          const rowKey = this.s3StorageService['cleanObjectKey'](row.file_url);
+          const rowKey = this.s3StorageService.cleanObjectKey(row.file_url);
           if (rowKey) keysToDelete.add(rowKey);
         }
-        if (row.user_id) targetUserId = row.user_id;
-        if (row.file_size) targetFileSize = Number(row.file_size);
+        if (row.user_id && !userId) userId = row.user_id;
 
-        // Record tombstones for all matched records
-        await this.databaseService.query(
-          `INSERT INTO library_deleted_files (user_id, file_id, object_key, file_url)
-           VALUES ($1, $2, $3, $4)`,
-          [row.user_id || targetUserId || 'default', String(row.id), row.object_key || null, row.file_url || null]
-        ).catch(() => {});
-      }
-
-      // Also tombstone the requested identifier and extracted key
-      if (targetUserId) {
-        await this.databaseService.query(
-          `INSERT INTO library_deleted_files (user_id, file_id, object_key, file_url)
-           VALUES ($1, $2, $3, $4)`,
-          [targetUserId, decodedId, extractedKey || null, decodedId.startsWith('http') ? decodedId : null]
-        ).catch(() => {});
-      }
-
-      // If a document of a specific size was deleted, check for and delete orphaned Imagem_ records with the exact same size
-      if (targetUserId && targetFileSize > 0) {
-        const orphanRes = await this.databaseService.query(
-          `SELECT id, object_key, file_url FROM library_files WHERE user_id = $1 AND file_size = $2 AND file_name LIKE 'Imagem_%'`,
-          [targetUserId, targetFileSize]
-        ).catch(() => ({ rows: [] }));
-
-        for (const orphan of orphanRes.rows) {
-          if (orphan.object_key) keysToDelete.add(orphan.object_key);
+        if (row.id) {
           await this.databaseService.query(
             `INSERT INTO library_deleted_files (user_id, file_id, object_key, file_url)
-             VALUES ($1, $2, $3, $4)`,
-          [targetUserId, String(orphan.id), orphan.object_key || null, orphan.file_url || null]
-        ).catch(() => {});
+             VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
+            [row.user_id || userId || 'default', String(row.id), row.object_key || null, row.file_url || null]
+          ).catch(() => {});
         }
+      }
 
-        await this.databaseService.query(
-          `DELETE FROM library_files WHERE user_id = $1 AND file_size = $2 AND file_name LIKE 'Imagem_%'`,
-          [targetUserId, targetFileSize]
-        ).catch(() => {});
+      if (userId && decodedName) {
+        const nameRes = await this.databaseService.query(
+          `SELECT id, object_key, file_url FROM library_files WHERE user_id = $1 AND file_name = $2`,
+          [userId, decodedName]
+        ).catch(() => ({ rows: [] }));
+
+        for (const row of nameRes.rows) {
+          if (row.object_key) keysToDelete.add(row.object_key);
+          if (row.file_url) {
+            const rKey = this.s3StorageService.cleanObjectKey(row.file_url);
+            if (rKey) keysToDelete.add(rKey);
+          }
+        }
       }
 
       for (const key of keysToDelete) {
@@ -318,14 +313,26 @@ export class LibraryService {
       }
 
       let deleteStr = `DELETE FROM library_files WHERE id::text = $1 OR object_key = $1 OR file_url = $1 OR file_name = $1 OR object_key = $2 OR file_url = $2 OR file_name = $2`;
-      let deleteParams: any[] = [decodedId, extractedKey];
-      if (userEmail) {
-        const userId = this.emailToUuid(userEmail);
-        deleteStr = `DELETE FROM library_files WHERE (id::text = $1 OR object_key = $1 OR file_url = $1 OR file_name = $1 OR object_key = $2 OR file_url = $2 OR file_name = $2) AND user_id = $3`;
+      let deleteParams: any[] = [decodedId, decodedUrl];
+      if (decodedName) {
+        deleteStr += ` OR file_name = $3`;
+        deleteParams.push(decodedName);
+      }
+      if (userId) {
+        deleteStr = `DELETE FROM library_files WHERE (${deleteStr.split('WHERE ')[1]}) AND user_id = $${deleteParams.length + 1}`;
         deleteParams.push(userId);
       }
 
-      await this.databaseService.query(deleteStr, deleteParams);
+      await this.databaseService.query(deleteStr, deleteParams).catch(() => {});
+
+      if (userId && decodedName) {
+        await this.databaseService.query(
+          `DELETE FROM library_files WHERE user_id = $1 AND file_name = $2`,
+          [userId, decodedName]
+        ).catch(() => {});
+      }
+
+      return { success: true };
 
       await this.databaseService.query(
         `UPDATE chat_messages SET image_url = NULL, file_url = NULL, file_name = NULL, file_type = NULL, file_size = NULL

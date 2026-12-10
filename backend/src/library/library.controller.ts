@@ -24,7 +24,12 @@ export class LibraryController {
   }
 
   @Delete('files/:id(*)')
-  async deleteFile(@Param('id') id: string, @Query('userEmail') userEmail?: string) {
-    return await this.libraryService.deleteFileAdvanced(id, userEmail);
+  async deleteFile(
+    @Param('id') id: string,
+    @Query('userEmail') userEmail?: string,
+    @Query('fileUrl') fileUrl?: string,
+    @Query('fileName') fileName?: string,
+  ) {
+    return await this.libraryService.deleteFileAdvanced(id, userEmail, fileUrl, fileName);
   }
 }

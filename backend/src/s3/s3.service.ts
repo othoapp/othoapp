@@ -74,7 +74,7 @@ export class S3StorageService {
     }
   }
 
-  private cleanObjectKey(key: string): string {
+  public cleanObjectKey(key: string): string {
     if (!key) return '';
     let clean = key.trim();
     if (clean.includes('.r2.cloudflarestorage.com/')) {
