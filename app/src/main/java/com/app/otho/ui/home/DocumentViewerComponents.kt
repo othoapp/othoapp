@@ -89,72 +89,32 @@ fun UnifiedFileIcon(
     val isWord = ext in listOf("DOC", "DOCX") || fileType?.uppercase() in listOf("WORD", "DOC", "DOCX")
     val isPpt = ext in listOf("PPT", "PPTX") || fileType?.uppercase() in listOf("PPT", "PPTX")
 
-    val (boxBg, badgeColor, borderColor) = when {
-        isPdf -> Triple(
-            if (isDarkTheme) Color(0xFF2D1515) else Color(0xFFFEF2F2),
-            Color(0xFFEF4444),
-            Color(0xFFEF4444).copy(alpha = 0.3f)
-        )
-        isExcel -> Triple(
-            if (isDarkTheme) Color(0xFF132E22) else Color(0xFFECFDF5),
-            Color(0xFF10B981),
-            Color(0xFF10B981).copy(alpha = 0.3f)
-        )
-        isWord -> Triple(
-            if (isDarkTheme) Color(0xFF15253F) else Color(0xFFEFF6FF),
-            Color(0xFF3B82F6),
-            Color(0xFF3B82F6).copy(alpha = 0.3f)
-        )
-        isPpt -> Triple(
-            if (isDarkTheme) Color(0xFF2E2313) else Color(0xFFFFFBEB),
-            Color(0xFFF59E0B),
-            Color(0xFFF59E0B).copy(alpha = 0.3f)
-        )
-        else -> Triple(
-            if (isDarkTheme) Color(0xFF1F1F23) else Color(0xFFF8FAFC),
-            Color(0xFF64748B),
-            Color(0xFF64748B).copy(alpha = 0.3f)
-        )
+    val boxBg = when {
+        isPdf -> Color(0xFFEF4444)
+        isExcel -> Color(0xFF10B981)
+        isWord -> Color(0xFF2563EB)
+        isPpt -> Color(0xFFF59E0B)
+        else -> Color(0xFF64748B)
     }
 
-    val iconSize = (sizeDp * 0.40f).dp
-    val fontSize = (sizeDp * 0.16f).sp
     val shapeRadius = (sizeDp * 0.28f).dp
+    val fontSize = (sizeDp * 0.26f).sp
 
     Surface(
         modifier = modifier.size(sizeDp.dp),
         shape = RoundedCornerShape(shapeRadius),
-        color = boxBg,
-        border = BorderStroke(1.dp, borderColor)
+        color = boxBg
     ) {
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_document),
-                    contentDescription = null,
-                    tint = badgeColor,
-                    modifier = Modifier.size(iconSize)
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Surface(
-                    shape = RoundedCornerShape(4.dp),
-                    color = badgeColor
-                ) {
-                    Text(
-                        text = ext.take(4),
-                        fontSize = fontSize,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                    )
-                }
-            }
+            Text(
+                text = ext.take(4),
+                fontSize = fontSize,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
         }
     }
 }
