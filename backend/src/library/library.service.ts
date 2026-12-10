@@ -244,12 +244,12 @@ export class LibraryService {
         extractedKey = decodedId;
       }
 
-      let queryStr = `SELECT id, object_key, user_id, file_size, file_url, file_name FROM library_files WHERE id::text = $1 OR object_key = $1 OR file_url = $1 OR object_key = $2 OR file_url = $2`;
+      let queryStr = `SELECT id, object_key, user_id, file_size, file_url, file_name FROM library_files WHERE id::text = $1 OR object_key = $1 OR file_url = $1 OR file_name = $1 OR object_key = $2 OR file_url = $2 OR file_name = $2`;
       let queryParams: any[] = [decodedId, extractedKey];
 
       if (userEmail) {
         const userId = this.emailToUuid(userEmail);
-        queryStr = `SELECT id, object_key, user_id, file_size, file_url, file_name FROM library_files WHERE (id::text = $1 OR object_key = $1 OR file_url = $1 OR object_key = $2 OR file_url = $2) AND user_id = $3`;
+        queryStr = `SELECT id, object_key, user_id, file_size, file_url, file_name FROM library_files WHERE (id::text = $1 OR object_key = $1 OR file_url = $1 OR file_name = $1 OR object_key = $2 OR file_url = $2 OR file_name = $2) AND user_id = $3`;
         queryParams.push(userId);
       }
 
@@ -264,6 +264,10 @@ export class LibraryService {
       for (const row of res.rows) {
         if (row.object_key) {
           keysToDelete.add(row.object_key);
+        }
+        if (row.file_url) {
+          const rowKey = this.s3StorageService['cleanObjectKey'](row.file_url);
+          if (rowKey) keysToDelete.add(rowKey);
         }
         if (row.user_id) targetUserId = row.user_id;
         if (row.file_size) targetFileSize = Number(row.file_size);
@@ -297,8 +301,8 @@ export class LibraryService {
           await this.databaseService.query(
             `INSERT INTO library_deleted_files (user_id, file_id, object_key, file_url)
              VALUES ($1, $2, $3, $4)`,
-            [targetUserId, String(orphan.id), orphan.object_key || null, orphan.file_url || null]
-          ).catch(() => {});
+          [targetUserId, String(orphan.id), orphan.object_key || null, orphan.file_url || null]
+        ).catch(() => {});
         }
 
         await this.databaseService.query(
@@ -313,11 +317,11 @@ export class LibraryService {
         }
       }
 
-      let deleteStr = `DELETE FROM library_files WHERE id::text = $1 OR object_key = $1 OR file_url = $1 OR object_key = $2 OR file_url = $2`;
+      let deleteStr = `DELETE FROM library_files WHERE id::text = $1 OR object_key = $1 OR file_url = $1 OR file_name = $1 OR object_key = $2 OR file_url = $2 OR file_name = $2`;
       let deleteParams: any[] = [decodedId, extractedKey];
       if (userEmail) {
         const userId = this.emailToUuid(userEmail);
-        deleteStr = `DELETE FROM library_files WHERE (id::text = $1 OR object_key = $1 OR file_url = $1 OR object_key = $2 OR file_url = $2) AND user_id = $3`;
+        deleteStr = `DELETE FROM library_files WHERE (id::text = $1 OR object_key = $1 OR file_url = $1 OR file_name = $1 OR object_key = $2 OR file_url = $2 OR file_name = $2) AND user_id = $3`;
         deleteParams.push(userId);
       }
 

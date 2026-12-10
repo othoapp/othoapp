@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.util.Base64
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -65,7 +66,7 @@ data class DocumentPreviewData(
 fun UnifiedFileIcon(
     fileName: String,
     fileType: String? = null,
-    sizeDp: Int = 44,
+    sizeDp: Int = 48,
     isDarkTheme: Boolean = true,
     modifier: Modifier = Modifier
 ) {
@@ -88,62 +89,71 @@ fun UnifiedFileIcon(
     val isWord = ext in listOf("DOC", "DOCX") || fileType?.uppercase() in listOf("WORD", "DOC", "DOCX")
     val isPpt = ext in listOf("PPT", "PPTX") || fileType?.uppercase() in listOf("PPT", "PPTX")
 
-    val (boxBg, badgeColor) = when {
-        isPdf -> Pair(
-            if (isDarkTheme) Color(0xFF3F1D1D) else Color(0xFFFEE2E2),
-            Color(0xFFEF4444)
+    val (boxBg, badgeColor, borderColor) = when {
+        isPdf -> Triple(
+            if (isDarkTheme) Color(0xFF2D1515) else Color(0xFFFEF2F2),
+            Color(0xFFEF4444),
+            Color(0xFFEF4444).copy(alpha = 0.3f)
         )
-        isExcel -> Pair(
-            if (isDarkTheme) Color(0xFF1D3F2B) else Color(0xFFD1FAE5),
-            Color(0xFF10B981)
+        isExcel -> Triple(
+            if (isDarkTheme) Color(0xFF132E22) else Color(0xFFECFDF5),
+            Color(0xFF10B981),
+            Color(0xFF10B981).copy(alpha = 0.3f)
         )
-        isWord -> Pair(
-            if (isDarkTheme) Color(0xFF1D2B3F) else Color(0xFFDBEAFE),
-            Color(0xFF2563EB)
+        isWord -> Triple(
+            if (isDarkTheme) Color(0xFF15253F) else Color(0xFFEFF6FF),
+            Color(0xFF3B82F6),
+            Color(0xFF3B82F6).copy(alpha = 0.3f)
         )
-        isPpt -> Pair(
-            if (isDarkTheme) Color(0xFF3F311D) else Color(0xFFFEF3C7),
-            Color(0xFFF59E0B)
+        isPpt -> Triple(
+            if (isDarkTheme) Color(0xFF2E2313) else Color(0xFFFFFBEB),
+            Color(0xFFF59E0B),
+            Color(0xFFF59E0B).copy(alpha = 0.3f)
         )
-        else -> Pair(
-            if (isDarkTheme) Color(0xFF27272A) else Color(0xFFF1F5F9),
-            Color(0xFF64748B)
+        else -> Triple(
+            if (isDarkTheme) Color(0xFF1F1F23) else Color(0xFFF8FAFC),
+            Color(0xFF64748B),
+            Color(0xFF64748B).copy(alpha = 0.3f)
         )
     }
 
-    val iconSize = (sizeDp * 0.42f).dp
-    val fontSize = (sizeDp * 0.17f).sp
-    val shapeRadius = (sizeDp * 0.23f).dp
+    val iconSize = (sizeDp * 0.40f).dp
+    val fontSize = (sizeDp * 0.16f).sp
+    val shapeRadius = (sizeDp * 0.28f).dp
 
-    Box(
-        modifier = modifier
-            .size(sizeDp.dp)
-            .clip(RoundedCornerShape(shapeRadius))
-            .background(boxBg),
-        contentAlignment = Alignment.Center
+    Surface(
+        modifier = modifier.size(sizeDp.dp),
+        shape = RoundedCornerShape(shapeRadius),
+        color = boxBg,
+        border = BorderStroke(1.dp, borderColor)
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
         ) {
-            Icon(
-                painter = painterResource(id = R.drawable.ic_document),
-                contentDescription = null,
-                tint = badgeColor,
-                modifier = Modifier.size(iconSize)
-            )
-            Spacer(modifier = Modifier.height(1.dp))
-            Surface(
-                shape = RoundedCornerShape(3.dp),
-                color = badgeColor
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
             ) {
-                Text(
-                    text = ext.take(4),
-                    fontSize = fontSize,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp)
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_document),
+                    contentDescription = null,
+                    tint = badgeColor,
+                    modifier = Modifier.size(iconSize)
                 )
+                Spacer(modifier = Modifier.height(2.dp))
+                Surface(
+                    shape = RoundedCornerShape(4.dp),
+                    color = badgeColor
+                ) {
+                    Text(
+                        text = ext.take(4),
+                        fontSize = fontSize,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                    )
+                }
             }
         }
     }
