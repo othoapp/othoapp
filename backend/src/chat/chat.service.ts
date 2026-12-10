@@ -123,7 +123,11 @@ export class ChatService {
     userEmail?: string,
     aiId?: string,
     userToken?: string,
-    imageBase64List?: string[]
+    imageBase64List?: string[],
+    reqFileName?: string,
+    reqFileType?: string,
+    reqMimeType?: string,
+    reqFileSize?: string
   ): Promise<ChatResponseData> {
     const openRouterApiKey = (process.env.Open_Router || process.env.OPENROUTER_API_KEY || '').trim();
 
@@ -163,32 +167,49 @@ export class ChatService {
 
     let extractedDocText: string | null = null;
     const uploadedImageUrls: string[] = [];
+    let hasDocAttachment = false;
 
     for (let i = 0; i < imagesToProcess.length; i++) {
       const imgB64 = imagesToProcess[i];
       if (imgB64 && imgB64.length > 50) {
-        const isDoc = imgB64.startsWith('data:application/') ||
-                      imgB64.startsWith('data:text/') ||
-                      cleanMessage.toLowerCase().includes('.pdf') ||
-                      cleanMessage.toLowerCase().includes('.docx') ||
-                      cleanMessage.toLowerCase().includes('.xlsx') ||
-                      cleanMessage.toLowerCase().includes('.txt');
+        const mime = (reqMimeType || '').toLowerCase();
+        const lowerName = (reqFileName || '').toLowerCase();
+        const typeStr = (reqFileType || '').toUpperCase();
 
-        if (isDoc && !extractedDocText) {
-          extractedDocText = await this.extractTextFromDocument(imgB64);
+        const isImageExt = /\.(jpg|jpeg|png|webp|gif|svg)$/i.test(lowerName);
+        const isImageMime = mime.startsWith('image/') || imgB64.startsWith('data:image/');
+        const isImageType = typeStr === 'IMAGE' || typeStr === 'LOGO';
+
+        const isPdfMagic = imgB64.startsWith('JVBERi0') || imgB64.includes('JVBERi0') || mime.includes('pdf');
+        const isExplicitDoc = ['PDF', 'DOC', 'DOCX', 'EXCEL', 'XLS', 'XLSX', 'PPT', 'PPTX', 'TXT', 'CSV', 'JSON'].includes(typeStr);
+        const isDocMime = mime.startsWith('application/') || mime.startsWith('text/') || imgB64.startsWith('data:application/') || imgB64.startsWith('data:text/');
+        const isDocExt = /\.(pdf|doc|docx|xls|xlsx|csv|ppt|pptx|txt|json)$/i.test(lowerName);
+
+        const isImage = isImageExt || isImageMime || isImageType;
+        const isDoc = isPdfMagic || isExplicitDoc || isDocExt || isDocMime || !isImage;
+
+        if (isDoc) {
+          hasDocAttachment = true;
+          if (!extractedDocText) {
+            extractedDocText = await this.extractTextFromDocument(imgB64, reqFileName);
+          }
         }
 
         try {
           const uniqueSuffix = `${Date.now()}_${i}_${Math.random().toString(36).substring(2, 7)}`;
           const folder = isDoc ? `library/documents/${userEmail || 'default'}` : `library/user/${userEmail || 'default'}`;
-          const filename = isDoc ? `document_${uniqueSuffix}.pdf` : `chat_image_${uniqueSuffix}.jpg`;
+          const defaultExt = isDoc ? 'pdf' : 'png';
+          const ext = reqFileName ? reqFileName.split('.').pop() || defaultExt : defaultExt;
+          const realFileName = reqFileName || (isDoc ? `document_${uniqueSuffix}.${ext}` : `image_${uniqueSuffix}.${ext}`);
+          const filename = realFileName.replace(/[^a-zA-Z0-9._-]/g, '_');
+
           const s3Url = await this.s3StorageService.uploadBase64(imgB64, folder, filename);
           if (s3Url && !s3Url.startsWith('data:')) {
             uploadedImageUrls.push(s3Url);
 
             const userObjKey = s3Url.includes('.r2.cloudflarestorage.com/')
               ? s3Url.split('.r2.cloudflarestorage.com/')[1].split('?')[0]
-              : `library/user/${userId}/${uniqueSuffix}_attachment`;
+              : `${folder}/${filename}`;
 
             await this.databaseService.query(`
               CREATE TABLE IF NOT EXISTS library_files (
@@ -205,30 +226,55 @@ export class ChatService {
               );
             `);
 
-            const nowStr = new Date().toISOString().replace(/[^0-9]/g, '').slice(0, 14);
-            const randCode = Math.floor(Math.random() * 9000 + 1000);
-            const fileName = isDoc ? `Documento_${nowStr}.pdf` : `Imagem_${nowStr}_${randCode}.png`;
-            const fileType = isDoc ? 'PDF' : 'IMAGE';
-            const realBytes = Buffer.from(imgB64.includes(',') ? imgB64.split(',')[1] : imgB64, 'base64').length;
+            await this.databaseService.query(`
+              CREATE TABLE IF NOT EXISTS library_deleted_files (
+                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                user_id VARCHAR(255) NOT NULL,
+                file_id VARCHAR(255),
+                object_key TEXT,
+                file_url TEXT,
+                deleted_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+              );
+            `);
 
-            await this.databaseService.query(
-              `INSERT INTO library_files (user_id, file_name, file_type, file_size, file_url, object_key)
-               VALUES ($1, $2, $3, $4, $5, $6)`,
-              [
-                userId,
-                fileName,
-                fileType,
-                realBytes,
-                s3Url,
-                userObjKey
-              ]
-            );
+            const realBytes = Buffer.from(imgB64.includes(',') ? imgB64.split(',')[1] : imgB64, 'base64').length;
+            const upperExt = ext.toUpperCase();
+            const fileTypeToSave = reqFileType || (isDoc ? (upperExt == 'DOCX' || upperExt == 'DOC' ? 'WORD' : upperExt == 'XLSX' || upperExt == 'XLS' ? 'EXCEL' : upperExt == 'PPT' || upperExt == 'PPTX' ? 'PPT' : 'PDF') : 'IMAGE');
+
+            const deletedCheck = await this.databaseService.query(
+              `SELECT id FROM library_deleted_files WHERE user_id = $1 AND (object_key = $2 OR file_url = $3)`,
+              [userId, userObjKey, s3Url]
+            ).catch(() => ({ rows: [] }));
+
+            if (deletedCheck.rows.length === 0) {
+              const existingCheck = await this.databaseService.query(
+                `SELECT id FROM library_files WHERE user_id = $1 AND (object_key = $2 OR file_url = $3)`,
+                [userId, userObjKey, s3Url]
+              ).catch(() => ({ rows: [] }));
+
+              if (existingCheck.rows.length === 0) {
+                await this.databaseService.query(
+                  `INSERT INTO library_files (user_id, file_name, file_type, file_size, file_url, object_key)
+                   VALUES ($1, $2, $3, $4, $5, $6)`,
+                  [
+                    userId,
+                    realFileName,
+                    fileTypeToSave,
+                    realBytes,
+                    s3Url,
+                    userObjKey
+                  ]
+                );
+              }
+            }
           }
         } catch (_e) {}
       }
     }
 
-    const formattedImgUrl = uploadedImageUrls.length > 0 ? uploadedImageUrls.join(',') : (imageBase64 ? (imageBase64.startsWith('data:') ? imageBase64 : `data:image/jpeg;base64,${imageBase64}`) : null);
+    const formattedImgUrl = hasDocAttachment
+      ? null
+      : (uploadedImageUrls.length > 0 ? uploadedImageUrls.join(',') : (imageBase64 ? (imageBase64.startsWith('data:') ? imageBase64 : `data:image/jpeg;base64,${imageBase64}`) : null));
 
     // 1. Garantir que a coluna image_url existe em chat_messages e salvar conversa e mensagem do usuário
     try {
@@ -405,44 +451,6 @@ export class ChatService {
           [activeChatId, responseData.reply, responseData.imageUrl || null]
         );
         this.logger.log(`Conversa ${activeChatId} atualizada com resposta da IA no Neon.`);
-
-        const aiMediaUrl = responseData.imageUrl || responseData.fileUrl;
-        if (userEmail && aiMediaUrl && !aiMediaUrl.startsWith('data:')) {
-          const objectKey = aiMediaUrl.includes('.r2.cloudflarestorage.com/')
-            ? aiMediaUrl.split('.r2.cloudflarestorage.com/')[1]
-            : `library/assets/${userId}/${Date.now()}_asset`;
-
-          await this.databaseService.query(`
-            CREATE TABLE IF NOT EXISTS library_files (
-              id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-              user_id VARCHAR(255) NOT NULL,
-              folder_id VARCHAR(255),
-              file_name VARCHAR(255) NOT NULL,
-              file_type VARCHAR(100) NOT NULL,
-              file_size BIGINT DEFAULT 0,
-              file_url TEXT NOT NULL,
-              object_key TEXT NOT NULL,
-              badge_text VARCHAR(100),
-              created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-            );
-          `);
-
-          const aiRealBytes = responseData.imageBase64 ? Buffer.from(responseData.imageBase64.includes(',') ? responseData.imageBase64.split(',')[1] : responseData.imageBase64, 'base64').length : 512 * 1024;
-
-          await this.databaseService.query(
-            `INSERT INTO library_files (user_id, file_name, file_type, file_size, file_url, object_key)
-             VALUES ($1, $2, $3, $4, $5, $6)`,
-            [
-              userId,
-              responseData.fileName || `Asset_${Date.now()}.${responseData.imageUrl ? 'png' : 'pdf'}`,
-              responseData.fileType || (responseData.imageUrl ? 'IMAGE' : 'PDF'),
-              aiRealBytes,
-              aiMediaUrl,
-              objectKey
-            ]
-          );
-          this.logger.log(`AI Asset successfully recorded in library_files: ${objectKey}`);
-        }
       } catch (dbErr: any) {
         this.logger.error(`Erro ao salvar resposta da IA no Neon: ${dbErr.message}`);
       }

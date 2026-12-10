@@ -16,7 +16,379 @@ export class S3StorageService {
   private initClient() {
     try {
       const accessKeyId = (process.env.R2_ACCESS_KEY_ID || process.env.AWS_ACCESS_KEY_ID || '').trim();
-      const secretAccessKey = (process.env.R2_SECRET_ACCESS_KEY || process.env.AWS_SECRET_ACCESS_KEY || '').trim();
+      const secretAccessKey = (process.env.R2_SECRET_ACCESS_KEY || process.env.AWS_SImplementação do gerenciamento de assinaturas — Otho
+
+                                                                                    Implemente o sistema de gerenciamento de assinaturas do Otho, respeitando integralmente o design atual do aplicativo, sem modificar componentes, cores, tipografia, espaçamentos ou identidade visual que não estejam relacionados a essa funcionalidade.
+
+                                                                                    1. Configurações — antes da assinatura
+
+                                                                                    Enquanto o usuário não possuir uma assinatura ativa, exiba a opção exatamente como está atualmente:
+
+                                                                                    - Título: Assine o Otho
+                                                                                    - Subtítulo: Desbloqueie os recursos
+                                                                                    - Ícone: Estrelas atual do Otho.
+
+                                                                                    Ao clicar nessa opção, abrir a tela de contratação contendo os planos:
+
+                                                                                    - Otho Essencial — R$ 49,90/mês.
+                                                                                    - Otho Pro — R$ 79,90/mês.
+
+                                                                                    Preserve o layout atual dos cartões de planos e seus respectivos benefícios.
+
+                                                                                    2. Configurações — depois da assinatura
+
+                                                                                    Assim que a contratação de um plano for confirmada pelo provedor de pagamentos, altere automaticamente o conteúdo da opção nas configurações:
+
+                                                                                    - Título: Minha assinatura
+                                                                                    - Subtítulo: Gerencie seu plano
+                                                                                    - Ícone: O mesmo ícone de estrelas utilizado anteriormente.
+
+                                                                                    IMPORTANTE:
+
+                                                                                    - Não altere o ícone.
+                                                                                    - Não altere as cores.
+                                                                                    - Não altere o tamanho dos componentes.
+                                                                                    - Não altere a posição da opção.
+                                                                                    - Não crie um novo cartão.
+                                                                                    - Apenas substitua o título e o subtítulo.
+
+                                                                                    3. Tela Minha assinatura
+
+                                                                                    Ao clicar em Minha assinatura, abra uma tela própria para gerenciamento do plano contratado.
+
+                                                                                    A tela deve apresentar:
+
+                                                                                    Informações da assinatura
+
+                                                                                    - Nome do plano contratado.
+                                                                                    - Status da assinatura.
+                                                                                    - Valor mensal.
+                                                                                    - Periodicidade da cobrança.
+                                                                                    - Data da próxima cobrança.
+
+                                                                                    Uso do plano
+
+                                                                                    Exiba uma única barra de progresso com a porcentagem geral de utilização dos recursos de inteligência artificial do Otho.
+
+                                                                                    Exemplo:
+
+                                                                                    - Utilização atual: 65%.
+                                                                                    - Barra visual preenchida proporcionalmente.
+                                                                                    - Texto: "65% do plano utilizado neste ciclo."
+
+                                                                                    A porcentagem deve ser calculada com base no consumo real da IA e no limite de utilização definido para o plano contratado.
+
+                                                                                    Não separar o consumo por bate-papo, criação de imagens ou outros recursos. Mostrar somente uma porcentagem geral.
+
+                                                                                    A utilização deve ser atualizada automaticamente e respeitar o ciclo de cobrança.
+
+                                                                                    Benefícios do plano
+
+                                                                                    Apresente os recursos incluídos no plano contratado.
+
+                                                                                    Otho Essencial:
+
+                                                                                    - Bate-papo.
+                                                                                    - Criação de imagens.
+                                                                                    - 250 MB de armazenamento.
+
+                                                                                    Otho Pro:
+
+                                                                                    - Tudo do Otho Essencial.
+                                                                                    - 500 MB de armazenamento.
+                                                                                    - Limites maiores.
+
+                                                                                    Ações de gerenciamento
+
+                                                                                    Disponibilize duas opções:
+
+                                                                                    1. Alterar plano
+                                                                                    2. Cancelar assinatura
+
+                                                                                    4. Funcionalidade Alterar plano
+
+                                                                                    Ao clicar em Alterar plano, abra uma tela apresentando os planos Otho Essencial e Otho Pro.
+
+                                                                                    Identifique claramente qual é o plano atual do usuário.
+
+                                                                                    Permita:
+
+                                                                                    - Upgrade do Otho Essencial para Otho Pro.
+                                                                                    - Downgrade do Otho Pro para Otho Essencial.
+
+                                                                                    Antes de concluir a alteração, apresente uma tela de confirmação contendo:
+
+                                                                                    - Plano atual.
+                                                                                    - Novo plano escolhido.
+                                                                                    - Novo valor mensal.
+                                                                                    - Data em que a alteração será aplicada.
+                                                                                    - Informações sobre possíveis ajustes na cobrança.
+
+                                                                                    A alteração só deve ser efetivada após a confirmação e processamento correto pelo provedor de pagamentos.
+
+                                                                                    Não altere apenas o plano exibido visualmente sem atualizar a assinatura real.
+
+                                                                                    5. Funcionalidade Cancelar assinatura
+
+                                                                                    Ao clicar em Cancelar assinatura, abra uma tela de confirmação.
+
+                                                                                    Apresente:
+
+                                                                                    - Nome do plano atual.
+                                                                                    - Aviso de que a assinatura não será renovada.
+                                                                                    - Data até quando o usuário continuará tendo acesso.
+                                                                                    - Botão para manter a assinatura.
+                                                                                    - Botão para confirmar o cancelamento.
+
+                                                                                    Não encerre o acesso imediatamente após a solicitação de cancelamento.
+
+                                                                                    O usuário deve continuar utilizando os recursos contratados até o término do período já pago.
+
+                                                                                    6. Depois de confirmar o cancelamento
+
+                                                                                    Enquanto o período contratado ainda estiver vigente:
+
+                                                                                    - A opção nas configurações continuará sendo Minha assinatura.
+                                                                                    - O status deverá ser Cancelamento agendado.
+                                                                                    - Mostrar a data de encerramento do acesso.
+                                                                                    - Continuar exibindo o consumo percentual do plano.
+                                                                                    - Disponibilizar a opção Reativar assinatura.
+
+                                                                                    Quando o período contratado terminar:
+
+                                                                                    - Encerrar o acesso aos recursos pagos.
+                                                                                    - Atualizar o estado da assinatura.
+                                                                                    - Alterar automaticamente a opção das configurações para:
+                                                                                      - Título: Assine o Otho.
+                                                                                      - Subtítulo: Desbloqueie os recursos.
+                                                                                    - Manter o mesmo ícone de estrelas e o mesmo design original.
+
+                                                                                    Não existe plano gratuito no Otho. Após o encerramento da assinatura, o usuário deverá contratar novamente um dos planos pagos para utilizar os recursos disponíveis.
+
+                                                                                    7. Integração e sincronização
+
+                                                                                    Implemente a funcionalidade integrada ao sistema de autenticação, banco de dados e provedor de pagamentos já utilizados pelo Otho.
+
+                                                                                    Requisitos:
+
+                                                                                    - Identificar a assinatura vinculada ao usuário autenticado.
+                                                                                    - Registrar o plano contratado.
+                                                                                    - Sincronizar pagamentos e alterações de assinatura.
+                                                                                    - Utilizar webhooks para atualizar os estados da assinatura.
+                                                                                    - Controlar corretamente as datas de cobrança e encerramento.
+                                                                                    - Atualizar a interface automaticamente conforme o estado real da assinatura.
+                                                                                    - Evitar cobranças duplicadas.
+                                                                                    - Garantir que o usuário não consiga acessar recursos pagos após o encerramento do período contratado.
+                                                                                    - Não confiar exclusivamente no estado visual do aplicativo para validar uma assinatura.
+
+                                                                                    8. Estados da assinatura
+
+                                                                                    Trabalhe com os seguintes estados:
+
+                                                                                    - Sem assinatura: exibir Assine o Otho.
+                                                                                    - Assinatura ativa: exibir Minha assinatura.
+                                                                                    - Cancelamento agendado: exibir Minha assinatura.
+                                                                                    - Assinatura encerrada: exibir Assine o Otho.
+                                                                                    - Pagamento pendente: apresentar o estado correspondente e as instruções para regularização.
+
+                                                                                    9. Regras finais
+
+                                                                                    - O Otho possui somente planos pagos.
+                                                                                    - Não criar plano gratuito.
+                                                                                    - Não modificar o design original das configurações.
+                                                                                    - Não alterar o ícone de estrelas.
+                                                                                    - Não criar uma segunda opção de assinatura.
+                                                                                    - A opção deve mudar automaticamente conforme o estado real da assinatura.
+                                                                                    - O gerenciamento, alteração e cancelamento devem funcionar de verdade, não apenas como elementos visuais.
+                                                                                    - Preservar todas as funcionalidades existentes do Otho.
+
+                                                                                    Antes de implementar, analise a estrutura atual do projeto, identifique o sistema de pagamentos e o banco de dados já utilizados e integre a funcionalidade à arquitetura existente, sem recriar ou substituir sistemas que já funcionam.Implementação do gerenciamento de assinaturas — Otho
+
+                                                                                                                                                                                                                                                                                                                             Implemente o sistema de gerenciamento de assinaturas do Otho, respeitando integralmente o design atual do aplicativo, sem modificar componentes, cores, tipografia, espaçamentos ou identidade visual que não estejam relacionados a essa funcionalidade.
+
+                                                                                                                                                                                                                                                                                                                             1. Configurações — antes da assinatura
+
+                                                                                                                                                                                                                                                                                                                             Enquanto o usuário não possuir uma assinatura ativa, exiba a opção exatamente como está atualmente:
+
+                                                                                                                                                                                                                                                                                                                             - Título: Assine o Otho
+                                                                                                                                                                                                                                                                                                                             - Subtítulo: Desbloqueie os recursos
+                                                                                                                                                                                                                                                                                                                             - Ícone: Estrelas atual do Otho.
+
+                                                                                                                                                                                                                                                                                                                             Ao clicar nessa opção, abrir a tela de contratação contendo os planos:
+
+                                                                                                                                                                                                                                                                                                                             - Otho Essencial — R$ 49,90/mês.
+                                                                                                                                                                                                                                                                                                                             - Otho Pro — R$ 79,90/mês.
+
+                                                                                                                                                                                                                                                                                                                             Preserve o layout atual dos cartões de planos e seus respectivos benefícios.
+
+                                                                                                                                                                                                                                                                                                                             2. Configurações — depois da assinatura
+
+                                                                                                                                                                                                                                                                                                                             Assim que a contratação de um plano for confirmada pelo provedor de pagamentos, altere automaticamente o conteúdo da opção nas configurações:
+
+                                                                                                                                                                                                                                                                                                                             - Título: Minha assinatura
+                                                                                                                                                                                                                                                                                                                             - Subtítulo: Gerencie seu plano
+                                                                                                                                                                                                                                                                                                                             - Ícone: O mesmo ícone de estrelas utilizado anteriormente.
+
+                                                                                                                                                                                                                                                                                                                             IMPORTANTE:
+
+                                                                                                                                                                                                                                                                                                                             - Não altere o ícone.
+                                                                                                                                                                                                                                                                                                                             - Não altere as cores.
+                                                                                                                                                                                                                                                                                                                             - Não altere o tamanho dos componentes.
+                                                                                                                                                                                                                                                                                                                             - Não altere a posição da opção.
+                                                                                                                                                                                                                                                                                                                             - Não crie um novo cartão.
+                                                                                                                                                                                                                                                                                                                             - Apenas substitua o título e o subtítulo.
+
+                                                                                                                                                                                                                                                                                                                             3. Tela Minha assinatura
+
+                                                                                                                                                                                                                                                                                                                             Ao clicar em Minha assinatura, abra uma tela própria para gerenciamento do plano contratado.
+
+                                                                                                                                                                                                                                                                                                                             A tela deve apresentar:
+
+                                                                                                                                                                                                                                                                                                                             Informações da assinatura
+
+                                                                                                                                                                                                                                                                                                                             - Nome do plano contratado.
+                                                                                                                                                                                                                                                                                                                             - Status da assinatura.
+                                                                                                                                                                                                                                                                                                                             - Valor mensal.
+                                                                                                                                                                                                                                                                                                                             - Periodicidade da cobrança.
+                                                                                                                                                                                                                                                                                                                             - Data da próxima cobrança.
+
+                                                                                                                                                                                                                                                                                                                             Uso do plano
+
+                                                                                                                                                                                                                                                                                                                             Exiba uma única barra de progresso com a porcentagem geral de utilização dos recursos de inteligência artificial do Otho.
+
+                                                                                                                                                                                                                                                                                                                             Exemplo:
+
+                                                                                                                                                                                                                                                                                                                             - Utilização atual: 65%.
+                                                                                                                                                                                                                                                                                                                             - Barra visual preenchida proporcionalmente.
+                                                                                                                                                                                                                                                                                                                             - Texto: "65% do plano utilizado neste ciclo."
+
+                                                                                                                                                                                                                                                                                                                             A porcentagem deve ser calculada com base no consumo real da IA e no limite de utilização definido para o plano contratado.
+
+                                                                                                                                                                                                                                                                                                                             Não separar o consumo por bate-papo, criação de imagens ou outros recursos. Mostrar somente uma porcentagem geral.
+
+                                                                                                                                                                                                                                                                                                                             A utilização deve ser atualizada automaticamente e respeitar o ciclo de cobrança.
+
+                                                                                                                                                                                                                                                                                                                             Benefícios do plano
+
+                                                                                                                                                                                                                                                                                                                             Apresente os recursos incluídos no plano contratado.
+
+                                                                                                                                                                                                                                                                                                                             Otho Essencial:
+
+                                                                                                                                                                                                                                                                                                                             - Bate-papo.
+                                                                                                                                                                                                                                                                                                                             - Criação de imagens.
+                                                                                                                                                                                                                                                                                                                             - 250 MB de armazenamento.
+
+                                                                                                                                                                                                                                                                                                                             Otho Pro:
+
+                                                                                                                                                                                                                                                                                                                             - Tudo do Otho Essencial.
+                                                                                                                                                                                                                                                                                                                             - 500 MB de armazenamento.
+                                                                                                                                                                                                                                                                                                                             - Limites maiores.
+
+                                                                                                                                                                                                                                                                                                                             Ações de gerenciamento
+
+                                                                                                                                                                                                                                                                                                                             Disponibilize duas opções:
+
+                                                                                                                                                                                                                                                                                                                             1. Alterar plano
+                                                                                                                                                                                                                                                                                                                             2. Cancelar assinatura
+
+                                                                                                                                                                                                                                                                                                                             4. Funcionalidade Alterar plano
+
+                                                                                                                                                                                                                                                                                                                             Ao clicar em Alterar plano, abra uma tela apresentando os planos Otho Essencial e Otho Pro.
+
+                                                                                                                                                                                                                                                                                                                             Identifique claramente qual é o plano atual do usuário.
+
+                                                                                                                                                                                                                                                                                                                             Permita:
+
+                                                                                                                                                                                                                                                                                                                             - Upgrade do Otho Essencial para Otho Pro.
+                                                                                                                                                                                                                                                                                                                             - Downgrade do Otho Pro para Otho Essencial.
+
+                                                                                                                                                                                                                                                                                                                             Antes de concluir a alteração, apresente uma tela de confirmação contendo:
+
+                                                                                                                                                                                                                                                                                                                             - Plano atual.
+                                                                                                                                                                                                                                                                                                                             - Novo plano escolhido.
+                                                                                                                                                                                                                                                                                                                             - Novo valor mensal.
+                                                                                                                                                                                                                                                                                                                             - Data em que a alteração será aplicada.
+                                                                                                                                                                                                                                                                                                                             - Informações sobre possíveis ajustes na cobrança.
+
+                                                                                                                                                                                                                                                                                                                             A alteração só deve ser efetivada após a confirmação e processamento correto pelo provedor de pagamentos.
+
+                                                                                                                                                                                                                                                                                                                             Não altere apenas o plano exibido visualmente sem atualizar a assinatura real.
+
+                                                                                                                                                                                                                                                                                                                             5. Funcionalidade Cancelar assinatura
+
+                                                                                                                                                                                                                                                                                                                             Ao clicar em Cancelar assinatura, abra uma tela de confirmação.
+
+                                                                                                                                                                                                                                                                                                                             Apresente:
+
+                                                                                                                                                                                                                                                                                                                             - Nome do plano atual.
+                                                                                                                                                                                                                                                                                                                             - Aviso de que a assinatura não será renovada.
+                                                                                                                                                                                                                                                                                                                             - Data até quando o usuário continuará tendo acesso.
+                                                                                                                                                                                                                                                                                                                             - Botão para manter a assinatura.
+                                                                                                                                                                                                                                                                                                                             - Botão para confirmar o cancelamento.
+
+                                                                                                                                                                                                                                                                                                                             Não encerre o acesso imediatamente após a solicitação de cancelamento.
+
+                                                                                                                                                                                                                                                                                                                             O usuário deve continuar utilizando os recursos contratados até o término do período já pago.
+
+                                                                                                                                                                                                                                                                                                                             6. Depois de confirmar o cancelamento
+
+                                                                                                                                                                                                                                                                                                                             Enquanto o período contratado ainda estiver vigente:
+
+                                                                                                                                                                                                                                                                                                                             - A opção nas configurações continuará sendo Minha assinatura.
+                                                                                                                                                                                                                                                                                                                             - O status deverá ser Cancelamento agendado.
+                                                                                                                                                                                                                                                                                                                             - Mostrar a data de encerramento do acesso.
+                                                                                                                                                                                                                                                                                                                             - Continuar exibindo o consumo percentual do plano.
+                                                                                                                                                                                                                                                                                                                             - Disponibilizar a opção Reativar assinatura.
+
+                                                                                                                                                                                                                                                                                                                             Quando o período contratado terminar:
+
+                                                                                                                                                                                                                                                                                                                             - Encerrar o acesso aos recursos pagos.
+                                                                                                                                                                                                                                                                                                                             - Atualizar o estado da assinatura.
+                                                                                                                                                                                                                                                                                                                             - Alterar automaticamente a opção das configurações para:
+                                                                                                                                                                                                                                                                                                                               - Título: Assine o Otho.
+                                                                                                                                                                                                                                                                                                                               - Subtítulo: Desbloqueie os recursos.
+                                                                                                                                                                                                                                                                                                                             - Manter o mesmo ícone de estrelas e o mesmo design original.
+
+                                                                                                                                                                                                                                                                                                                             Não existe plano gratuito no Otho. Após o encerramento da assinatura, o usuário deverá contratar novamente um dos planos pagos para utilizar os recursos disponíveis.
+
+                                                                                                                                                                                                                                                                                                                             7. Integração e sincronização
+
+                                                                                                                                                                                                                                                                                                                             Implemente a funcionalidade integrada ao sistema de autenticação, banco de dados e provedor de pagamentos já utilizados pelo Otho.
+
+                                                                                                                                                                                                                                                                                                                             Requisitos:
+
+                                                                                                                                                                                                                                                                                                                             - Identificar a assinatura vinculada ao usuário autenticado.
+                                                                                                                                                                                                                                                                                                                             - Registrar o plano contratado.
+                                                                                                                                                                                                                                                                                                                             - Sincronizar pagamentos e alterações de assinatura.
+                                                                                                                                                                                                                                                                                                                             - Utilizar webhooks para atualizar os estados da assinatura.
+                                                                                                                                                                                                                                                                                                                             - Controlar corretamente as datas de cobrança e encerramento.
+                                                                                                                                                                                                                                                                                                                             - Atualizar a interface automaticamente conforme o estado real da assinatura.
+                                                                                                                                                                                                                                                                                                                             - Evitar cobranças duplicadas.
+                                                                                                                                                                                                                                                                                                                             - Garantir que o usuário não consiga acessar recursos pagos após o encerramento do período contratado.
+                                                                                                                                                                                                                                                                                                                             - Não confiar exclusivamente no estado visual do aplicativo para validar uma assinatura.
+
+                                                                                                                                                                                                                                                                                                                             8. Estados da assinatura
+
+                                                                                                                                                                                                                                                                                                                             Trabalhe com os seguintes estados:
+
+                                                                                                                                                                                                                                                                                                                             - Sem assinatura: exibir Assine o Otho.
+                                                                                                                                                                                                                                                                                                                             - Assinatura ativa: exibir Minha assinatura.
+                                                                                                                                                                                                                                                                                                                             - Cancelamento agendado: exibir Minha assinatura.
+                                                                                                                                                                                                                                                                                                                             - Assinatura encerrada: exibir Assine o Otho.
+                                                                                                                                                                                                                                                                                                                             - Pagamento pendente: apresentar o estado correspondente e as instruções para regularização.
+
+                                                                                                                                                                                                                                                                                                                             9. Regras finais
+
+                                                                                                                                                                                                                                                                                                                             - O Otho possui somente planos pagos.
+                                                                                                                                                                                                                                                                                                                             - Não criar plano gratuito.
+                                                                                                                                                                                                                                                                                                                             - Não modificar o design original das configurações.
+                                                                                                                                                                                                                                                                                                                             - Não alterar o ícone de estrelas.
+                                                                                                                                                                                                                                                                                                                             - Não criar uma segunda opção de assinatura.
+                                                                                                                                                                                                                                                                                                                             - A opção deve mudar automaticamente conforme o estado real da assinatura.
+                                                                                                                                                                                                                                                                                                                             - O gerenciamento, alteração e cancelamento devem funcionar de verdade, não apenas como elementos visuais.
+                                                                                                                                                                                                                                                                                                                             - Preservar todas as funcionalidades existentes do Otho.
+
+                                                                                                                                                                                                                                                                                                                             Antes de implementar, analise a estrutura atual do projeto, identifique o sistema de pagamentos e o banco de dados já utilizados e integre a funcionalidade à arquitetura existente, sem recriar ou substituir sistemas que já funcionam.ECRET_ACCESS_KEY || '').trim();
       const r2AccountId = (process.env.R2_ACCOUNT_ID || '').trim();
       let endpointEnv = (process.env.R2_ENDPOINT || process.env.AWS_S3_ENDPOINT || '').trim();
 

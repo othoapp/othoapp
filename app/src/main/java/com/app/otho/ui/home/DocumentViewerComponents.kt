@@ -62,6 +62,94 @@ data class DocumentPreviewData(
 )
 
 @Composable
+fun UnifiedFileIcon(
+    fileName: String,
+    fileType: String? = null,
+    sizeDp: Int = 44,
+    isDarkTheme: Boolean = true,
+    modifier: Modifier = Modifier
+) {
+    val ext = remember(fileName, fileType) {
+        val extension = fileName.substringAfterLast('.', "").uppercase()
+        if (extension.isNotBlank() && extension.length <= 4) extension else {
+            when (fileType?.uppercase()) {
+                "PDF" -> "PDF"
+                "EXCEL", "XLS", "XLSX", "CSV" -> "XLS"
+                "PPT", "PPTX" -> "PPT"
+                "WORD", "DOC", "DOCX" -> "DOC"
+                "TXT" -> "TXT"
+                else -> "DOC"
+            }
+        }
+    }
+
+    val isPdf = ext == "PDF" || fileType?.uppercase() == "PDF"
+    val isExcel = ext in listOf("XLS", "XLSX", "CSV") || fileType?.uppercase() in listOf("EXCEL", "XLS", "XLSX")
+    val isWord = ext in listOf("DOC", "DOCX") || fileType?.uppercase() in listOf("WORD", "DOC", "DOCX")
+    val isPpt = ext in listOf("PPT", "PPTX") || fileType?.uppercase() in listOf("PPT", "PPTX")
+
+    val (boxBg, badgeColor) = when {
+        isPdf -> Pair(
+            if (isDarkTheme) Color(0xFF3F1D1D) else Color(0xFFFEE2E2),
+            Color(0xFFEF4444)
+        )
+        isExcel -> Pair(
+            if (isDarkTheme) Color(0xFF1D3F2B) else Color(0xFFD1FAE5),
+            Color(0xFF10B981)
+        )
+        isWord -> Pair(
+            if (isDarkTheme) Color(0xFF1D2B3F) else Color(0xFFDBEAFE),
+            Color(0xFF2563EB)
+        )
+        isPpt -> Pair(
+            if (isDarkTheme) Color(0xFF3F311D) else Color(0xFFFEF3C7),
+            Color(0xFFF59E0B)
+        )
+        else -> Pair(
+            if (isDarkTheme) Color(0xFF27272A) else Color(0xFFF1F5F9),
+            Color(0xFF64748B)
+        )
+    }
+
+    val iconSize = (sizeDp * 0.42f).dp
+    val fontSize = (sizeDp * 0.17f).sp
+    val shapeRadius = (sizeDp * 0.23f).dp
+
+    Box(
+        modifier = modifier
+            .size(sizeDp.dp)
+            .clip(RoundedCornerShape(shapeRadius))
+            .background(boxBg),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                painter = painterResource(id = R.drawable.ic_document),
+                contentDescription = null,
+                tint = badgeColor,
+                modifier = Modifier.size(iconSize)
+            )
+            Spacer(modifier = Modifier.height(1.dp))
+            Surface(
+                shape = RoundedCornerShape(3.dp),
+                color = badgeColor
+            ) {
+                Text(
+                    text = ext.take(4),
+                    fontSize = fontSize,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun FullscreenImageViewer(
     imageSource: String,
     onDismiss: () -> Unit,

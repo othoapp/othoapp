@@ -168,14 +168,56 @@ export class AuthService {
       let supabaseUid: string | null = null;
       let userToken: string | null = null;
       let authErrorMessage: string | null = null;
+      const realEmail = email.trim().toLowerCase();
 
-      if (password) {
-        // 1. Criar e auto-confirmar e-mail no Supabase Auth usando a Admin API (Service Role Key)
+      // 1. Verificar PRIMEIRO se já existe um usuário no Supabase Auth com este e-mail (ex: criado via Google)
+      const listRes = await fetch(`${url}/auth/v1/admin/users`, {
+        headers: adminHeaders,
+      });
+
+      let existingAuthUser: any = null;
+      if (listRes.ok) {
+        const listData = await listRes.json();
+        existingAuthUser = listData.users?.find((u: any) => u.email?.toLowerCase().trim() === realEmail);
+      }
+
+      if (existingAuthUser) {
+        // VINCULAÇÃO REVERSA: Conta já existe (ex: criada via Google). Vinculamos e-mail/senha à conta existente!
+        supabaseUid = existingAuthUser.id;
+        const currentProviders: string[] = existingAuthUser.app_metadata?.providers || [existingAuthUser.app_metadata?.provider || 'google'];
+        if (!currentProviders.includes('email') && !currentProviders.includes('password')) {
+          currentProviders.push('email');
+        }
+
+        const updatePayload: any = {
+          email_confirm: true,
+          app_metadata: {
+            ...existingAuthUser.app_metadata,
+            providers: currentProviders,
+          },
+          user_metadata: {
+            ...existingAuthUser.user_metadata,
+            name: name && name !== 'Usuário Google' ? name : existingAuthUser.user_metadata?.name,
+          },
+        };
+        if (password) {
+          updatePayload.password = password;
+        }
+
+        await fetch(`${url}/auth/v1/admin/users/${supabaseUid}`, {
+          method: 'PUT',
+          headers: adminHeaders,
+          body: JSON.stringify(updatePayload),
+        });
+
+        this.logger.log(`Supabase Auth Reverse Account Linking: Credencial de e-mail/senha vinculada à conta Google existente ${realEmail} (UUID preservado: ${supabaseUid}, Provedores: ${currentProviders.join(', ')})`);
+      } else if (password) {
+        // 1a. Criar e auto-confirmar e-mail no Supabase Auth usando a Admin API (Service Role Key)
         const adminRes = await fetch(`${url}/auth/v1/admin/users`, {
           method: 'POST',
           headers: adminHeaders,
           body: JSON.stringify({
-            email,
+            email: realEmail,
             password,
             email_confirm: true,
             user_metadata: { name },
@@ -193,7 +235,7 @@ export class AuthService {
               'Authorization': `Bearer ${key}`,
               'Content-Type': 'application/json',
             },
-            body: JSON.stringify({ email, password, data: { name } }),
+            body: JSON.stringify({ email: realEmail, password, data: { name } }),
           });
 
           if (signupRes.ok) {
@@ -206,12 +248,12 @@ export class AuthService {
           }
         }
       } else {
-        // 1b. Fluxo sem senha (OTP): Tentar criar ou buscar usuário no Supabase Auth
+        // 1b. Fluxo sem senha (OTP): Tentar criar usuário no Supabase Auth
         const adminRes = await fetch(`${url}/auth/v1/admin/users`, {
           method: 'POST',
           headers: adminHeaders,
           body: JSON.stringify({
-            email,
+            email: realEmail,
             email_confirm: true,
             user_metadata: { name },
           }),
@@ -221,40 +263,30 @@ export class AuthService {
           const adminData = await adminRes.json();
           supabaseUid = adminData.id || adminData.user?.id || null;
         } else {
-          const listRes = await fetch(`${url}/auth/v1/admin/users`, {
-            headers: adminHeaders,
-          });
-          if (listRes.ok) {
-            const listData = await listRes.json();
-            const found = listData.users?.find((u: any) => u.email?.toLowerCase() === email.toLowerCase());
-            if (found) supabaseUid = found.id;
-          }
-          if (!supabaseUid) {
-            supabaseUid = 'otp-verified-uid';
-          }
+          supabaseUid = 'otp-verified-uid';
         }
       }
 
       if (!supabaseUid) {
-        this.logger.error(`Cadastro interrompido: Falha no Supabase Authentication para ${email}: ${authErrorMessage}`);
+        this.logger.error(`Cadastro interrompido: Falha no Supabase Authentication para ${realEmail}: ${authErrorMessage}`);
         return {
           success: false,
           message: authErrorMessage || 'Não foi possível cadastrar a conta no Supabase Authentication.',
         };
       }
 
-      const cleanName = (name && name.trim().length > 0 && name !== 'Usuário Google') ? name : email.split('@')[0];
+      const cleanName = (name && name.trim().length > 0 && name !== 'Usuário Google') ? name : realEmail.split('@')[0];
 
       // 2. Gravar na tabela public.users
       const payload: any = {
-        email,
+        email: realEmail,
         name: cleanName,
       };
       if (birthDate) {
         payload.birth_date = birthDate;
       }
 
-      const checkRes = await fetch(`${url}/rest/v1/users?email=eq.${encodeURIComponent(email)}&select=*`, {
+      const checkRes = await fetch(`${url}/rest/v1/users?email=eq.${encodeURIComponent(realEmail)}&select=*`, {
         headers: adminHeaders,
       });
       const checkRows = await checkRes.json();
@@ -401,17 +433,40 @@ export class AuthService {
     try {
       const url = this.supabaseService.getUrl();
       const key = this.supabaseService.getKey();
+      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
 
       if (!email || !email.includes('@')) {
         return { success: false, message: 'E-mail do Google inválido ou não fornecido.' };
       }
 
-      let supabaseUid: string | null = null;
-      let realEmail = email;
+      let realEmail = email.trim().toLowerCase();
       let realName = name;
       let realAvatarUrl: string | null = null;
+      let supabaseUid: string | null = null;
+      let tempUserIdToClean: string | null = null;
 
-      // 1. Tentar trocar o ID Token do Google no Supabase Auth usando signInWithIdToken
+      const adminHeaders: Record<string, string> = {
+        'apikey': key,
+        'Content-Type': 'application/json',
+      };
+      if (serviceKey && serviceKey.split('.').length === 3) {
+        adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
+      } else {
+        adminHeaders['Authorization'] = `Bearer ${key}`;
+      }
+
+      // 1. Verificar PRIMEIRO se já existe um usuário no Supabase Auth com este e-mail verificado
+      const listRes = await fetch(`${url}/auth/v1/admin/users`, {
+        headers: adminHeaders,
+      });
+
+      let existingAuthUser: any = null;
+      if (listRes.ok) {
+        const listData = await listRes.json();
+        existingAuthUser = listData.users?.find((u: any) => u.email?.toLowerCase().trim() === realEmail);
+      }
+
+      // 2. Tentar trocar o ID Token do Google no Supabase Auth usando signInWithIdToken
       if (idToken && idToken.length > 20) {
         const tokenRes = await fetch(`${url}/auth/v1/token?grant_type=id_token`, {
           method: 'POST',
@@ -429,90 +484,80 @@ export class AuthService {
         if (tokenRes.ok) {
           const tokenData = await tokenRes.json();
           if (tokenData.user) {
-            supabaseUid = tokenData.user.id;
-            realEmail = tokenData.user.email || realEmail;
-            const meta = tokenData.user.user_metadata || {};
+            const tokenUser = tokenData.user;
+            realEmail = (tokenUser.email || realEmail).trim().toLowerCase();
+            const meta = tokenUser.user_metadata || {};
             realName = meta.full_name || meta.name || realName;
             realAvatarUrl = meta.avatar_url || meta.picture || null;
+
+            if (existingAuthUser && existingAuthUser.id !== tokenUser.id) {
+              // Supabase criou um novo usuário separado para o Google. Marcamos o temporário para limpeza e usamos o existingAuthUser.
+              tempUserIdToClean = tokenUser.id;
+            } else {
+              supabaseUid = tokenUser.id;
+            }
           }
         }
       }
 
-      // 2. Se o token exchange direto não retornou UID, verificar primeiro se já existe uma conta com esse e-mail no Supabase Auth
-      if (!supabaseUid && realEmail) {
-        const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
-        const adminHeaders: Record<string, string> = {
-          'apikey': key,
-          'Content-Type': 'application/json',
-        };
-        if (serviceKey && serviceKey.split('.').length === 3) {
-          adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
-        } else {
-          adminHeaders['Authorization'] = `Bearer ${key}`;
+      // 3. Vincular identidade à conta existente ou criar caso não exista
+      if (existingAuthUser) {
+        supabaseUid = existingAuthUser.id;
+        const currentProviders: string[] = existingAuthUser.app_metadata?.providers || [existingAuthUser.app_metadata?.provider || 'email'];
+        if (!currentProviders.includes('google')) {
+          currentProviders.push('google');
         }
 
-        const listRes = await fetch(`${url}/auth/v1/admin/users`, {
+        await fetch(`${url}/auth/v1/admin/users/${supabaseUid}`, {
+          method: 'PUT',
           headers: adminHeaders,
+          body: JSON.stringify({
+            email_confirm: true,
+            app_metadata: {
+              ...existingAuthUser.app_metadata,
+              provider: 'google',
+              providers: currentProviders,
+            },
+            user_metadata: {
+              ...existingAuthUser.user_metadata,
+              name: realName && realName !== 'Usuário Google' ? realName : existingAuthUser.user_metadata?.name,
+              avatar_url: realAvatarUrl || existingAuthUser.user_metadata?.avatar_url,
+            },
+          }),
+        });
+        this.logger.log(`Supabase Auth Account Linking: Provedor Google vinculado à conta existente ${realEmail} (UUID preservado: ${supabaseUid}, Provedores: ${currentProviders.join(', ')})`);
+      } else if (!supabaseUid) {
+        const adminRes = await fetch(`${url}/auth/v1/admin/users`, {
+          method: 'POST',
+          headers: adminHeaders,
+          body: JSON.stringify({
+            email: realEmail,
+            email_confirm: true,
+            app_metadata: { provider: 'google', providers: ['google'] },
+            user_metadata: { name: realName, avatar_url: realAvatarUrl },
+          }),
         });
 
-        let existingAuthUser: any = null;
-        if (listRes.ok) {
-          const listData = await listRes.json();
-          existingAuthUser = listData.users?.find((u: any) => u.email?.toLowerCase() === realEmail.toLowerCase());
-        }
-
-        if (existingAuthUser) {
-          // VINCULAÇÃO NATIVA: Conta já existe (ex: criada por E-mail + OTP ou Senha)
-          supabaseUid = existingAuthUser.id;
-          const currentProviders: string[] = existingAuthUser.app_metadata?.providers || ['email'];
-          if (!currentProviders.includes('google')) {
-            currentProviders.push('google');
-          }
-
-          await fetch(`${url}/auth/v1/admin/users/${supabaseUid}`, {
-            method: 'PUT',
-            headers: adminHeaders,
-            body: JSON.stringify({
-              email_confirm: true,
-              app_metadata: {
-                ...existingAuthUser.app_metadata,
-                provider: 'google',
-                providers: currentProviders,
-              },
-              user_metadata: {
-                ...existingAuthUser.user_metadata,
-                name: realName || existingAuthUser.user_metadata?.name,
-                avatar_url: realAvatarUrl || existingAuthUser.user_metadata?.avatar_url,
-              },
-            }),
-          });
-          this.logger.log(`Supabase Auth: Provedor Google vinculado à conta existente de ${realEmail} (UUID preservado: ${supabaseUid}, Provedores: ${currentProviders.join(', ')})`);
-        } else {
-          const adminRes = await fetch(`${url}/auth/v1/admin/users`, {
-            method: 'POST',
-            headers: adminHeaders,
-            body: JSON.stringify({
-              email: realEmail,
-              email_confirm: true,
-              app_metadata: { provider: 'google', providers: ['google'] },
-              user_metadata: { name: realName, avatar_url: realAvatarUrl },
-            }),
-          });
-
-          if (adminRes.ok) {
-            const adminData = await adminRes.json();
-            supabaseUid = adminData.id || adminData.user?.id || null;
-          }
+        if (adminRes.ok) {
+          const adminData = await adminRes.json();
+          supabaseUid = adminData.id || adminData.user?.id || null;
         }
       }
 
-      // 3. Buscar perfil existente na tabela public.users para preservar birth_date
-      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
-      const adminHeaders: Record<string, string> = { 'apikey': key, 'Content-Type': 'application/json', 'Prefer': 'return=representation' };
-      if (serviceKey && serviceKey.split('.').length === 3) {
-        adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
+      // 4. Limpar usuário temporário duplicado (se criado durante token exchange)
+      if (tempUserIdToClean && tempUserIdToClean !== supabaseUid) {
+        try {
+          await fetch(`${url}/auth/v1/admin/users/${tempUserIdToClean}`, {
+            method: 'DELETE',
+            headers: adminHeaders,
+          });
+          this.logger.log(`Supabase Auth: Removido usuário temporário duplicado ID ${tempUserIdToClean} para preservar UUID único ${supabaseUid}`);
+        } catch (cleanupErr: any) {
+          this.logger.warn(`Erro ao limpar usuário temporário ${tempUserIdToClean}: ${cleanupErr.message}`);
+        }
       }
 
+      // 5. Garantir sincronização na tabela public.users (mantendo dados, conversas, biblioteca e arquivos R2 intactos)
       const existingRes = await fetch(`${url}/rest/v1/users?email=eq.${encodeURIComponent(realEmail)}&select=*`, {
         headers: adminHeaders,
       });
@@ -547,13 +592,13 @@ export class AuthService {
         dbResult = Array.isArray(created) ? created[0] : created;
       }
 
-      this.logger.log(`Google Auth concluído com sucesso para ${realEmail} (Nascimento: ${dbResult?.birth_date || userPayload.birth_date})`);
+      this.logger.log(`Google Auth Account Linking concluído com sucesso para ${realEmail} (UUID: ${supabaseUid})`);
       return {
         success: true,
         user: dbResult || userPayload,
       };
     } catch (error: any) {
-      this.logger.error('Erro geral no googleAuth:', error);
+      this.logger.error('Erro geral no googleAuth com account linking:', error);
       return { success: false, message: error.message };
     }
   }

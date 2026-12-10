@@ -20,10 +20,10 @@ export class LibraryService {
   private formatBytes(bytes: number): string {
     if (!bytes || bytes <= 0) return '0 B';
     const k = 1000;
-    const sizes = ['B', 'kB', 'MB', 'GB', 'TB'];
+    const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
     if (i === 0) return `${bytes} B`;
-    const val = (bytes / Math.pow(k, i)).toFixed(2);
+    const val = (bytes / Math.pow(k, i)).toFixed(2).replace('.', ',');
     return `${val} ${sizes[i]}`;
   }
 
@@ -56,6 +56,16 @@ export class LibraryService {
           created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
         );
       `);
+      await this.databaseService.query(`
+        CREATE TABLE IF NOT EXISTS library_deleted_files (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          user_id VARCHAR(255) NOT NULL,
+          file_id VARCHAR(255),
+          object_key TEXT,
+          file_url TEXT,
+          deleted_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+        );
+      `);
       await this.databaseService.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS file_url TEXT;`);
       await this.databaseService.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS object_key TEXT;`);
       await this.databaseService.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS folder_id VARCHAR(255);`);
@@ -75,10 +85,31 @@ export class LibraryService {
 
       await this.ensureTableMigrated();
 
+      // Aggressively delete any auto-generated ghost Imagem_ or chat_image records from library_files
+      await this.databaseService.query(
+        `DELETE FROM library_files WHERE user_id = $1 AND (file_name LIKE 'Imagem_%' OR file_name LIKE 'chat_image_%' OR file_name LIKE 'Asset_%')`,
+        [userId]
+      ).catch(() => {});
+
+      // Clean up duplicate rows in database aggressively
+      await this.databaseService.query(
+        `DELETE FROM library_files
+         WHERE id NOT IN (
+           SELECT MAX(id)
+           FROM library_files
+           WHERE user_id = $1
+           GROUP BY COALESCE(object_key, file_name || file_size::text)
+         ) AND user_id = $1`,
+        [userId]
+      ).catch(() => {});
+
       const res = await this.databaseService.query(
         `SELECT id, user_id as "userId", folder_id as "folderId", file_name as "name", file_type as "fileType", file_size as "fileSize", file_url as "fileUrl", object_key as "storageKey", badge_text as "badgeText", created_at as "createdAt"
          FROM library_files
          WHERE user_id = $1
+           AND id::text NOT IN (SELECT COALESCE(file_id, '') FROM library_deleted_files WHERE user_id = $1)
+           AND object_key NOT IN (SELECT COALESCE(object_key, '') FROM library_deleted_files WHERE user_id = $1)
+           AND file_url NOT IN (SELECT COALESCE(file_url, '') FROM library_deleted_files WHERE user_id = $1)
          ORDER BY created_at DESC`,
         [userId]
       );
@@ -115,10 +146,12 @@ export class LibraryService {
 
         files.push({
           ...r,
+          rawBytes: realBytes,
           fileUrl: displayUrl || r.fileUrl,
           fileSize: this.formatBytes(realBytes)
         });
       }
+
       return files;
     } catch (err: any) {
       this.logger.error(`Erro ao buscar arquivos da biblioteca no Neon: ${err.message}`);
@@ -211,12 +244,12 @@ export class LibraryService {
         extractedKey = decodedId;
       }
 
-      let queryStr = `SELECT object_key, user_id FROM library_files WHERE id::text = $1 OR object_key = $1 OR file_url = $1 OR object_key = $2 OR file_url = $2`;
+      let queryStr = `SELECT id, object_key, user_id, file_size, file_url, file_name FROM library_files WHERE id::text = $1 OR object_key = $1 OR file_url = $1 OR object_key = $2 OR file_url = $2`;
       let queryParams: any[] = [decodedId, extractedKey];
 
       if (userEmail) {
         const userId = this.emailToUuid(userEmail);
-        queryStr = `SELECT object_key, user_id FROM library_files WHERE (id::text = $1 OR object_key = $1 OR file_url = $1 OR object_key = $2 OR file_url = $2) AND user_id = $3`;
+        queryStr = `SELECT id, object_key, user_id, file_size, file_url, file_name FROM library_files WHERE (id::text = $1 OR object_key = $1 OR file_url = $1 OR object_key = $2 OR file_url = $2) AND user_id = $3`;
         queryParams.push(userId);
       }
 
@@ -225,15 +258,58 @@ export class LibraryService {
       const keysToDelete = new Set<string>();
       if (extractedKey) keysToDelete.add(extractedKey);
 
+      let targetUserId: string | null = userEmail ? this.emailToUuid(userEmail) : null;
+      let targetFileSize: number = 0;
+
       for (const row of res.rows) {
         if (row.object_key) {
           keysToDelete.add(row.object_key);
         }
+        if (row.user_id) targetUserId = row.user_id;
+        if (row.file_size) targetFileSize = Number(row.file_size);
+
+        // Record tombstones for all matched records
+        await this.databaseService.query(
+          `INSERT INTO library_deleted_files (user_id, file_id, object_key, file_url)
+           VALUES ($1, $2, $3, $4)`,
+          [row.user_id || targetUserId || 'default', String(row.id), row.object_key || null, row.file_url || null]
+        ).catch(() => {});
+      }
+
+      // Also tombstone the requested identifier and extracted key
+      if (targetUserId) {
+        await this.databaseService.query(
+          `INSERT INTO library_deleted_files (user_id, file_id, object_key, file_url)
+           VALUES ($1, $2, $3, $4)`,
+          [targetUserId, decodedId, extractedKey || null, decodedId.startsWith('http') ? decodedId : null]
+        ).catch(() => {});
+      }
+
+      // If a document of a specific size was deleted, check for and delete orphaned Imagem_ records with the exact same size
+      if (targetUserId && targetFileSize > 0) {
+        const orphanRes = await this.databaseService.query(
+          `SELECT id, object_key, file_url FROM library_files WHERE user_id = $1 AND file_size = $2 AND file_name LIKE 'Imagem_%'`,
+          [targetUserId, targetFileSize]
+        ).catch(() => ({ rows: [] }));
+
+        for (const orphan of orphanRes.rows) {
+          if (orphan.object_key) keysToDelete.add(orphan.object_key);
+          await this.databaseService.query(
+            `INSERT INTO library_deleted_files (user_id, file_id, object_key, file_url)
+             VALUES ($1, $2, $3, $4)`,
+            [targetUserId, String(orphan.id), orphan.object_key || null, orphan.file_url || null]
+          ).catch(() => {});
+        }
+
+        await this.databaseService.query(
+          `DELETE FROM library_files WHERE user_id = $1 AND file_size = $2 AND file_name LIKE 'Imagem_%'`,
+          [targetUserId, targetFileSize]
+        ).catch(() => {});
       }
 
       for (const key of keysToDelete) {
         if (key) {
-          await this.s3StorageService.deleteObject(key);
+          await this.s3StorageService.deleteObject(key).catch(() => {});
         }
       }
 
@@ -246,6 +322,12 @@ export class LibraryService {
       }
 
       await this.databaseService.query(deleteStr, deleteParams);
+
+      await this.databaseService.query(
+        `UPDATE chat_messages SET image_url = NULL, file_url = NULL, file_name = NULL, file_type = NULL, file_size = NULL
+         WHERE image_url = $1 OR file_url = $1 OR image_url = $2 OR file_url = $2`,
+        [decodedId, extractedKey]
+      ).catch(() => {});
 
       return { success: true };
     } catch (err: any) {

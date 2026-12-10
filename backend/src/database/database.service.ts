@@ -39,6 +39,21 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
           created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
         );
       `);
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS user_subscriptions (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          user_email VARCHAR(255) NOT NULL UNIQUE,
+          plan_name VARCHAR(100) NOT NULL DEFAULT 'Otho Essencial',
+          status VARCHAR(50) NOT NULL DEFAULT 'active',
+          monthly_price NUMERIC(10, 2) NOT NULL DEFAULT 49.90,
+          periodicity VARCHAR(50) NOT NULL DEFAULT 'Mensal',
+          next_billing_date TIMESTAMP WITH TIME ZONE DEFAULT (NOW() + INTERVAL '1 month'),
+          usage_percentage INT DEFAULT 0,
+          cancellation_date TIMESTAMP WITH TIME ZONE,
+          created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+          updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+        );
+      `);
       await client.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS file_url TEXT;`);
       await client.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS object_key TEXT;`);
       await client.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS folder_id VARCHAR(255);`);

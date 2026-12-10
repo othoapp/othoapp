@@ -57,6 +57,7 @@ fun ProfileScreen(
     avatarUrl: String? = null,
     isDarkTheme: Boolean = false,
     currentLanguage: String = "pt",
+    subscriptionStatus: String? = null,
     onBackClick: () -> Unit = {},
     onEditClick: () -> Unit = {},
     onPremiumClick: () -> Unit = {},
@@ -175,6 +176,10 @@ fun ProfileScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
+            val isSubscribed = subscriptionStatus == "active" || subscriptionStatus == "scheduled_cancellation"
+            val bannerTitle = if (isSubscribed) strings.mySubscription else strings.subscribeToOtho
+            val bannerSubtitle = if (isSubscribed) strings.manageYourPlan else strings.proSubtitle
+
             // Section 1: Otho Premium Banner (without chevron arrow)
             Surface(
                 modifier = Modifier
@@ -198,14 +203,14 @@ fun ProfileScreen(
                     Spacer(modifier = Modifier.width(16.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Otho Pro",
+                            text = bannerTitle,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = textColor
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = strings.proSubtitle,
+                            text = bannerSubtitle,
                             fontSize = 13.sp,
                             color = subTextColor
                         )

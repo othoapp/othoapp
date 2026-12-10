@@ -53,7 +53,7 @@ data class LibraryFile(
 )
 
 enum class FileType {
-    IMAGE, LOGO, PDF, EXCEL, PPT
+    IMAGE, LOGO, PDF, EXCEL, PPT, WORD, TXT
 }
 
 @Composable
@@ -86,12 +86,21 @@ fun LibraryScreen(
         val stored = LibraryStorageManager.loadFiles(context)
         files.clear()
         stored.forEach { s ->
-            val fType = when (s.fileType.uppercase()) {
-                "IMAGE", "PNG", "JPG", "JPEG", "WEBP" -> FileType.IMAGE
-                "LOGO" -> FileType.LOGO
-                "PDF" -> FileType.PDF
-                "EXCEL", "XLSX", "XLS" -> FileType.EXCEL
-                "PPT", "PPTX" -> FileType.PPT
+            val ext = s.name.substringAfterLast('.', "").uppercase()
+            val fType = when {
+                ext in listOf("PNG", "JPG", "JPEG", "WEBP", "GIF") -> FileType.IMAGE
+                ext == "PDF" -> FileType.PDF
+                ext in listOf("XLS", "XLSX", "CSV") -> FileType.EXCEL
+                ext in listOf("PPT", "PPTX") -> FileType.PPT
+                ext in listOf("DOC", "DOCX") -> FileType.WORD
+                ext == "TXT" -> FileType.TXT
+                s.fileType.uppercase() in listOf("IMAGE", "PNG", "JPG", "JPEG", "WEBP") -> FileType.IMAGE
+                s.fileType.uppercase() == "LOGO" -> FileType.LOGO
+                s.fileType.uppercase() == "PDF" -> FileType.PDF
+                s.fileType.uppercase() in listOf("EXCEL", "XLSX", "XLS", "CSV") -> FileType.EXCEL
+                s.fileType.uppercase() in listOf("PPT", "PPTX") -> FileType.PPT
+                s.fileType.uppercase() in listOf("WORD", "DOC", "DOCX") -> FileType.WORD
+                s.fileType.uppercase() == "TXT" -> FileType.TXT
                 else -> FileType.PDF
             }
             files.add(
@@ -113,9 +122,8 @@ fun LibraryScreen(
         if (userEmail.isNotBlank()) {
             try {
                 val remoteFiles = ChatApiClient.getLibraryFiles(userEmail)
-                remoteFiles.forEach { dto ->
-                    LibraryStorageManager.addFile(
-                        context,
+                if (remoteFiles.isNotEmpty()) {
+                    val newStoredFiles = remoteFiles.map { dto ->
                         StoredLibraryFile(
                             id = dto.id,
                             name = dto.name,
@@ -125,9 +133,10 @@ fun LibraryScreen(
                             fileUrl = dto.fileUrl,
                             badgeText = dto.badgeText
                         )
-                    )
+                    }
+                    LibraryStorageManager.saveFiles(context, newStoredFiles)
+                    refreshLocalFiles()
                 }
-                refreshLocalFiles()
             } catch (_: Exception) {}
         }
     }
@@ -188,7 +197,7 @@ fun LibraryScreen(
                     val cleanB64 = com.app.otho.network.sanitizeBase64(b64)
                     if (!cleanB64.isNullOrBlank()) {
                         try {
-                            ChatApiClient.uploadLibraryFile(
+                            val uploaded = ChatApiClient.uploadLibraryFile(
                                 userEmail = userEmail,
                                 name = realName,
                                 fileType = fType,
@@ -196,6 +205,21 @@ fun LibraryScreen(
                                 fileBase64 = cleanB64,
                                 badgeText = storedFile.badgeText
                             )
+                            if (uploaded != null) {
+                                LibraryStorageManager.addFile(
+                                    context,
+                                    StoredLibraryFile(
+                                        id = uploaded.id,
+                                        name = uploaded.name,
+                                        fileSize = uploaded.fileSize,
+                                        fileType = uploaded.fileType,
+                                        date = uploaded.createdAt?.substringBefore("T") ?: "Hoje",
+                                        fileUrl = uploaded.fileUrl,
+                                        badgeText = uploaded.badgeText
+                                    )
+                                )
+                                refreshLocalFiles()
+                            }
                         } catch (e: Exception) {
                             android.util.Log.e("LibraryScreen", "Error uploading file: ${e.localizedMessage}")
                         }
@@ -210,7 +234,7 @@ fun LibraryScreen(
         val matchesSearch = file.name.contains(searchQuery, ignoreCase = true)
         val matchesFilter = when (selectedFilter) {
             strings.images -> file.type == FileType.IMAGE || file.type == FileType.LOGO
-            strings.documents -> file.type == FileType.PDF || file.type == FileType.EXCEL || file.type == FileType.PPT
+            strings.documents -> file.type != FileType.IMAGE && file.type != FileType.LOGO
             else -> true
         }
         matchesSearch && matchesFilter
@@ -413,6 +437,106 @@ fun LibraryScreen(
 }
 
 @Composable
+fun DocumentThumbnail(
+    file: LibraryFile,
+    isDarkTheme: Boolean,
+    imageModel: Any?,
+    subTextColor: Color
+) {
+    val ext = remember(file.name, file.type) {
+        val extension = file.name.substringAfterLast('.', "").uppercase()
+        if (extension.isNotBlank() && extension.length <= 4) extension else {
+            when (file.type) {
+                FileType.PDF -> "PDF"
+                FileType.EXCEL -> "XLS"
+                FileType.PPT -> "PPT"
+                FileType.WORD -> "DOC"
+                FileType.TXT -> "TXT"
+                else -> "PDF"
+            }
+        }
+    }
+
+    val isPdf = ext == "PDF" || file.type == FileType.PDF
+    val isExcel = ext in listOf("XLS", "XLSX", "CSV") || file.type == FileType.EXCEL
+    val isWord = ext in listOf("DOC", "DOCX") || file.type == FileType.WORD
+    val isPpt = ext in listOf("PPT", "PPTX") || file.type == FileType.PPT
+
+    val (boxBg, badgeColor) = when {
+        isPdf -> Pair(
+            if (isDarkTheme) Color(0xFF3F1D1D) else Color(0xFFFEE2E2),
+            Color(0xFFEF4444)
+        )
+        isExcel -> Pair(
+            if (isDarkTheme) Color(0xFF1D3F2B) else Color(0xFFD1FAE5),
+            Color(0xFF10B981)
+        )
+        isWord -> Pair(
+            if (isDarkTheme) Color(0xFF1D2B3F) else Color(0xFFDBEAFE),
+            Color(0xFF2563EB)
+        )
+        isPpt -> Pair(
+            if (isDarkTheme) Color(0xFF3F311D) else Color(0xFFFEF3C7),
+            Color(0xFFF59E0B)
+        )
+        else -> Pair(
+            if (isDarkTheme) Color(0xFF27272A) else Color(0xFFF1F5F9),
+            Color(0xFF64748B)
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .size(52.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(boxBg),
+        contentAlignment = Alignment.Center
+    ) {
+        if ((file.type == FileType.IMAGE || file.type == FileType.LOGO) && imageModel != null) {
+            SubcomposeAsyncImage(
+                model = imageModel,
+                contentDescription = file.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+                error = {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_gallery),
+                        contentDescription = null,
+                        tint = subTextColor,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            )
+        } else {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_document),
+                    contentDescription = null,
+                    tint = badgeColor,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Surface(
+                    shape = RoundedCornerShape(3.dp),
+                    color = badgeColor
+                ) {
+                    Text(
+                        text = ext.take(4),
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun FileRowItem(
     file: LibraryFile,
     isDarkTheme: Boolean = true,
@@ -451,55 +575,61 @@ fun FileRowItem(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.weight(1f)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (isDarkTheme) Color(0xFF1C1C1E) else Color(0xFFE5E7EB)),
-                contentAlignment = Alignment.Center
-            ) {
-                if ((file.type == FileType.IMAGE || file.type == FileType.LOGO) && imageModel != null) {
-                    SubcomposeAsyncImage(
-                        model = imageModel,
-                        contentDescription = file.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                        error = {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_gallery),
-                                contentDescription = null,
-                                tint = subTextColor,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                    )
-                } else {
-                    Icon(
-                        painter = painterResource(
-                            id = if (file.type == FileType.IMAGE || file.type == FileType.LOGO) R.drawable.ic_gallery else R.drawable.ic_folder
-                        ),
-                        contentDescription = null,
-                        tint = textColor,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-            }
+            DocumentThumbnail(
+                file = file,
+                isDarkTheme = isDarkTheme,
+                imageModel = imageModel,
+                subTextColor = subTextColor
+            )
 
             Spacer(modifier = Modifier.width(14.dp))
 
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = file.name,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = textColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    val isImage = file.type == FileType.IMAGE || file.type == FileType.LOGO
+                    val tagText = if (isImage) "IMAGEM" else file.type.name
+                    val tagBg = if (isImage) (if (isDarkTheme) Color(0xFF27272A) else Color(0xFFF1F5F9)) else when(file.type) {
+                        FileType.PDF -> if (isDarkTheme) Color(0xFF3F1D1D) else Color(0xFFFFEBEB)
+                        FileType.EXCEL -> if (isDarkTheme) Color(0xFF1D3F2B) else Color(0xFFE6F4EA)
+                        FileType.WORD -> if (isDarkTheme) Color(0xFF1D2B3F) else Color(0xFFEBF5FF)
+                        FileType.PPT -> if (isDarkTheme) Color(0xFF3F311D) else Color(0xFFFEF3C7)
+                        else -> if (isDarkTheme) Color(0xFF1D2B3F) else Color(0xFFEBF5FF)
+                    }
+                    val tagTextColor = if (isImage) subTextColor else when(file.type) {
+                        FileType.PDF -> Color(0xFFEF4444)
+                        FileType.EXCEL -> Color(0xFF10B981)
+                        FileType.WORD -> Color(0xFF2563EB)
+                        FileType.PPT -> Color(0xFFF59E0B)
+                        else -> Color(0xFF2563EB)
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = tagBg
+                    ) {
+                        Text(
+                            text = tagText,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = tagTextColor,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(3.dp))
+                val typeLabel = if (file.type == FileType.IMAGE || file.type == FileType.LOGO) "Imagem" else "Documento (${file.type.name})"
                 Text(
-                    text = file.name,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = textColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "${file.size} • ${file.date}",
-                    fontSize = 13.sp,
+                    text = "$typeLabel • ${file.size} • ${file.date}",
+                    fontSize = 12.sp,
                     color = subTextColor
                 )
             }

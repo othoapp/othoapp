@@ -55,6 +55,12 @@ import com.app.otho.ui.profile.ProfileScreen
 import com.app.otho.ui.profile.ReportProblemScreen
 import com.app.otho.ui.recents.RecentesScreen
 import com.app.otho.ui.profile.StorageScreen
+import com.app.otho.ui.profile.MySubscriptionScreen
+import com.app.otho.ui.profile.ChangePlanScreen
+import com.app.otho.ui.profile.CancelSubscriptionScreen
+import com.app.otho.network.SubscriptionDto
+import com.app.otho.network.CreateSubscriptionRequest
+import com.app.otho.network.ChangePlanRequest
 import com.app.otho.ui.theme.OthoTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -79,26 +85,85 @@ enum class AppScreen {
     NOTIFICATIONS,
     FEEDBACK,
     LIBRARY,
-    RECENTES
+    RECENTES,
+    MY_SUBSCRIPTION,
+    CHANGE_PLAN,
+    CANCEL_SUBSCRIPTION
 }
 
 class MainActivity : ComponentActivity() {
+    private var pendingDeepLinkData by mutableStateOf<android.net.Uri?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        pendingDeepLinkData = intent?.data
         enableEdgeToEdge()
         setContent {
             val prefs = getSharedPreferences("otho_session", android.content.Context.MODE_PRIVATE)
             val savedEmail = remember { prefs.getString("email", "") ?: "" }
+            var currentEmail by remember { mutableStateOf(savedEmail) }
             val savedName = remember { prefs.getString("name", "") ?: "" }
             val savedBirthDate = remember { prefs.getString("birth_date", "") ?: "" }
             val savedAvatarUrl = remember { prefs.getString("avatar_url", "") ?: "" }
+
+            var currentScreen by remember { mutableStateOf(if (savedEmail.isNotBlank()) AppScreen.HOME else AppScreen.AUTH_WELCOME) }
+            var currentUserName by remember { mutableStateOf(savedName) }
+            var currentBirthDate by remember { mutableStateOf(savedBirthDate) }
+            var currentAvatarUrl by remember { mutableStateOf(savedAvatarUrl) }
+            var currentGoogleIdToken by remember { mutableStateOf("") }
+            var currentUserToken by remember { mutableStateOf("") }
+            val coroutineScope = rememberCoroutineScope()
 
             val savedDarkTheme = remember { prefs.getBoolean("is_dark_theme", false) }
             val savedLanguage = remember { LocalizationManager.getSavedLanguage(this@MainActivity) }
             val savedLocalChats = remember { ChatHistoryManager.loadLocalChats(this@MainActivity) }
             var isDarkTheme by remember { mutableStateOf(savedDarkTheme) }
             var currentLanguage by remember { mutableStateOf(savedLanguage) }
+            var userSubscription by remember { mutableStateOf<SubscriptionDto?>(null) }
+
+            androidx.compose.runtime.LaunchedEffect(pendingDeepLinkData) {
+                pendingDeepLinkData?.let { uri ->
+                    if (uri.scheme == "otho" && uri.host == "auth-callback") {
+                        val accessToken = uri.getQueryParameter("access_token") ?: run {
+                            uri.fragment?.let { fragment ->
+                                fragment.split("&")
+                                    .map { it.split("=") }
+                                    .firstOrNull { it.size == 2 && it[0] == "access_token" }
+                                    ?.get(1)
+                            }
+                        }
+                        val code = uri.getQueryParameter("code")
+                        val error = uri.getQueryParameter("error") ?: uri.getQueryParameter("error_description")
+
+                        if (!error.isNullOrBlank()) {
+                            Toast.makeText(this@MainActivity, "Erro na autenticação: $error", Toast.LENGTH_LONG).show()
+                        } else if (!accessToken.isNullOrBlank() || !code.isNullOrBlank()) {
+                            Toast.makeText(this@MainActivity, "Autenticação via Supabase realizada com sucesso!", Toast.LENGTH_LONG).show()
+                            val emailParam = uri.getQueryParameter("email")
+                            if (!emailParam.isNullOrBlank()) {
+                                currentEmail = emailParam
+                                currentScreen = AppScreen.HOME
+                            } else if (currentEmail.isBlank()) {
+                                currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
+                            } else {
+                                currentScreen = AppScreen.HOME
+                            }
+                        } else {
+                            Toast.makeText(this@MainActivity, "Callback de autenticação recebido.", Toast.LENGTH_SHORT).show()
+                        }
+                        pendingDeepLinkData = null
+                    }
+                }
+            }
+
+            androidx.compose.runtime.LaunchedEffect(currentEmail) {
+                if (currentEmail.isNotEmpty()) {
+                    try {
+                        userSubscription = ChatApiClient.getSubscription(currentEmail)
+                    } catch (_: Exception) {}
+                }
+            }
 
             androidx.compose.runtime.LaunchedEffect(currentLanguage) {
                 val locale = when (currentLanguage) {
@@ -147,14 +212,7 @@ class MainActivity : ComponentActivity() {
             androidx.compose.runtime.LaunchedEffect(activeChatId) {
                 activeChatMessages = chatMessagesMap[activeChatId] ?: emptyList()
             }
-            var currentScreen by remember { mutableStateOf(if (savedEmail.isNotBlank()) AppScreen.HOME else AppScreen.AUTH_WELCOME) }
-            var currentEmail by remember { mutableStateOf(savedEmail) }
-            var currentUserName by remember { mutableStateOf(savedName) }
-            var currentBirthDate by remember { mutableStateOf(savedBirthDate) }
-            var currentAvatarUrl by remember { mutableStateOf(savedAvatarUrl) }
-            var currentGoogleIdToken by remember { mutableStateOf("") }
-            var currentUserToken by remember { mutableStateOf("") }
-            val coroutineScope = rememberCoroutineScope()
+
 
             fun toBackendUuid(id: String): String {
                 if (id.isBlank()) return java.util.UUID.randomUUID().toString()
@@ -366,43 +424,7 @@ class MainActivity : ComponentActivity() {
                     AppScreen.AUTH_CONFIRM_EMAIL -> {
                         ConfirmEmailScreen(
                             email = currentEmail,
-                            onBackClick = { currentScreen = AppScreen.AUTH_ENTER_EMAIL },
-                            onResendClick = {
-                                coroutineScope.launch {
-                                    val res = AuthApiClient.sendOtp(currentEmail)
-                                    withContext(Dispatchers.Main) {
-                                        Toast.makeText(this@MainActivity, res.message ?: "Novo código enviado.", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            },
-                            onConfirmClick = { code, onError ->
-                                coroutineScope.launch {
-                                    try {
-                                        val res = AuthApiClient.verifyOtp(currentEmail, code)
-                                        if (res.success) {
-                                            if (res.isNewUser == true || res.user == null) {
-                                                currentScreen = AppScreen.AUTH_CREATE_ACCOUNT
-                                            } else {
-                                                currentUserName = res.user.name ?: currentEmail.substringBefore("@")
-                                                currentBirthDate = res.user.birth_date ?: ""
-                                                currentAvatarUrl = res.user.avatar_url ?: ""
-                                                currentUserToken = res.token ?: ""
-                                                saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
-                                                startNewChatSession()
-                                                currentScreen = AppScreen.HOME
-                                            }
-                                        } else {
-                                            withContext(Dispatchers.Main) {
-                                                onError(res.message ?: "Código incorreto ou expirado.")
-                                            }
-                                        }
-                                    } catch (e: Exception) {
-                                        withContext(Dispatchers.Main) {
-                                            onError("Erro de conexão ao verificar código.")
-                                        }
-                                    }
-                                }
-                            }
+                            onBackClick = { currentScreen = AppScreen.AUTH_ENTER_EMAIL }
                         )
                     }
                     AppScreen.AUTH_ENTER_PASSWORD -> {
@@ -567,31 +589,47 @@ class MainActivity : ComponentActivity() {
                                 currentScreen = AppScreen.HOME
                             },
                             onChatDeleted = onChatDeleted,
-                            onSendMessage = { message, payload ->
-                                val imageBase64Str = payload as? String
+                            onSendMessage = { message, payload, fileName, fileType, mimeType, fileSize ->
+                                val isImageMime = mimeType?.startsWith("image/") == true
+                                val imageBase64Str = if (isImageMime || (payload is String && fileName == null)) payload as? String else null
+                                val docBase64Str = if (!isImageMime && payload is String && fileName != null) payload else null
                                 val imageBase64ListParam = if (payload is List<*>) payload.filterIsInstance<String>() else null
+
                                 ChatApiClient.sendChatMessage(
                                     userMessage = message,
-                                    imageBase64 = imageBase64Str,
+                                    imageBase64 = imageBase64Str ?: docBase64Str,
                                     imageBase64List = imageBase64ListParam,
                                     chatId = activeChatId,
                                     userEmail = currentEmail,
                                     userToken = currentUserToken,
-                                    language = currentLanguage
+                                    language = currentLanguage,
+                                    fileName = fileName,
+                                    fileType = fileType,
+                                    mimeType = mimeType,
+                                    fileSize = fileSize
                                 )
                             }
                         )
                     }
                     AppScreen.PROFILE -> {
+                        val subStatus = userSubscription?.status
+                        val isSubscribed = subStatus == "active" || subStatus == "scheduled_cancellation"
                         ProfileScreen(
                             isDarkTheme = isDarkTheme,
                             userName = currentUserName,
                             userEmail = if (currentEmail.isNotEmpty()) currentEmail else "klebson@email.com",
                             avatarUrl = currentAvatarUrl.ifEmpty { null },
                             currentLanguage = currentLanguage,
+                            subscriptionStatus = subStatus,
                             onBackClick = { currentScreen = AppScreen.HOME },
                             onEditClick = { currentScreen = AppScreen.EDIT_PROFILE },
-                            onPremiumClick = { currentScreen = AppScreen.PREMIUM },
+                            onPremiumClick = {
+                                if (isSubscribed) {
+                                    currentScreen = AppScreen.MY_SUBSCRIPTION
+                                } else {
+                                    currentScreen = AppScreen.PREMIUM
+                                }
+                            },
                             onAppearanceClick = { currentScreen = AppScreen.APPEARANCE },
                             onDataControlClick = { currentScreen = AppScreen.DATA_CONTROL },
                             onNotificationsClick = { currentScreen = AppScreen.NOTIFICATIONS },
@@ -604,6 +642,7 @@ class MainActivity : ComponentActivity() {
                                 currentUserName = "Klebson"
                                 currentBirthDate = ""
                                 currentAvatarUrl = ""
+                                userSubscription = null
                                 currentScreen = AppScreen.AUTH_WELCOME
                                 Toast.makeText(this@MainActivity, "Você saiu da sua conta com sucesso.", Toast.LENGTH_SHORT).show()
                             }
@@ -641,8 +680,72 @@ class MainActivity : ComponentActivity() {
                         PremiumScreen(
                             isDarkTheme = isDarkTheme,
                             onBackClick = { currentScreen = AppScreen.PROFILE },
-                            onSubscribeClick = { currentScreen = AppScreen.PROFILE },
+                            onSubscribeClick = { planName ->
+                                coroutineScope.launch {
+                                    try {
+                                        userSubscription = ChatApiClient.createSubscription(
+                                            email = if (currentEmail.isNotEmpty()) currentEmail else "klebson@email.com",
+                                            planName = planName
+                                        )
+                                        currentScreen = AppScreen.PROFILE
+                                    } catch (_: Exception) {}
+                                }
+                            },
                             onLearnMoreClick = { currentScreen = AppScreen.PROFILE }
+                        )
+                    }
+                    AppScreen.MY_SUBSCRIPTION -> {
+                        MySubscriptionScreen(
+                            isDarkTheme = isDarkTheme,
+                            subscription = userSubscription,
+                            onBackClick = { currentScreen = AppScreen.PROFILE },
+                            onChangePlanClick = { currentScreen = AppScreen.CHANGE_PLAN },
+                            onCancelClick = { currentScreen = AppScreen.CANCEL_SUBSCRIPTION },
+                            onReactivateClick = {
+                                coroutineScope.launch {
+                                    try {
+                                        userSubscription = ChatApiClient.reactivateSubscription(
+                                            if (currentEmail.isNotEmpty()) currentEmail else "klebson@email.com"
+                                        )
+                                    } catch (_: Exception) {}
+                                }
+                            }
+                        )
+                    }
+                    AppScreen.CHANGE_PLAN -> {
+                        ChangePlanScreen(
+                            isDarkTheme = isDarkTheme,
+                            currentPlanName = userSubscription?.planName ?: "Otho Essencial",
+                            onBackClick = { currentScreen = AppScreen.MY_SUBSCRIPTION },
+                            onConfirmChange = { newPlan ->
+                                coroutineScope.launch {
+                                    try {
+                                        userSubscription = ChatApiClient.changePlan(
+                                            if (currentEmail.isNotEmpty()) currentEmail else "klebson@email.com",
+                                            planName = newPlan
+                                        )
+                                        currentScreen = AppScreen.MY_SUBSCRIPTION
+                                    } catch (_: Exception) {}
+                                }
+                            }
+                        )
+                    }
+                    AppScreen.CANCEL_SUBSCRIPTION -> {
+                        CancelSubscriptionScreen(
+                            isDarkTheme = isDarkTheme,
+                            planName = userSubscription?.planName ?: "Otho Essencial",
+                            endDate = userSubscription?.nextBillingDate?.take(10) ?: "08/01/2027",
+                            onBackClick = { currentScreen = AppScreen.MY_SUBSCRIPTION },
+                            onConfirmCancel = {
+                                coroutineScope.launch {
+                                    try {
+                                        userSubscription = ChatApiClient.cancelSubscription(
+                                            if (currentEmail.isNotEmpty()) currentEmail else "klebson@email.com"
+                                        )
+                                        currentScreen = AppScreen.MY_SUBSCRIPTION
+                                    } catch (_: Exception) {}
+                                }
+                            }
                         )
                     }
                     AppScreen.APPEARANCE -> {
@@ -697,11 +800,15 @@ class MainActivity : ComponentActivity() {
                             userEmail = currentEmail,
                             onBackClick = { currentScreen = AppScreen.DATA_CONTROL },
                             onFileDeleted = { fileUrl ->
+                                val canonicalDeletedUrl = com.app.otho.data.normalizeUrl(fileUrl)
                                 for ((chatId, msgs) in chatMessagesMap.entries.toList()) {
                                     val updated = msgs.map { m ->
-                                        val img = m.imageBase64 ?: m.imageUrl
-                                        if (img == fileUrl || m.fileUrl == fileUrl) {
-                                            m.copy(imageUrl = null, imageBase64 = null, fileUrl = null, fileName = null, fileType = null, fileSize = null)
+                                        val matchFileUrl = m.fileUrl?.let { com.app.otho.data.normalizeUrl(it) } == canonicalDeletedUrl
+                                        val matchImgUrl = (m.imageUrl ?: m.imageBase64)?.let { com.app.otho.data.normalizeUrl(it) } == canonicalDeletedUrl
+                                        if (matchFileUrl) {
+                                            m.copy(fileUrl = null, fileName = null, fileType = null, fileSize = null)
+                                        } else if (matchImgUrl && m.isUser) {
+                                            m.copy(imageUrl = null, imageBase64 = null)
                                         } else {
                                             m
                                         }
@@ -709,6 +816,29 @@ class MainActivity : ComponentActivity() {
                                     chatMessagesMap[chatId] = updated
                                 }
                                 activeChatMessages = chatMessagesMap[activeChatId] ?: emptyList()
+                                try {
+                                    val currentSessions = chatHistory.map { ch ->
+                                        com.app.otho.data.ChatSessionItem(
+                                            id = ch.id,
+                                            title = ch.title,
+                                            isPinned = ch.isPinned,
+                                            messages = (chatMessagesMap[ch.id] ?: emptyList()).map { m ->
+                                                com.app.otho.data.ChatMessageItem(
+                                                    isUser = m.isUser,
+                                                    text = m.text,
+                                                    imageUrl = m.imageUrl,
+                                                    imageBase64 = m.imageBase64,
+                                                    imageBase64List = m.imageBase64List,
+                                                    fileUrl = m.fileUrl,
+                                                    fileName = m.fileName,
+                                                    fileType = m.fileType,
+                                                    fileSize = m.fileSize
+                                                )
+                                            }.toMutableList()
+                                        )
+                                    }
+                                    com.app.otho.data.ChatHistoryManager.saveLocalChats(this@MainActivity, currentSessions)
+                                } catch (_: Exception) {}
                             }
                         )
                     }
@@ -750,11 +880,15 @@ class MainActivity : ComponentActivity() {
                             userEmail = currentEmail,
                             onBackClick = { currentScreen = AppScreen.HOME },
                             onFileDeleted = { fileUrl ->
+                                val canonicalDeletedUrl = com.app.otho.data.normalizeUrl(fileUrl)
                                 for ((chatId, msgs) in chatMessagesMap.entries.toList()) {
                                     val updated = msgs.map { m ->
-                                        val img = m.imageBase64 ?: m.imageUrl
-                                        if (img == fileUrl || m.fileUrl == fileUrl) {
-                                            m.copy(imageUrl = null, imageBase64 = null, fileUrl = null, fileName = null, fileType = null, fileSize = null)
+                                        val matchFileUrl = m.fileUrl?.let { com.app.otho.data.normalizeUrl(it) } == canonicalDeletedUrl
+                                        val matchImgUrl = (m.imageUrl ?: m.imageBase64)?.let { com.app.otho.data.normalizeUrl(it) } == canonicalDeletedUrl
+                                        if (matchFileUrl) {
+                                            m.copy(fileUrl = null, fileName = null, fileType = null, fileSize = null)
+                                        } else if (matchImgUrl && m.isUser) {
+                                            m.copy(imageUrl = null, imageBase64 = null)
                                         } else {
                                             m
                                         }
@@ -762,6 +896,29 @@ class MainActivity : ComponentActivity() {
                                     chatMessagesMap[chatId] = updated
                                 }
                                 activeChatMessages = chatMessagesMap[activeChatId] ?: emptyList()
+                                try {
+                                    val currentSessions = chatHistory.map { ch ->
+                                        com.app.otho.data.ChatSessionItem(
+                                            id = ch.id,
+                                            title = ch.title,
+                                            isPinned = ch.isPinned,
+                                            messages = (chatMessagesMap[ch.id] ?: emptyList()).map { m ->
+                                                com.app.otho.data.ChatMessageItem(
+                                                    isUser = m.isUser,
+                                                    text = m.text,
+                                                    imageUrl = m.imageUrl,
+                                                    imageBase64 = m.imageBase64,
+                                                    imageBase64List = m.imageBase64List,
+                                                    fileUrl = m.fileUrl,
+                                                    fileName = m.fileName,
+                                                    fileType = m.fileType,
+                                                    fileSize = m.fileSize
+                                                )
+                                            }.toMutableList()
+                                        )
+                                    }
+                                    com.app.otho.data.ChatHistoryManager.saveLocalChats(this@MainActivity, currentSessions)
+                                } catch (_: Exception) {}
                             }
                         )
                     }
@@ -784,6 +941,12 @@ class MainActivity : ComponentActivity() {
             }
           }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingDeepLinkData = intent.data
     }
 }
 

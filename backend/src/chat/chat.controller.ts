@@ -8,8 +8,20 @@ export class ChatController {
   @Post('message')
   @HttpCode(HttpStatus.OK)
   async sendMessage(@Body() body: any) {
-    const { message, imageBase64, imageBase64List, chatId, userEmail, aiId, userToken } = body;
-    return await this.chatService.handleMessage(message, imageBase64, chatId, userEmail, aiId, userToken, imageBase64List);
+    const { message, imageBase64, imageBase64List, chatId, userEmail, aiId, userToken, fileName, fileType, mimeType, fileSize } = body;
+    return await this.chatService.handleMessage(
+      message,
+      imageBase64,
+      chatId,
+      userEmail,
+      aiId,
+      userToken,
+      imageBase64List,
+      fileName,
+      fileType,
+      mimeType,
+      fileSize
+    );
   }
 
   @Get('conversations')

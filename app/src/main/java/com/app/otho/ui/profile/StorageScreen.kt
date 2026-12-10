@@ -71,7 +71,8 @@ fun StorageScreen(
         val stored = LibraryStorageManager.loadFiles(context)
         files.clear()
         stored.forEach { s ->
-            val isImg = s.fileType.uppercase() in listOf("IMAGE", "PNG", "JPG", "JPEG", "WEBP", "LOGO")
+            val ext = s.name.substringAfterLast('.', "").uppercase()
+            val isImg = ext in listOf("PNG", "JPG", "JPEG", "WEBP", "GIF") || s.fileType.uppercase() in listOf("IMAGE", "PNG", "JPG", "JPEG", "WEBP", "LOGO")
             files.add(
                 StorageFile(
                     id = s.id,
@@ -90,21 +91,21 @@ fun StorageScreen(
         if (userEmail.isNotBlank()) {
             try {
                 val remoteFiles = ChatApiClient.getLibraryFiles(userEmail)
-                remoteFiles.forEach { dto ->
-                    val isImg = dto.fileType.uppercase() in listOf("IMAGE", "PNG", "JPG", "JPEG", "WEBP", "LOGO")
-                    LibraryStorageManager.addFile(
-                        context,
+                if (remoteFiles.isNotEmpty()) {
+                    val newStoredFiles = remoteFiles.map { dto ->
                         StoredLibraryFile(
                             id = dto.id,
                             name = dto.name,
                             fileSize = dto.fileSize,
-                            fileType = if (isImg) "IMAGE" else "PDF",
+                            fileType = dto.fileType,
                             date = dto.createdAt?.substringBefore("T") ?: "Hoje",
-                            fileUrl = dto.fileUrl
+                            fileUrl = dto.fileUrl,
+                            badgeText = dto.badgeText
                         )
-                    )
+                    }
+                    LibraryStorageManager.saveFiles(context, newStoredFiles)
+                    refreshStorageFiles()
                 }
-                refreshStorageFiles()
             } catch (_: Exception) {}
         }
     }

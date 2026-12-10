@@ -31,7 +31,11 @@ data class ChatRequest(
     val userEmail: String? = null,
     val aiId: String? = null,
     val userToken: String? = null,
-    val language: String? = null
+    val language: String? = null,
+    val fileName: String? = null,
+    val fileType: String? = null,
+    val mimeType: String? = null,
+    val fileSize: String? = null
 )
 
 data class ChatResponse(
@@ -85,6 +89,28 @@ data class LibraryFileUploadRequest(
     val fileBase64: String,
     val folderId: String? = null,
     val badgeText: String? = null
+)
+
+data class SubscriptionDto(
+    val id: String? = null,
+    val userEmail: String? = null,
+    val planName: String? = null,
+    val status: String? = null,
+    val monthlyPrice: Double? = null,
+    val periodicity: String? = null,
+    val nextBillingDate: String? = null,
+    val usagePercentage: Int? = 0,
+    val createdAt: String? = null
+)
+
+data class CreateSubscriptionRequest(
+    val email: String,
+    val planName: String,
+    val monthlyPrice: Double? = null
+)
+
+data class ChangePlanRequest(
+    val planName: String
 )
 
 data class AuthRequest(
@@ -217,6 +243,21 @@ interface OthoApiService {
 
     @POST("auth/delete-account")
     suspend fun deleteAccount(@Body request: DeleteAccountRequest): SimpleResponse
+
+    @GET("subscriptions/{email}")
+    suspend fun getSubscription(@Path("email") email: String): SubscriptionDto
+
+    @POST("subscriptions")
+    suspend fun createSubscription(@Body request: CreateSubscriptionRequest): SubscriptionDto
+
+    @PATCH("subscriptions/{email}/plan")
+    suspend fun changePlan(@Path("email") email: String, @Body request: ChangePlanRequest): SubscriptionDto
+
+    @POST("subscriptions/{email}/cancel")
+    suspend fun cancelSubscription(@Path("email") email: String): SubscriptionDto
+
+    @POST("subscriptions/{email}/reactivate")
+    suspend fun reactivateSubscription(@Path("email") email: String): SubscriptionDto
 }
 
 object RetrofitClient {
@@ -241,6 +282,56 @@ object RetrofitClient {
 }
 
 object ChatApiClient {
+    suspend fun getSubscription(email: String): SubscriptionDto? {
+        return withContext(Dispatchers.IO) {
+            try {
+                RetrofitClient.apiService.getSubscription(email)
+            } catch (e: Exception) {
+                null
+            }
+        }
+    }
+
+    suspend fun createSubscription(email: String, planName: String): SubscriptionDto? {
+        return withContext(Dispatchers.IO) {
+            try {
+                RetrofitClient.apiService.createSubscription(CreateSubscriptionRequest(email, planName))
+            } catch (e: Exception) {
+                null
+            }
+        }
+    }
+
+    suspend fun changePlan(email: String, planName: String): SubscriptionDto? {
+        return withContext(Dispatchers.IO) {
+            try {
+                RetrofitClient.apiService.changePlan(email, ChangePlanRequest(planName))
+            } catch (e: Exception) {
+                null
+            }
+        }
+    }
+
+    suspend fun cancelSubscription(email: String): SubscriptionDto? {
+        return withContext(Dispatchers.IO) {
+            try {
+                RetrofitClient.apiService.cancelSubscription(email)
+            } catch (e: Exception) {
+                null
+            }
+        }
+    }
+
+    suspend fun reactivateSubscription(email: String): SubscriptionDto? {
+        return withContext(Dispatchers.IO) {
+            try {
+                RetrofitClient.apiService.reactivateSubscription(email)
+            } catch (e: Exception) {
+                null
+            }
+        }
+    }
+
     suspend fun sendChatMessage(
         userMessage: String,
         imageBase64: String? = null,
@@ -249,7 +340,11 @@ object ChatApiClient {
         userEmail: String? = null,
         aiId: String? = null,
         userToken: String? = null,
-        language: String? = null
+        language: String? = null,
+        fileName: String? = null,
+        fileType: String? = null,
+        mimeType: String? = null,
+        fileSize: String? = null
     ): ChatResponse {
         return withContext(Dispatchers.IO) {
             try {
@@ -264,7 +359,11 @@ object ChatApiClient {
                         userEmail = userEmail,
                         aiId = aiId,
                         userToken = userToken,
-                        language = language
+                        language = language,
+                        fileName = fileName,
+                        fileType = fileType,
+                        mimeType = mimeType,
+                        fileSize = fileSize
                     )
                 )
                 response

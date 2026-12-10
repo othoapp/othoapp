@@ -9,7 +9,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -18,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
@@ -43,21 +43,28 @@ fun ReportProblemScreen(
     onSubmitClick: () -> Unit = {}
 ) {
     var problemText by remember { mutableStateOf("") }
-    var selectedProblemType by remember { mutableStateOf("Bug / Erro no App") }
-    val problemTypes = listOf("Bug / Erro no App", "Falha no Chat / IA", "Problema de Conta", "Outro")
+    var selectedProblemType by remember { mutableStateOf("") }
 
     var attachedImageUri by remember { mutableStateOf<Uri?>(null) }
     var attachedImageBase64 by remember { mutableStateOf<String?>(null) }
+    var isCategoryDropdownExpanded by remember { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
     val strings = LocalAppStrings.current
     val context = LocalContext.current
 
+    val problemTypes = listOf(
+        strings.problemTypeBug,
+        strings.problemTypeChat,
+        strings.problemTypeAccount,
+        strings.problemTypeOther
+    )
+
     val bgColor = if (isDarkTheme) Color.Black else Color(0xFFF9FAFB)
     val cardColor = if (isDarkTheme) Color(0xFF141416) else Color.White
     val textColor = if (isDarkTheme) Color.White else Color(0xFF111827)
     val subTextColor = if (isDarkTheme) Color(0xFF9CA3AF) else Color(0xFF6B7280)
-    val chipBg = if (isDarkTheme) Color(0xFF27272A) else Color(0xFFE5E7EB)
+    val borderColor = if (isDarkTheme) Color(0xFF3F3F46) else Color(0xFFD1D5DB)
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -97,7 +104,7 @@ fun ReportProblemScreen(
                 IconButton(onClick = onBackClick) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_back),
-                        contentDescription = "Voltar",
+                        contentDescription = strings.back,
                         tint = textColor,
                         modifier = Modifier.size(26.dp)
                     )
@@ -115,39 +122,67 @@ fun ReportProblemScreen(
 
             // Problem Type Section
             Text(
-                text = "Tipo de problema",
+                text = strings.problemTypeLabel,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 color = textColor,
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                problemTypes.forEach { type ->
-                    val isSelected = selectedProblemType == type
-                    Surface(
+
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { isCategoryDropdownExpanded = true },
+                    shape = RoundedCornerShape(16.dp),
+                    color = cardColor,
+                    border = BorderStroke(1.dp, borderColor)
+                ) {
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .clickable { selectedProblemType = type },
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (isSelected) textColor else chipBg,
-                        border = if (isSelected) null else BorderStroke(1.dp, if (isDarkTheme) Color(0xFF3F3F46) else Color(0xFFD1D5DB))
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Box(
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = type,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isSelected) bgColor else textColor,
-                                maxLines = 1
-                            )
-                        }
+                        Text(
+                            text = if (selectedProblemType.isEmpty()) strings.selectCategory else selectedProblemType,
+                            fontSize = 15.sp,
+                            color = if (selectedProblemType.isEmpty()) subTextColor else textColor
+                        )
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_chevron_right),
+                            contentDescription = null,
+                            tint = subTextColor,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .rotate(if (isCategoryDropdownExpanded) 270f else 90f)
+                        )
+                    }
+                }
+
+                DropdownMenu(
+                    expanded = isCategoryDropdownExpanded,
+                    onDismissRequest = { isCategoryDropdownExpanded = false },
+                    modifier = Modifier
+                        .background(cardColor)
+                        .fillMaxWidth(0.85f)
+                ) {
+                    problemTypes.forEach { type ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = type,
+                                    fontSize = 15.sp,
+                                    color = textColor
+                                )
+                            },
+                            onClick = {
+                                selectedProblemType = type
+                                isCategoryDropdownExpanded = false
+                            }
+                        )
                     }
                 }
             }
@@ -155,7 +190,7 @@ fun ReportProblemScreen(
             Spacer(modifier = Modifier.height(20.dp))
 
             Text(
-                text = "Descrição detalhada",
+                text = strings.describeProblem,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 color = textColor,
@@ -178,7 +213,7 @@ fun ReportProblemScreen(
                 ) {
                     if (problemText.isEmpty()) {
                         Text(
-                            text = "Ex: O aplicativo fechou sozinho ao anexar imagem...",
+                            text = strings.explainWhatHappened,
                             fontSize = 15.sp,
                             color = subTextColor
                         )
@@ -200,7 +235,7 @@ fun ReportProblemScreen(
 
             // Attach Image Section (Optional)
             Text(
-                text = "Anexar imagem (opcional)",
+                text = strings.attachImageOptional,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 color = textColor,
@@ -208,49 +243,103 @@ fun ReportProblemScreen(
             )
             Spacer(modifier = Modifier.height(8.dp))
 
-            if (attachedImageUri != null) {
-                Box(
-                    modifier = Modifier
-                        .size(90.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                ) {
-                    AsyncImage(
-                        model = attachedImageUri,
-                        contentDescription = "Print anexo",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
-                    )
-                    Box(
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { imagePickerLauncher.launch("image/*") },
+                shape = RoundedCornerShape(16.dp),
+                color = cardColor,
+                border = BorderStroke(1.dp, borderColor)
+            ) {
+                if (attachedImageUri != null) {
+                    Row(
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(4.dp)
-                            .size(24.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.7f))
-                            .clickable {
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(RoundedCornerShape(12.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                AsyncImage(
+                                    model = attachedImageUri,
+                                    contentDescription = strings.imageAttached,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(16.dp))
+                            Column {
+                                Text(
+                                    text = strings.imageAttached,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = textColor
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = strings.tapToChange,
+                                    fontSize = 13.sp,
+                                    color = subTextColor
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = {
                                 attachedImageUri = null
                                 attachedImageBase64 = null
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(text = "✕", fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                            }
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_delete),
+                                contentDescription = strings.delete,
+                                tint = subTextColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
-                }
-            } else {
-                OutlinedButton(
-                    onClick = { imagePickerLauncher.launch("image/*") },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, if (isDarkTheme) Color(0xFF3F3F46) else Color(0xFFD1D5DB)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = textColor)
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_gallery),
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(text = "Selecionar print ou foto da tela", fontSize = 14.sp)
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp, horizontal = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .background(if (isDarkTheme) Color(0xFF262629) else Color(0xFFF3F4F6), RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_gallery),
+                                contentDescription = null,
+                                tint = textColor,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = strings.addScreenshot,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = textColor
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = strings.imageFormats,
+                            fontSize = 13.sp,
+                            color = subTextColor
+                        )
+                    }
                 }
             }
 
@@ -260,10 +349,10 @@ fun ReportProblemScreen(
             Button(
                 onClick = {
                     if (problemText.isNotBlank()) {
-                        Toast.makeText(context, "Problema relatado com sucesso. Obrigado!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, strings.problemSuccess, Toast.LENGTH_SHORT).show()
                         onSubmitClick()
                     } else {
-                        Toast.makeText(context, "Por favor, descreva o problema antes de enviar.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, strings.problemEmpty, Toast.LENGTH_SHORT).show()
                     }
                 },
                 modifier = Modifier

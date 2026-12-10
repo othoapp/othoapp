@@ -250,9 +250,9 @@ class AppStrings(val langCode: String) {
         else -> "Tem certeza que deseja excluir sua conta? Todos os seus dados e histórico serão permanentemente removidos."
     }
     val proSubtitle: String get() = when (langCode) {
-        "en" -> "Access advanced AI features"
-        "es" -> "Accede a funciones avanzadas de IA"
-        else -> "Acesse recursos avançados de IA"
+        "en" -> "Unlock features"
+        "es" -> "Desbloquea las funciones"
+        else -> "Desbloqueie os recursos"
     }
     val premiumPlan: String get() = when (langCode) {
         "en" -> "Premium Plan"
@@ -328,6 +328,231 @@ class AppStrings(val langCode: String) {
         "en" -> "Save changes"
         "es" -> "Guardar cambios"
         else -> "Salvar alterações"
+    }
+    val problemTypeLabel: String get() = when (langCode) {
+        "en" -> "Problem type"
+        "es" -> "Tipo de problema"
+        else -> "Tipo de problema"
+    }
+    val selectCategory: String get() = when (langCode) {
+        "en" -> "Select a category"
+        "es" -> "Seleccione una categoría"
+        else -> "Selecione uma categoria"
+    }
+    val problemTypeBug: String get() = when (langCode) {
+        "en" -> "Bug / App Error"
+        "es" -> "Error / Bug en la App"
+        else -> "Bug / Erro no App"
+    }
+    val problemTypeChat: String get() = when (langCode) {
+        "en" -> "Chat / AI Failure"
+        "es" -> "Falla en el Chat / IA"
+        else -> "Falha no Chat / IA"
+    }
+    val problemTypeAccount: String get() = when (langCode) {
+        "en" -> "Account Issue"
+        "es" -> "Problema de Cuenta"
+        else -> "Problema de Conta"
+    }
+    val problemTypeOther: String get() = when (langCode) {
+        "en" -> "Other"
+        "es" -> "Otro"
+        else -> "Outro"
+    }
+    val describeProblem: String get() = when (langCode) {
+        "en" -> "Describe the problem"
+        "es" -> "Describir el problema"
+        else -> "Descrever o problema"
+    }
+    val explainWhatHappened: String get() = when (langCode) {
+        "en" -> "Explain what happened"
+        "es" -> "Explica qué pasó"
+        else -> "Explique o que aconteceu"
+    }
+    val attachImageOptional: String get() = when (langCode) {
+        "en" -> "Attach image (optional)"
+        "es" -> "Adjuntar imagen (opcional)"
+        else -> "Anexar imagem (opcional)"
+    }
+    val imageAttached: String get() = when (langCode) {
+        "en" -> "Attached screenshot"
+        "es" -> "Captura de pantalla adjunta"
+        else -> "Captura de tela anexada"
+    }
+    val tapToChange: String get() = when (langCode) {
+        "en" -> "Tap to change"
+        "es" -> "Toca para cambiar"
+        else -> "Toque para alterar"
+    }
+    val addScreenshot: String get() = when (langCode) {
+        "en" -> "Add screenshot"
+        "es" -> "Agregar captura de pantalla"
+        else -> "Adicionar captura de tela"
+    }
+    val imageFormats: String get() = when (langCode) {
+        "en" -> "PNG, JPG or JPEG"
+        "es" -> "PNG, JPG o JPEG"
+        else -> "PNG, JPG ou JPEG"
+    }
+    val problemSuccess: String get() = when (langCode) {
+        "en" -> "Problem reported successfully. Thank you!"
+        "es" -> "¡Problema reportado con éxito. ¡Gracias!"
+        else -> "Problema relatado com sucesso. Obrigado!"
+    }
+    val problemEmpty: String get() = when (langCode) {
+        "en" -> "Please describe the problem before submitting."
+        "es" -> "Por favor, describe el problema antes de enviar."
+        else -> "Por favor, descreva o problema antes de enviar."
+    }
+    val subscribeToOtho: String get() = when (langCode) {
+        "en" -> "Subscribe to Otho"
+        "es" -> "Suscríbete a Otho"
+        else -> "Assine o Otho"
+    }
+    val chooseIdealPlan: String get() = when (langCode) {
+        "en" -> "Choose the ideal plan."
+        "es" -> "Elige el plan ideal."
+        else -> "Escolha o plano ideal."
+    }
+    val othoEssential: String get() = when (langCode) {
+        "en" -> "Otho Essential"
+        "es" -> "Otho Esencial"
+        else -> "Otho Essencial"
+    }
+    val subscribeEssential: String get() = when (langCode) {
+        "en" -> "Subscribe to Otho Essential"
+        "es" -> "Suscríbete a Otho Esencial"
+        else -> "Assinar o Otho Essencial"
+    }
+    val featureChat: String get() = when (langCode) {
+        "en" -> "Chat"
+        "es" -> "Chat"
+        else -> "Bate-papo"
+    }
+    val featureImageCreation: String get() = when (langCode) {
+        "en" -> "Image creation"
+        "es" -> "Creación de imágenes"
+        else -> "Criação de imagens"
+    }
+    val feature250Mb: String get() = when (langCode) {
+        "en" -> "250 MB of storage"
+        "es" -> "250 MB de almacenamiento"
+        else -> "250 MB de armazenamento"
+    }
+    val subscribeProPlan: String get() = when (langCode) {
+        "en" -> "Subscribe to Otho Pro"
+        "es" -> "Suscríbete a Otho Pro"
+        else -> "Assinar o Otho Pro"
+    }
+    val featureAllEssential: String get() = when (langCode) {
+        "en" -> "Everything in Otho Essential"
+        "es" -> "Todo de Otho Esencial"
+        else -> "Tudo do Otho Essencial"
+    }
+    val feature500Mb: String get() = when (langCode) {
+        "en" -> "500 MB of storage"
+        "es" -> "500 MB de almacenamiento"
+        else -> "500 MB de armazenamento"
+    }
+    val featureHigherLimits: String get() = when (langCode) {
+        "en" -> "Higher limits"
+        "es" -> "Límites más altos"
+        else -> "Limites maiores"
+    }
+    val securePayment: String get() = when (langCode) {
+        "en" -> "Secure payment"
+        "es" -> "Pago seguro"
+        else -> "Pagamento seguro"
+    }
+    val cancelAnytime: String get() = when (langCode) {
+        "en" -> "Cancel anytime"
+        "es" -> "Cancela cuando quieras"
+        else -> "Cancele quando quiser"
+    }
+    val mySubscription: String get() = when (langCode) {
+        "en" -> "My subscription"
+        "es" -> "Mi suscripción"
+        else -> "Minha assinatura"
+    }
+    val manageYourPlan: String get() = when (langCode) {
+        "en" -> "Manage your plan"
+        "es" -> "Gestiona tu plan"
+        else -> "Gerencie seu plano"
+    }
+    val activeStatus: String get() = when (langCode) {
+        "en" -> "Active"
+        "es" -> "Activo"
+        else -> "Ativo"
+    }
+    val scheduledCancellationStatus: String get() = when (langCode) {
+        "en" -> "Scheduled cancellation"
+        "es" -> "Cancelación programada"
+        else -> "Cancelamento agendado"
+    }
+    val periodicity: String get() = when (langCode) {
+        "en" -> "Periodicity"
+        "es" -> "Periodicidad"
+        else -> "Periodicidade"
+    }
+    val monthly: String get() = when (langCode) {
+        "en" -> "Monthly"
+        "es" -> "Mensual"
+        else -> "Mensal"
+    }
+    val nextBilling: String get() = when (langCode) {
+        "en" -> "Next billing"
+        "es" -> "Próxima facturación"
+        else -> "Próxima cobrança"
+    }
+    val planUsage: String get() = when (langCode) {
+        "en" -> "Plan usage"
+        "es" -> "Uso del plan"
+        else -> "Uso do plano"
+    }
+    val currentUsage: String get() = when (langCode) {
+        "en" -> "Current usage"
+        "es" -> "Uso actual"
+        else -> "Utilização atual"
+    }
+    val planUsedInCycle: String get() = when (langCode) {
+        "en" -> "of the plan used in this cycle."
+        "es" -> "del plan utilizado en este ciclo."
+        else -> "do plano utilizado neste ciclo."
+    }
+    val includedFeatures: String get() = when (langCode) {
+        "en" -> "Included features"
+        "es" -> "Recursos incluidos"
+        else -> "Recursos incluídos"
+    }
+    val changePlan: String get() = when (langCode) {
+        "en" -> "Change plan"
+        "es" -> "Cambiar plan"
+        else -> "Alterar plano"
+    }
+    val cancelSubscription: String get() = when (langCode) {
+        "en" -> "Cancel subscription"
+        "es" -> "Cancelar suscripción"
+        else -> "Cancelar assinatura"
+    }
+    val reactivateSubscription: String get() = when (langCode) {
+        "en" -> "Reactivate subscription"
+        "es" -> "Reactivar suscripción"
+        else -> "Reativar assinatura"
+    }
+    val keepSubscription: String get() = when (langCode) {
+        "en" -> "Keep subscription"
+        "es" -> "Mantener suscripción"
+        else -> "Manter assinatura"
+    }
+    val confirmCancellation: String get() = when (langCode) {
+        "en" -> "Confirm cancellation"
+        "es" -> "Confirmar cancelación"
+        else -> "Confirmar cancelamento"
+    }
+    val cancelWarning: String get() = when (langCode) {
+        "en" -> "Your subscription will not be renewed. You will continue to have access until"
+        "es" -> "Tu suscripción no se renovará. Seguirás teniendo acceso hasta"
+        else -> "Sua assinatura não será renovada. Você continuará tendo acesso até"
     }
 }
 

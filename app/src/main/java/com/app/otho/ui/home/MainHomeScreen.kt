@@ -388,26 +388,12 @@ fun AttachmentPreviewCard(
                     .padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (isPdf) Color(0xFFEF4444).copy(alpha = 0.15f) else Color(0xFF22C55E).copy(alpha = 0.15f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = when {
-                            isPdf -> "PDF"
-                            else -> {
-                                val ext = attachment.name.substringAfterLast('.', "DOC").uppercase()
-                                if (ext.length > 4) ext.substring(0, 4) else ext
-                            }
-                        },
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isPdf) Color(0xFFEF4444) else Color(0xFF22C55E)
-                    )
-                }
+                UnifiedFileIcon(
+                    fileName = attachment.name,
+                    fileType = attachment.mimeType,
+                    sizeDp = 40,
+                    isDarkTheme = isDarkTheme
+                )
                 Spacer(modifier = Modifier.width(8.dp))
                 Column(
                     modifier = Modifier
@@ -559,7 +545,7 @@ fun MainHomeScreen(
     onNewChatClick: () -> Unit = {},
     onChatItemClick: (ChatItem) -> Unit = {},
     onChatDeleted: (String) -> Unit = {},
-    onSendMessage: suspend (String, Any?) -> ChatResponse = { _, _ -> ChatResponse(reply = "Resposta simulada") }
+    onSendMessage: suspend (String, Any?, String?, String?, String?, String?) -> ChatResponse = { _, _, _, _, _, _ -> ChatResponse(reply = "Resposta simulada") }
 ) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -1031,20 +1017,12 @@ fun MainHomeScreen(
                                                             .padding(12.dp),
                                                         verticalAlignment = Alignment.CenterVertically
                                                     ) {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .size(38.dp)
-                                                                .clip(RoundedCornerShape(8.dp))
-                                                                .background(Color(0xFF22C55E).copy(alpha = 0.2f)),
-                                                            contentAlignment = Alignment.Center
-                                                        ) {
-                                                            Text(
-                                                                text = docType,
-                                                                fontSize = 11.sp,
-                                                                fontWeight = FontWeight.Bold,
-                                                                color = Color(0xFF22C55E)
-                                                            )
-                                                        }
+                                                        UnifiedFileIcon(
+                                                            fileName = docName,
+                                                            fileType = docType,
+                                                            sizeDp = 38,
+                                                            isDarkTheme = isDarkTheme
+                                                        )
                                                         Spacer(modifier = Modifier.width(10.dp))
                                                         Column(modifier = Modifier.weight(1f)) {
                                                             Text(
@@ -1210,20 +1188,12 @@ fun MainHomeScreen(
                                                             .padding(14.dp),
                                                         verticalAlignment = Alignment.CenterVertically
                                                     ) {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .size(44.dp)
-                                                                .clip(RoundedCornerShape(10.dp))
-                                                                .background(Color(0xFF22C55E).copy(alpha = 0.2f)),
-                                                            contentAlignment = Alignment.Center
-                                                        ) {
-                                                            Text(
-                                                                text = msg.fileType ?: "DOC",
-                                                                fontSize = 12.sp,
-                                                                fontWeight = FontWeight.Bold,
-                                                                color = Color(0xFF22C55E)
-                                                            )
-                                                        }
+                                                        UnifiedFileIcon(
+                                                            fileName = msg.fileName ?: "Documento",
+                                                            fileType = msg.fileType,
+                                                            sizeDp = 44,
+                                                            isDarkTheme = isDarkTheme
+                                                        )
                                                         Spacer(modifier = Modifier.width(12.dp))
                                                         Column(modifier = Modifier.weight(1f)) {
                                                             Text(
@@ -1325,7 +1295,7 @@ fun MainHomeScreen(
                                                             loadingText = "Otho está criando..."
                                                             scope.launch {
                                                                 try {
-                                                                    val resp = onSendMessage(lastUserMsg, null)
+                                                                    val resp = onSendMessage(lastUserMsg, null, null, null, null, null)
                                                                     messages = messages + ChatMessage(
                                                                         text = resp.reply ?: "",
                                                                         isUser = false,
@@ -1457,7 +1427,7 @@ fun MainHomeScreen(
                                                             loadingText = "Otho está criando..."
                                                             scope.launch {
                                                                 try {
-                                                                    val resp = onSendMessage(lastUserMsg, null)
+                                                                    val resp = onSendMessage(lastUserMsg, null, null, null, null, null)
                                                                     messages = messages + ChatMessage(
                                                                         text = resp.reply ?: "",
                                                                         isUser = false,
@@ -1689,7 +1659,7 @@ fun MainHomeScreen(
                                                     messages = messages + ChatMessage(text = finalText, isUser = true)
                                                     isLoading = true
                                                     try {
-                                                        val resp = onSendMessage(finalText, b64Audio)
+                                                        val resp = onSendMessage(finalText, b64Audio, null, null, "audio/3gp", null)
                                                         messages = messages + ChatMessage(
                                                             text = resp.reply ?: "Resposta do Otho",
                                                             isUser = false,
@@ -1899,6 +1869,69 @@ fun MainHomeScreen(
 
                                         val payloadToSend: Any? = if (allImages.isNotEmpty()) allImages else (imageBase64ToSend ?: firstDoc?.base64)
 
+                                        if (pendingAttachments.isNotEmpty()) {
+                                            scope.launch(Dispatchers.IO) {
+                                                for (att in pendingAttachments) {
+                                                    val b64 = att.base64 ?: att.uri?.let { uriToBase64(context, it) }
+                                                    if (b64 != null) {
+                                                        val cleanB64 = com.app.otho.network.sanitizeBase64(b64)
+                                                        if (!cleanB64.isNullOrBlank()) {
+                                                            val ext = att.name.substringAfterLast('.', "").uppercase()
+                                                            val isImageAtt = att.mimeType.startsWith("image/") || ext in listOf("PNG", "JPG", "JPEG", "WEBP", "GIF")
+                                                            val fType = when {
+                                                                isImageAtt -> "IMAGE"
+                                                                ext == "PDF" -> "PDF"
+                                                                ext in listOf("DOC", "DOCX") -> "WORD"
+                                                                ext in listOf("XLS", "XLSX", "CSV") -> "EXCEL"
+                                                                ext in listOf("PPT", "PPTX") -> "PPT"
+                                                                ext == "TXT" -> "TXT"
+                                                                else -> "PDF"
+                                                            }
+
+                                                            val localStoredFile = com.app.otho.data.StoredLibraryFile(
+                                                                id = java.util.UUID.randomUUID().toString(),
+                                                                name = att.name,
+                                                                fileSize = "Documento",
+                                                                fileType = fType,
+                                                                date = "Hoje",
+                                                                fileUrl = b64,
+                                                                badgeText = null
+                                                            )
+                                                            com.app.otho.data.LibraryStorageManager.addFile(context, localStoredFile)
+
+                                                            if (userEmail.isNotBlank()) {
+                                                                try {
+                                                                    val uploaded = com.app.otho.network.ChatApiClient.uploadLibraryFile(
+                                                                        userEmail = userEmail,
+                                                                        name = att.name,
+                                                                        fileType = fType,
+                                                                        fileSize = "Documento",
+                                                                        fileBase64 = cleanB64,
+                                                                        badgeText = null
+                                                                    )
+                                                                    if (uploaded != null) {
+                                                                        com.app.otho.data.LibraryStorageManager.deleteFile(context, localStoredFile.id)
+                                                                        com.app.otho.data.LibraryStorageManager.addFile(
+                                                                            context,
+                                                                            com.app.otho.data.StoredLibraryFile(
+                                                                                id = uploaded.id,
+                                                                                name = uploaded.name,
+                                                                                fileSize = uploaded.fileSize,
+                                                                                fileType = uploaded.fileType,
+                                                                                date = uploaded.createdAt?.substringBefore("T") ?: "Hoje",
+                                                                                fileUrl = uploaded.fileUrl,
+                                                                                badgeText = uploaded.badgeText
+                                                                            )
+                                                                        )
+                                                                    }
+                                                                } catch (_: Exception) {}
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
                                         messageText = ""
                                         pendingAttachments.clear()
                                         editingImageBase64 = null
@@ -1924,6 +1957,9 @@ fun MainHomeScreen(
                                         )
                                         isLoading = true
 
+                                        val mimeTypeToSend = firstDoc?.mimeType ?: if (allImages.isNotEmpty()) "image/jpeg" else null
+                                        val fileSizeToSend = if (firstDoc != null) "Documento" else null
+
                                         scope.launch {
                                             var response: ChatResponse? = null
                                             var attempts = 0
@@ -1933,7 +1969,7 @@ fun MainHomeScreen(
                                             while (attempts < maxAttempts && (response == null || (response.reply.isNullOrBlank() && response.imageUrl.isNullOrBlank() && response.imageBase64.isNullOrBlank()))) {
                                                 attempts++
                                                 try {
-                                                    response = onSendMessage(textToSend, payloadToSend)
+                                                    response = onSendMessage(textToSend, payloadToSend, fileNameToSend, fileTypeToSend, mimeTypeToSend, fileSizeToSend)
                                                 } catch (e: Exception) {
                                                     lastErr = e.localizedMessage
                                                     if (attempts < maxAttempts) {
