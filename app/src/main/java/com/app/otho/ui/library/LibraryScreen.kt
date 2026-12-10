@@ -463,39 +463,18 @@ fun DocumentThumbnail(
     val isWord = ext in listOf("DOC", "DOCX") || file.type == FileType.WORD
     val isPpt = ext in listOf("PPT", "PPTX") || file.type == FileType.PPT
 
-    val (boxBg, badgeColor, borderColor) = when {
-        isPdf -> Triple(
-            if (isDarkTheme) Color(0xFF2D1515) else Color(0xFFFEF2F2),
-            Color(0xFFEF4444),
-            Color(0xFFEF4444).copy(alpha = 0.3f)
-        )
-        isExcel -> Triple(
-            if (isDarkTheme) Color(0xFF132E22) else Color(0xFFECFDF5),
-            Color(0xFF10B981),
-            Color(0xFF10B981).copy(alpha = 0.3f)
-        )
-        isWord -> Triple(
-            if (isDarkTheme) Color(0xFF15253F) else Color(0xFFEFF6FF),
-            Color(0xFF3B82F6),
-            Color(0xFF3B82F6).copy(alpha = 0.3f)
-        )
-        isPpt -> Triple(
-            if (isDarkTheme) Color(0xFF2E2313) else Color(0xFFFFFBEB),
-            Color(0xFFF59E0B),
-            Color(0xFFF59E0B).copy(alpha = 0.3f)
-        )
-        else -> Triple(
-            if (isDarkTheme) Color(0xFF1F1F23) else Color(0xFFF8FAFC),
-            Color(0xFF64748B),
-            Color(0xFF64748B).copy(alpha = 0.3f)
-        )
+    val boxBg = when {
+        isPdf -> Color(0xFFEF4444)
+        isExcel -> Color(0xFF10B981)
+        isWord -> Color(0xFF2563EB)
+        isPpt -> Color(0xFFF59E0B)
+        else -> Color(0xFF64748B)
     }
 
     Surface(
         modifier = Modifier.size(52.dp),
         shape = RoundedCornerShape(14.dp),
-        color = boxBg,
-        border = BorderStroke(1.dp, borderColor)
+        color = boxBg
     ) {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -511,7 +490,7 @@ fun DocumentThumbnail(
                         Icon(
                             painter = painterResource(id = R.drawable.ic_gallery),
                             contentDescription = null,
-                            tint = subTextColor,
+                            tint = Color.White,
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -524,22 +503,16 @@ fun DocumentThumbnail(
                     Icon(
                         painter = painterResource(id = R.drawable.ic_document),
                         contentDescription = null,
-                        tint = badgeColor,
-                        modifier = Modifier.size(22.dp)
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.height(2.dp))
-                    Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = badgeColor
-                    ) {
-                        Text(
-                            text = ext.take(4),
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                        )
-                    }
+                    Text(
+                        text = ext.take(4),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
                 }
             }
         }
@@ -595,48 +568,17 @@ fun FileRowItem(
             Spacer(modifier = Modifier.width(14.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = file.name,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = textColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    val isImage = file.type == FileType.IMAGE || file.type == FileType.LOGO
-                    val tagText = if (isImage) "IMAGEM" else file.type.name
-                    val tagBg = if (isImage) (if (isDarkTheme) Color(0xFF27272A) else Color(0xFFF1F5F9)) else when(file.type) {
-                        FileType.PDF -> if (isDarkTheme) Color(0xFF3F1D1D) else Color(0xFFFFEBEB)
-                        FileType.EXCEL -> if (isDarkTheme) Color(0xFF1D3F2B) else Color(0xFFE6F4EA)
-                        FileType.WORD -> if (isDarkTheme) Color(0xFF1D2B3F) else Color(0xFFEBF5FF)
-                        FileType.PPT -> if (isDarkTheme) Color(0xFF3F311D) else Color(0xFFFEF3C7)
-                        else -> if (isDarkTheme) Color(0xFF1D2B3F) else Color(0xFFEBF5FF)
-                    }
-                    val tagTextColor = if (isImage) subTextColor else when(file.type) {
-                        FileType.PDF -> Color(0xFFEF4444)
-                        FileType.EXCEL -> Color(0xFF10B981)
-                        FileType.WORD -> Color(0xFF2563EB)
-                        FileType.PPT -> Color(0xFFF59E0B)
-                        else -> Color(0xFF2563EB)
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = tagBg
-                    ) {
-                        Text(
-                            text = tagText,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = tagTextColor,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
-                }
+                Text(
+                    text = file.name,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = textColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Spacer(modifier = Modifier.height(3.dp))
-                val typeLabel = if (file.type == FileType.IMAGE || file.type == FileType.LOGO) "Imagem" else "Documento (${file.type.name})"
+                val typeLabel = if (file.type == FileType.IMAGE || file.type == FileType.LOGO) "Imagem" else "Documento"
                 Text(
                     text = "$typeLabel • ${file.size} • ${file.date}",
                     fontSize = 12.sp,
