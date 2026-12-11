@@ -226,52 +226,28 @@ export class ChatService {
               );
             `);
 
-            await this.databaseService.query(`
-              CREATE TABLE IF NOT EXISTS library_deleted_files (
-                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-                user_id VARCHAR(255) NOT NULL,
-                file_id VARCHAR(255),
-                object_key TEXT,
-                file_url TEXT,
-                deleted_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-              );
-            `);
-
             const realBytes = Buffer.from(imgB64.includes(',') ? imgB64.split(',')[1] : imgB64, 'base64').length;
             const upperExt = ext.toUpperCase();
             const fileTypeToSave = reqFileType || (isDoc ? (upperExt == 'DOCX' || upperExt == 'DOC' ? 'WORD' : upperExt == 'XLSX' || upperExt == 'XLS' ? 'EXCEL' : upperExt == 'PPT' || upperExt == 'PPTX' ? 'PPT' : 'PDF') : 'IMAGE');
 
-            // Clear any previous tombstone for this newly sent chat attachment so it is not blocked
-            await this.databaseService.query(
-              `DELETE FROM library_deleted_files WHERE user_id = $1 AND (object_key = $2 OR file_url = $3)`,
-              [userId, userObjKey, s3Url]
-            ).catch(() => {});
-
-            const deletedCheck = await this.databaseService.query(
-              `SELECT id FROM library_deleted_files WHERE user_id = $1 AND (object_key = $2 OR file_url = $3)`,
+            const existingCheck = await this.databaseService.query(
+              `SELECT id FROM library_files WHERE user_id = $1 AND (object_key = $2 OR file_url = $3)`,
               [userId, userObjKey, s3Url]
             ).catch(() => ({ rows: [] }));
 
-            if (deletedCheck.rows.length === 0) {
-              const existingCheck = await this.databaseService.query(
-                `SELECT id FROM library_files WHERE user_id = $1 AND (object_key = $2 OR file_url = $3)`,
-                [userId, userObjKey, s3Url]
-              ).catch(() => ({ rows: [] }));
-
-              if (existingCheck.rows.length === 0) {
-                await this.databaseService.query(
-                  `INSERT INTO library_files (user_id, file_name, file_type, file_size, file_url, object_key)
-                   VALUES ($1, $2, $3, $4, $5, $6)`,
-                  [
-                    userId,
-                    realFileName,
-                    fileTypeToSave,
-                    realBytes,
-                    s3Url,
-                    userObjKey
-                  ]
-                );
-              }
+            if (existingCheck.rows.length === 0) {
+              await this.databaseService.query(
+                `INSERT INTO library_files (user_id, file_name, file_type, file_size, file_url, object_key)
+                 VALUES ($1, $2, $3, $4, $5, $6)`,
+                [
+                  userId,
+                  realFileName,
+                  fileTypeToSave,
+                  realBytes,
+                  s3Url,
+                  userObjKey
+                ]
+              );
             }
           }
         } catch (_e) {}
