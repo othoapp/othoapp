@@ -195,6 +195,12 @@ export class LibraryService {
 
     await this.ensureTableMigrated();
 
+    // Clear any existing tombstone for this object_key or file_url so re-uploading works
+    await this.databaseService.query(
+      `DELETE FROM library_deleted_files WHERE user_id = $1 AND (object_key = $2 OR file_url = $3)`,
+      [userId, objectKey, s3Url]
+    ).catch(() => {});
+
     let displayUrl = s3Url;
     try {
       const signed = await this.s3StorageService.getSignedUrlForObject(objectKey, 86400);
