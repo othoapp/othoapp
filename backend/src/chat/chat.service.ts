@@ -206,49 +206,6 @@ export class ChatService {
           const s3Url = await this.s3StorageService.uploadBase64(imgB64, folder, filename);
           if (s3Url && !s3Url.startsWith('data:')) {
             uploadedImageUrls.push(s3Url);
-
-            const userObjKey = s3Url.includes('.r2.cloudflarestorage.com/')
-              ? s3Url.split('.r2.cloudflarestorage.com/')[1].split('?')[0]
-              : `${folder}/${filename}`;
-
-            await this.databaseService.query(`
-              CREATE TABLE IF NOT EXISTS library_files (
-                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-                user_id VARCHAR(255) NOT NULL,
-                folder_id VARCHAR(255),
-                file_name VARCHAR(255) NOT NULL,
-                file_type VARCHAR(100) NOT NULL,
-                file_size BIGINT DEFAULT 0,
-                file_url TEXT NOT NULL,
-                object_key TEXT NOT NULL,
-                badge_text VARCHAR(100),
-                created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-              );
-            `);
-
-            const realBytes = Buffer.from(imgB64.includes(',') ? imgB64.split(',')[1] : imgB64, 'base64').length;
-            const upperExt = ext.toUpperCase();
-            const fileTypeToSave = reqFileType || (isDoc ? (upperExt == 'DOCX' || upperExt == 'DOC' ? 'WORD' : upperExt == 'XLSX' || upperExt == 'XLS' ? 'EXCEL' : upperExt == 'PPT' || upperExt == 'PPTX' ? 'PPT' : 'PDF') : 'IMAGE');
-
-            const existingCheck = await this.databaseService.query(
-              `SELECT id FROM library_files WHERE user_id = $1 AND (object_key = $2 OR file_url = $3)`,
-              [userId, userObjKey, s3Url]
-            ).catch(() => ({ rows: [] }));
-
-            if (existingCheck.rows.length === 0) {
-              await this.databaseService.query(
-                `INSERT INTO library_files (user_id, file_name, file_type, file_size, file_url, object_key)
-                 VALUES ($1, $2, $3, $4, $5, $6)`,
-                [
-                  userId,
-                  realFileName,
-                  fileTypeToSave,
-                  realBytes,
-                  s3Url,
-                  userObjKey
-                ]
-              );
-            }
           }
         } catch (_e) {}
       }
