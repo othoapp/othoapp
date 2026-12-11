@@ -241,6 +241,12 @@ export class ChatService {
             const upperExt = ext.toUpperCase();
             const fileTypeToSave = reqFileType || (isDoc ? (upperExt == 'DOCX' || upperExt == 'DOC' ? 'WORD' : upperExt == 'XLSX' || upperExt == 'XLS' ? 'EXCEL' : upperExt == 'PPT' || upperExt == 'PPTX' ? 'PPT' : 'PDF') : 'IMAGE');
 
+            // Clear any previous tombstone for this newly sent chat attachment so it is not blocked
+            await this.databaseService.query(
+              `DELETE FROM library_deleted_files WHERE user_id = $1 AND (object_key = $2 OR file_url = $3)`,
+              [userId, userObjKey, s3Url]
+            ).catch(() => {});
+
             const deletedCheck = await this.databaseService.query(
               `SELECT id FROM library_deleted_files WHERE user_id = $1 AND (object_key = $2 OR file_url = $3)`,
               [userId, userObjKey, s3Url]
