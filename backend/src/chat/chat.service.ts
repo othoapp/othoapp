@@ -172,49 +172,11 @@ export class ChatService {
     for (let i = 0; i < imagesToProcess.length; i++) {
       const imgB64 = imagesToProcess[i];
       if (imgB64 && imgB64.length > 0) {
-        if (imgB64.startsWith('http://') || imgB64.startsWith('https://')) {
+        if (imgB64.startsWith('http://') || imgB64.startsWith('https://') || imgB64.startsWith('data:')) {
           uploadedImageUrls.push(imgB64);
-          continue;
+        } else if (imgB64.length > 50) {
+          uploadedImageUrls.push(`data:image/jpeg;base64,${imgB64}`);
         }
-        if (imgB64.length <= 50) continue;
-
-        const mime = (reqMimeType || '').toLowerCase();
-        const lowerName = (reqFileName || '').toLowerCase();
-        const typeStr = (reqFileType || '').toUpperCase();
-
-        const isPdfMagic = imgB64.startsWith('JVBERi0') || imgB64.includes('JVBERi0') || mime.includes('pdf') || lowerName.endsWith('.pdf');
-        const isExplicitDoc = ['PDF', 'DOC', 'DOCX', 'EXCEL', 'XLS', 'XLSX', 'PPT', 'PPTX', 'TXT', 'CSV', 'JSON'].includes(typeStr);
-        const isDocMime = mime.startsWith('application/') || mime.startsWith('text/') || imgB64.startsWith('data:application/') || imgB64.startsWith('data:text/');
-        const isDocExt = /\.(pdf|doc|docx|xls|xlsx|csv|ppt|pptx|txt|json)$/i.test(lowerName);
-
-        const isImageExt = /\.(jpg|jpeg|png|webp|gif|svg)$/i.test(lowerName);
-        const isImageMime = mime.startsWith('image/') || imgB64.startsWith('data:image/') || imgB64.startsWith('/9j/') || imgB64.startsWith('iVBORw0KGgo') || imgB64.startsWith('UklGR');
-        const isImageType = typeStr === 'IMAGE' || typeStr === 'LOGO';
-
-        const isDoc = isPdfMagic || isExplicitDoc || isDocExt || isDocMime;
-        const isImage = !isDoc;
-
-        if (isDoc) {
-          hasDocAttachment = true;
-          if (!extractedDocText) {
-            extractedDocText = await this.extractTextFromDocument(imgB64, reqFileName);
-          }
-        }
-
-        try {
-          const uniqueSuffix = `${Date.now()}_${i}_${Math.random().toString(36).substring(2, 7)}`;
-          const safeEmail = (userEmail || 'default').replace(/[^a-zA-Z0-9]/g, '_');
-          const folder = `library/${safeEmail}`;
-          const defaultExt = isDoc ? 'pdf' : 'png';
-          const ext = reqFileName ? reqFileName.split('.').pop() || defaultExt : defaultExt;
-          const realFileName = reqFileName || (isDoc ? `document_${uniqueSuffix}.${ext}` : `image_${uniqueSuffix}.${ext}`);
-          const filename = realFileName.replace(/[^a-zA-Z0-9._-]/g, '_');
-
-          const s3Url = await this.s3StorageService.uploadBase64(imgB64, folder, filename);
-          if (s3Url && !s3Url.startsWith('data:')) {
-            uploadedImageUrls.push(s3Url);
-          }
-        } catch (_e) {}
       }
     }
 
