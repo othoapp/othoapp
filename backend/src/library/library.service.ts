@@ -56,16 +56,6 @@ export class LibraryService {
           created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
         );
       `);
-      await this.databaseService.query(`
-        CREATE TABLE IF NOT EXISTS library_deleted_files (
-          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-          user_id VARCHAR(255) NOT NULL,
-          file_id VARCHAR(255),
-          object_key TEXT,
-          file_url TEXT,
-          deleted_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-        );
-      `);
       await this.databaseService.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS file_url TEXT;`);
       await this.databaseService.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS object_key TEXT;`);
       await this.databaseService.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS folder_id VARCHAR(255);`);
@@ -107,9 +97,6 @@ export class LibraryService {
         `SELECT id, user_id as "userId", folder_id as "folderId", file_name as "name", file_type as "fileType", file_size as "fileSize", file_url as "fileUrl", object_key as "storageKey", badge_text as "badgeText", created_at as "createdAt"
          FROM library_files
          WHERE user_id = $1
-           AND id::text NOT IN (SELECT COALESCE(file_id, '') FROM library_deleted_files WHERE user_id = $1)
-           AND object_key NOT IN (SELECT COALESCE(object_key, '') FROM library_deleted_files WHERE user_id = $1)
-           AND file_url NOT IN (SELECT COALESCE(file_url, '') FROM library_deleted_files WHERE user_id = $1)
          ORDER BY created_at DESC`,
         [userId]
       );
@@ -287,14 +274,6 @@ export class LibraryService {
           if (rowKey) keysToDelete.add(rowKey);
         }
         if (row.user_id && !userId) userId = row.user_id;
-
-        if (row.id) {
-          await this.databaseService.query(
-            `INSERT INTO library_deleted_files (user_id, file_id, object_key, file_url)
-             VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
-            [row.user_id || userId || 'default', String(row.id), row.object_key || null, row.file_url || null]
-          ).catch(() => {});
-        }
       }
 
       if (userId && decodedName) {
@@ -338,12 +317,10 @@ export class LibraryService {
         ).catch(() => {});
       }
 
-      return { success: true };
-
       await this.databaseService.query(
         `UPDATE chat_messages SET image_url = NULL, file_url = NULL, file_name = NULL, file_type = NULL, file_size = NULL
          WHERE image_url = $1 OR file_url = $1 OR image_url = $2 OR file_url = $2`,
-        [decodedId, extractedKey]
+        [decodedId, decodedUrl]
       ).catch(() => {});
 
       return { success: true };
