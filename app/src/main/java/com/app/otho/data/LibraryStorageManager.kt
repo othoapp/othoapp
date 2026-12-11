@@ -121,7 +121,6 @@ object LibraryStorageManager {
 
             for (file in list) {
                 if (isDeleted(context, file)) continue
-                if (file.name.startsWith("Imagem_", true) || file.name.startsWith("chat_image_", true) || file.name.startsWith("Asset_", true)) continue
 
                 val isRemote = file.fileUrl.isNotBlank() && !file.fileUrl.startsWith("data:")
                 val existingIndex = uniqueList.indexOfFirst { isSameFile(it, file) }

@@ -2000,7 +2000,7 @@ fun MainHomeScreen(
 
                                                 val cleanB64 = com.app.otho.network.sanitizeBase64(imgB64)
                                                 if (!cleanB64.isNullOrBlank()) {
-                                                    val imgName = "Imagem_${System.currentTimeMillis()}_$idx.png"
+                                                    val imgName = "Image_${System.currentTimeMillis()}_$idx.png"
                                                     val localStoredFile = com.app.otho.data.StoredLibraryFile(
                                                         id = java.util.UUID.randomUUID().toString(),
                                                         name = imgName,
