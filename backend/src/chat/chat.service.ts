@@ -171,7 +171,13 @@ export class ChatService {
 
     for (let i = 0; i < imagesToProcess.length; i++) {
       const imgB64 = imagesToProcess[i];
-      if (imgB64 && imgB64.length > 50) {
+      if (imgB64 && imgB64.length > 0) {
+        if (imgB64.startsWith('http://') || imgB64.startsWith('https://')) {
+          uploadedImageUrls.push(imgB64);
+          continue;
+        }
+        if (imgB64.length <= 50) continue;
+
         const mime = (reqMimeType || '').toLowerCase();
         const lowerName = (reqFileName || '').toLowerCase();
         const typeStr = (reqFileType || '').toUpperCase();
