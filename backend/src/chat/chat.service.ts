@@ -203,7 +203,8 @@ export class ChatService {
 
         try {
           const uniqueSuffix = `${Date.now()}_${i}_${Math.random().toString(36).substring(2, 7)}`;
-          const folder = isDoc ? `library/documents/${userEmail || 'default'}` : `library/user/${userEmail || 'default'}`;
+          const safeEmail = (userEmail || 'default').replace(/[^a-zA-Z0-9]/g, '_');
+          const folder = `library/${safeEmail}`;
           const defaultExt = isDoc ? 'pdf' : 'png';
           const ext = reqFileName ? reqFileName.split('.').pop() || defaultExt : defaultExt;
           const realFileName = reqFileName || (isDoc ? `document_${uniqueSuffix}.${ext}` : `image_${uniqueSuffix}.${ext}`);
