@@ -458,12 +458,13 @@ fun StorageScreen(
                             scope.launch {
                                 for (id in selectedFileIds) {
                                     val target = files.find { it.id == id }
-                                    val url = target?.fileUrl
+                                    val url = target?.fileUrl ?: ""
+                                    val name = target?.name ?: ""
                                     LibraryStorageManager.deleteFile(context, id)
                                     if (userEmail.isNotBlank()) {
-                                        try { ChatApiClient.deleteLibraryFile(id) } catch (_: Exception) {}
+                                        try { ChatApiClient.deleteLibraryFile(fileId = id, fileUrl = url, fileName = name, userEmail = userEmail) } catch (_: Exception) {}
                                     }
-                                    if (!url.isNullOrBlank()) {
+                                    if (url.isNotBlank()) {
                                         onFileDeleted(url)
                                     }
                                 }

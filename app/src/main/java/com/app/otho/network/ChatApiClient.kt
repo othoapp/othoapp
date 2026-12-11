@@ -215,7 +215,12 @@ interface OthoApiService {
     suspend fun uploadLibraryFile(@Body request: LibraryFileUploadRequest): LibraryFileDto
 
     @DELETE("library/files/{id}")
-    suspend fun deleteLibraryFile(@Path("id") fileId: String): SimpleResponse
+    suspend fun deleteLibraryFile(
+        @Path("id") fileId: String,
+        @Query("userEmail") userEmail: String? = null,
+        @Query("fileUrl") fileUrl: String? = null,
+        @Query("fileName") fileName: String? = null
+    ): SimpleResponse
 
     @POST("auth/check-email")
     suspend fun checkEmail(@Body request: AuthRequest): CheckEmailResponse
@@ -527,10 +532,16 @@ object ChatApiClient {
         }
     }
 
-    suspend fun deleteLibraryFile(fileId: String): Boolean {
+    suspend fun deleteLibraryFile(fileId: String, fileUrl: String? = null, fileName: String? = null, userEmail: String? = null): Boolean {
         return withContext(Dispatchers.IO) {
             try {
-                val res = RetrofitClient.apiService.deleteLibraryFile(fileId)
+                val encodedId = java.net.URLEncoder.encode(fileId, "UTF-8")
+                val res = RetrofitClient.apiService.deleteLibraryFile(
+                    fileId = encodedId,
+                    userEmail = userEmail,
+                    fileUrl = fileUrl,
+                    fileName = fileName
+                )
                 res.success
             } catch (e: HttpException) {
                 Log.e("ChatApiClient", "HTTP error deleting library file: HTTP ${e.code()}")

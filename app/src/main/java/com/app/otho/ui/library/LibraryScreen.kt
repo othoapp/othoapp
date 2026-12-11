@@ -403,9 +403,10 @@ fun LibraryScreen(
                                 onDelete = {
                                     scope.launch {
                                         val url = file.fileUrl
+                                        val name = file.name
                                         LibraryStorageManager.deleteFile(context, file.id)
                                         if (userEmail.isNotBlank()) {
-                                            try { ChatApiClient.deleteLibraryFile(file.id) } catch (_: Exception) {}
+                                            try { ChatApiClient.deleteLibraryFile(fileId = file.id, fileUrl = url, fileName = name, userEmail = userEmail) } catch (_: Exception) {}
                                         }
                                         refreshLocalFiles()
                                         if (url.isNotBlank()) {
