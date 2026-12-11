@@ -2017,7 +2017,134 @@ fun MainHomeScreen(
                                         val mimeTypeToSend = firstDoc?.mimeType ?: if (allImages.isNotEmpty()) "image/jpeg" else null
                                         val fileSizeToSend = if (firstDoc != null) "Documento" else null
 
-                                        scope.launch {
+                                        scope.launch(Dispatchers.IO) {
+                                            val attachmentsToUpload = processedAttachments.toList()
+                                            val imagesToUpload = allImages.toList()
+
+                                            val uploadedUrls = mutableListOf<String>()
+
+                                            for (att in attachmentsToUpload) {
+                                                val b64 = att.base64
+                                                if (b64 != null) {
+                                                    val cleanB64 = com.app.otho.network.sanitizeBase64(b64)
+                                                    if (!cleanB64.isNullOrBlank()) {
+                                                        val ext = att.name.substringAfterLast('.', "").uppercase()
+                                                        val isImageAtt = att.mimeType.startsWith("image/") || ext in listOf("PNG", "JPG", "JPEG", "WEBP", "GIF")
+                                                        val fType = when {
+                                                            isImageAtt -> "IMAGE"
+                                                            ext == "PDF" -> "PDF"
+                                                            ext in listOf("DOC", "DOCX") -> "WORD"
+                                                            ext in listOf("XLS", "XLSX", "CSV") -> "EXCEL"
+                                                            ext in listOf("PPT", "PPTX") -> "PPT"
+                                                            ext == "TXT" -> "TXT"
+                                                            else -> "PDF"
+                                                        }
+
+                                                        val localStoredFile = com.app.otho.data.StoredLibraryFile(
+                                                            id = java.util.UUID.randomUUID().toString(),
+                                                            name = att.name,
+                                                            fileSize = "Documento",
+                                                            fileType = fType,
+                                                            date = "Hoje",
+                                                            fileUrl = b64,
+                                                            badgeText = null
+                                                        )
+                                                        com.app.otho.data.LibraryStorageManager.addFile(context, localStoredFile)
+
+                                                        if (userEmail.isNotBlank()) {
+                                                            try {
+                                                                val uploaded = com.app.otho.network.ChatApiClient.uploadLibraryFile(
+                                                                    userEmail = userEmail,
+                                                                    name = att.name,
+                                                                    fileType = fType,
+                                                                    fileSize = "Documento",
+                                                                    fileBase64 = cleanB64,
+                                                                    badgeText = null
+                                                                )
+                                                                if (uploaded != null) {
+                                                                    com.app.otho.data.LibraryStorageManager.deleteFile(context, localStoredFile.id)
+                                                                    com.app.otho.data.LibraryStorageManager.addFile(
+                                                                        context,
+                                                                        com.app.otho.data.StoredLibraryFile(
+                                                                            id = uploaded.id,
+                                                                            name = uploaded.name,
+                                                                            fileSize = uploaded.fileSize,
+                                                                            fileType = uploaded.fileType,
+                                                                            date = uploaded.createdAt?.substringBefore("T") ?: "Hoje",
+                                                                            fileUrl = uploaded.fileUrl,
+                                                                            badgeText = uploaded.badgeText
+                                                                        )
+                                                                    )
+                                                                    if (uploaded.fileUrl.isNotBlank()) {
+                                                                        uploadedUrls.add(uploaded.fileUrl)
+                                                                    }
+                                                                }
+                                                            } catch (_: Exception) {}
+                                                        }
+                                                    }
+                                                }
+                                            }
+
+                                            for ((idx, imgB64) in imagesToUpload.withIndex()) {
+                                                if (attachmentsToUpload.any { it.base64 == imgB64 }) continue
+                                                if (imgB64.startsWith("http://") || imgB64.startsWith("https://")) {
+                                                    uploadedUrls.add(imgB64)
+                                                    continue
+                                                }
+
+                                                val cleanB64 = com.app.otho.network.sanitizeBase64(imgB64)
+                                                if (!cleanB64.isNullOrBlank()) {
+                                                    val imgName = "Imagem_${System.currentTimeMillis()}_$idx.png"
+                                                    val localStoredFile = com.app.otho.data.StoredLibraryFile(
+                                                        id = java.util.UUID.randomUUID().toString(),
+                                                        name = imgName,
+                                                        fileSize = "Imagem",
+                                                        fileType = "IMAGE",
+                                                        date = "Hoje",
+                                                        fileUrl = imgB64,
+                                                        badgeText = null
+                                                    )
+                                                    com.app.otho.data.LibraryStorageManager.addFile(context, localStoredFile)
+
+                                                    if (userEmail.isNotBlank()) {
+                                                        try {
+                                                            val uploaded = com.app.otho.network.ChatApiClient.uploadLibraryFile(
+                                                                userEmail = userEmail,
+                                                                name = imgName,
+                                                                fileType = "IMAGE",
+                                                                fileSize = "Imagem",
+                                                                fileBase64 = cleanB64,
+                                                                badgeText = null
+                                                            )
+                                                            if (uploaded != null) {
+                                                                com.app.otho.data.LibraryStorageManager.deleteFile(context, localStoredFile.id)
+                                                                com.app.otho.data.LibraryStorageManager.addFile(
+                                                                    context,
+                                                                    com.app.otho.data.StoredLibraryFile(
+                                                                        id = uploaded.id,
+                                                                        name = uploaded.name,
+                                                                        fileSize = uploaded.fileSize,
+                                                                        fileType = uploaded.fileType,
+                                                                        date = uploaded.createdAt?.substringBefore("T") ?: "Hoje",
+                                                                        fileUrl = uploaded.fileUrl,
+                                                                        badgeText = uploaded.badgeText
+                                                                    )
+                                                                )
+                                                                if (uploaded.fileUrl.isNotBlank()) {
+                                                                    uploadedUrls.add(uploaded.fileUrl)
+                                                                }
+                                                            }
+                                                        } catch (_: Exception) {}
+                                                    }
+                                                }
+                                            }
+
+                                            val finalPayload = if (uploadedUrls.isNotEmpty()) {
+                                                if (uploadedUrls.size == 1) uploadedUrls.first() else uploadedUrls
+                                            } else {
+                                                payloadToSend
+                                            }
+
                                             var response: ChatResponse? = null
                                             var attempts = 0
                                             val maxAttempts = 3
@@ -2026,7 +2153,7 @@ fun MainHomeScreen(
                                             while (attempts < maxAttempts && (response == null || (response.reply.isNullOrBlank() && response.imageUrl.isNullOrBlank() && response.imageBase64.isNullOrBlank()))) {
                                                 attempts++
                                                 try {
-                                                    response = onSendMessage(textToSend, payloadToSend, fileNameToSend, fileTypeToSend, mimeTypeToSend, fileSizeToSend)
+                                                    response = onSendMessage(textToSend, finalPayload, fileNameToSend, fileTypeToSend, mimeTypeToSend, fileSizeToSend)
                                                 } catch (e: Exception) {
                                                     lastErr = e.localizedMessage
                                                     if (attempts < maxAttempts) {
@@ -2036,19 +2163,25 @@ fun MainHomeScreen(
                                             }
 
                                             if (response != null && (!response.reply.isNullOrBlank() || !response.imageUrl.isNullOrBlank() || !response.imageBase64.isNullOrBlank())) {
-                                                messages = messages + ChatMessage(
-                                                    text = response.reply ?: "",
-                                                    isUser = false,
-                                                    imageUrl = response.imageUrl,
-                                                    imageBase64 = response.imageBase64
-                                                )
+                                                withContext(Dispatchers.Main) {
+                                                    messages = messages + ChatMessage(
+                                                        text = response.reply ?: "",
+                                                        isUser = false,
+                                                        imageUrl = response.imageUrl,
+                                                        imageBase64 = response.imageBase64
+                                                    )
+                                                }
                                             } else {
-                                                messages = messages + ChatMessage(
-                                                    text = "Não foi possível processar seu pedido no momento. ${lastErr ?: "Verifique a conexão e tente novamente."}",
-                                                    isUser = false
-                                                )
+                                                withContext(Dispatchers.Main) {
+                                                    messages = messages + ChatMessage(
+                                                        text = "Não foi possível processar seu pedido no momento. ${lastErr ?: "Verifique a conexão e tente novamente."}",
+                                                        isUser = false
+                                                    )
+                                                }
                                             }
-                                            isLoading = false
+                                            withContext(Dispatchers.Main) {
+                                                isLoading = false
+                                            }
                                         }
                                     } else if (!hasContent && !isLoading) {
                                         val permissionCheck = androidx.core.content.ContextCompat.checkSelfPermission(
