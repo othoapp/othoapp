@@ -1876,7 +1876,15 @@ fun MainHomeScreen(
 
                                         val payloadToSend: Any? = if (allImages.isNotEmpty()) allImages else (imageBase64ToSend ?: firstDoc?.base64)
 
-                                        val attachmentsToUpload = processedAttachments.toList()
+                                        val attachmentsToUpload = processedAttachments.filter { att ->
+                                            val isImg = att.mimeType.startsWith("image/") || 
+                                                        att.name.endsWith(".jpg", true) || 
+                                                        att.name.endsWith(".png", true) || 
+                                                        att.name.endsWith(".jpeg", true) || 
+                                                        att.name.endsWith(".webp", true) ||
+                                                        att.name.endsWith(".gif", true)
+                                            !isImg
+                                        }.toList()
                                         val imagesToUpload = allImages.toList()
 
                                         messageText = ""
