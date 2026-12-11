@@ -176,17 +176,17 @@ export class ChatService {
         const lowerName = (reqFileName || '').toLowerCase();
         const typeStr = (reqFileType || '').toUpperCase();
 
-        const isImageExt = /\.(jpg|jpeg|png|webp|gif|svg)$/i.test(lowerName);
-        const isImageMime = mime.startsWith('image/') || imgB64.startsWith('data:image/');
-        const isImageType = typeStr === 'IMAGE' || typeStr === 'LOGO';
-
-        const isPdfMagic = imgB64.startsWith('JVBERi0') || imgB64.includes('JVBERi0') || mime.includes('pdf');
+        const isPdfMagic = imgB64.startsWith('JVBERi0') || imgB64.includes('JVBERi0') || mime.includes('pdf') || lowerName.endsWith('.pdf');
         const isExplicitDoc = ['PDF', 'DOC', 'DOCX', 'EXCEL', 'XLS', 'XLSX', 'PPT', 'PPTX', 'TXT', 'CSV', 'JSON'].includes(typeStr);
         const isDocMime = mime.startsWith('application/') || mime.startsWith('text/') || imgB64.startsWith('data:application/') || imgB64.startsWith('data:text/');
         const isDocExt = /\.(pdf|doc|docx|xls|xlsx|csv|ppt|pptx|txt|json)$/i.test(lowerName);
 
-        const isImage = isImageExt || isImageMime || isImageType;
-        const isDoc = isPdfMagic || isExplicitDoc || isDocExt || isDocMime || !isImage;
+        const isImageExt = /\.(jpg|jpeg|png|webp|gif|svg)$/i.test(lowerName);
+        const isImageMime = mime.startsWith('image/') || imgB64.startsWith('data:image/') || imgB64.startsWith('/9j/') || imgB64.startsWith('iVBORw0KGgo') || imgB64.startsWith('UklGR');
+        const isImageType = typeStr === 'IMAGE' || typeStr === 'LOGO';
+
+        const isDoc = isPdfMagic || isExplicitDoc || isDocExt || isDocMime;
+        const isImage = !isDoc;
 
         if (isDoc) {
           hasDocAttachment = true;
