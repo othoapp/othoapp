@@ -983,19 +983,16 @@ fun MainHomeScreen(
                                             horizontalAlignment = Alignment.End,
                                             modifier = Modifier.widthIn(max = 290.dp)
                                         ) {
-                                            val hasUserImage = !msg.imageUrl.isNullOrBlank() || !msg.imageBase64.isNullOrBlank()
-                                            val isUserImgFile = msg.fileName?.let { name ->
-                                                name.endsWith(".jpg", true) || name.endsWith(".png", true) || name.endsWith(".jpeg", true) || name.endsWith(".webp", true)
-                                            } ?: false
-                                            val hasUserDoc = (!msg.fileUrl.isNullOrBlank() || !msg.fileName.isNullOrBlank()) && !isUserImgFile
+                                            val fileNamesList = msg.fileNameList ?: listOfNotNull(msg.fileName).takeIf { it.isNotEmpty() } ?: emptyList()
+                                            val fileUrlsList = msg.fileUrlList ?: listOfNotNull(msg.fileUrl).takeIf { it.isNotEmpty() } ?: emptyList()
+                                            val fileTypesList = msg.fileTypeList ?: listOfNotNull(msg.fileType).takeIf { it.isNotEmpty() } ?: emptyList()
 
-                                            if (hasUserDoc) {
-                                                val docSource = msg.fileUrl?.takeIf { it.isNotBlank() } 
-                                                    ?: msg.imageBase64?.takeIf { it.isNotBlank() } 
-                                                    ?: msg.imageUrl?.takeIf { it.isNotBlank() } 
-                                                    ?: ("data:text/plain;base64," + Base64.encodeToString("Conteúdo do documento: ${msg.fileName ?: "Arquivo"}\nVisualização do documento.".toByteArray(), Base64.NO_WRAP))
-                                                val docName = msg.fileName ?: "Documento"
-                                                val docType = msg.fileType ?: "DOC"
+                                            for (i in fileNamesList.indices) {
+                                                val docName = fileNamesList[i]
+                                                val docUrl = fileUrlsList.getOrNull(i) ?: msg.fileUrl ?: ""
+                                                val docType = fileTypesList.getOrNull(i) ?: "DOC"
+                                                val docSource = docUrl.takeIf { it.isNotBlank() } ?: ("data:text/plain;base64," + Base64.encodeToString("Conteúdo do documento: $docName".toByteArray(), Base64.NO_WRAP))
+
                                                 Surface(
                                                     modifier = Modifier
                                                         .widthIn(max = 240.dp)
@@ -1870,9 +1867,6 @@ fun MainHomeScreen(
                                                         att.name.endsWith(".gif", true)
                                             !isImg
                                         }
-                                        val fileUrlToSend = firstDoc?.uri?.toString() ?: firstDoc?.base64
-                                        val fileNameToSend = firstDoc?.name
-                                        val fileTypeToSend = fileNameToSend?.substringAfterLast('.')?.uppercase()
 
                                         val payloadToSend: Any? = if (allImages.isNotEmpty()) allImages else (imageBase64ToSend ?: firstDoc?.base64)
 
@@ -1901,14 +1895,30 @@ fun MainHomeScreen(
                                         val isImg = imageKeywords.any { textToSend.lowercase().contains(it) } || editingImageBase64 != null || pendingAttachments.any { it.mimeType.startsWith("image/") }
                                         loadingText = if (isImg) "Otho está criando..." else "Otho está digitando..."
 
+                                        val fileUrls = processedAttachments.mapNotNull { att ->
+                                            val isImg = att.mimeType.startsWith("image/") || att.name.endsWith(".jpg", true) || att.name.endsWith(".png", true) || att.name.endsWith(".jpeg", true) || att.name.endsWith(".webp", true) || att.name.endsWith(".gif", true)
+                                            if (!isImg) (att.uri?.toString() ?: att.base64) else null
+                                        }
+                                        val fileNames = processedAttachments.filter { att ->
+                                            val isImg = att.mimeType.startsWith("image/") || att.name.endsWith(".jpg", true) || att.name.endsWith(".png", true) || att.name.endsWith(".jpeg", true) || att.name.endsWith(".webp", true) || att.name.endsWith(".gif", true)
+                                            !isImg
+                                        }.map { it.name }
+                                        val fileTypes = fileNames.map { it.substringAfterLast('.').uppercase() }
+
+                                        val fileNameToSend = fileNames.firstOrNull()
+                                        val fileTypeToSend = fileTypes.firstOrNull()
+
                                         messages = messages + ChatMessage(
                                             text = textToSend,
                                             isUser = true,
                                             imageBase64 = imageBase64ToSend,
                                             imageBase64List = allImages.takeIf { it.size > 1 },
-                                            fileUrl = fileUrlToSend,
+                                            fileUrl = fileUrls.firstOrNull(),
                                             fileName = fileNameToSend,
-                                            fileType = fileTypeToSend
+                                            fileType = fileTypeToSend,
+                                            fileUrlList = fileUrls.takeIf { it.size > 1 },
+                                            fileNameList = fileNames.takeIf { it.size > 1 },
+                                            fileTypeList = fileTypes.takeIf { it.size > 1 }
                                         )
                                         isLoading = true
 

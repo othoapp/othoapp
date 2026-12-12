@@ -9,5 +9,8 @@ data class ChatMessage(
     val fileUrl: String? = null,
     val fileName: String? = null,
     val fileType: String? = null,
-    val fileSize: String? = null
+    val fileSize: String? = null,
+    val fileUrlList: List<String>? = null,
+    val fileNameList: List<String>? = null,
+    val fileTypeList: List<String>? = null
 )

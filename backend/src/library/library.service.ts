@@ -176,27 +176,6 @@ export class LibraryService {
 
     await this.ensureTableMigrated();
 
-    // Prevent duplicate entries for the exact same file name and size for this user
-    const existing = await this.databaseService.query(
-      `SELECT id, file_name as "name", file_type as "fileType", file_size as "fileSize", file_url as "fileUrl", object_key as "storageKey", badge_text as "badgeText", created_at as "createdAt"
-       FROM library_files WHERE user_id = $1 AND file_name = $2 AND file_size = $3 LIMIT 1`,
-      [userId, name, buffer.length]
-    ).catch(() => ({ rows: [] }));
-
-    if (existing.rows.length > 0) {
-      const row = existing.rows[0];
-      let displayUrl = row.fileUrl;
-      try {
-        const signed = await this.s3StorageService.getSignedUrlForObject(row.storageKey, 86400);
-        if (signed) displayUrl = signed;
-      } catch (_e) {}
-      return {
-        ...row,
-        fileUrl: displayUrl,
-        fileSize: this.formatBytes(buffer.length)
-      };
-    }
-
     // 1. Upload to Cloudflare R2 FIRST
     const s3Url = await this.s3StorageService.uploadBuffer(buffer, objectKey, mimeType);
 
