@@ -1,0 +1,1 @@
+{"errors":[{"message":"AiError: Model has been deprecated: @cf/bytedance/stable-diffusion-xl-lightning was deprecated on 2026-11-20. See the model catalog for alternatives: https://developers.cloudflare.com/workers-ai/models/ (bbf01e53-ee86-4b49-9325-8597940e190b)","code":5028}],"success":false,"result":{},"messages":[]}

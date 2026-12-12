@@ -94,10 +94,43 @@ enum class AppScreen {
 class MainActivity : ComponentActivity() {
     private var pendingDeepLinkData by mutableStateOf<android.net.Uri?>(null)
 
+    private var googleSignInLauncher: androidx.activity.result.ActivityResultLauncher<android.content.Intent>? = null
+    private var onGoogleSignInSuccessCallback: ((email: String, name: String, idToken: String) -> Unit)? = null
+    private var onGoogleSignInErrorCallback: ((message: String) -> Unit)? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         pendingDeepLinkData = intent?.data
+
+        googleSignInLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+                val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
+                try {
+                    val account = task.getResult(ApiException::class.java)
+                    var email = account?.email ?: ""
+                    var name = account?.displayName ?: ""
+                    val idToken = account?.idToken ?: ""
+
+                    if (!email.contains("@") && !idToken.isNullOrBlank()) {
+                        val (extractedEmail, extractedName) = extractEmailAndNameFromIdToken(idToken)
+                        if (!extractedEmail.isNullOrBlank()) email = extractedEmail
+                        if (name.isBlank() && !extractedName.isNullOrBlank()) name = extractedName
+                    }
+
+                    if (email.contains("@")) {
+                        onGoogleSignInSuccessCallback?.invoke(email, name, idToken)
+                    } else {
+                        onGoogleSignInErrorCallback?.invoke("Não foi possível obter o e-mail da conta do Google.")
+                    }
+                } catch (e: ApiException) {
+                    if (e.statusCode != 12501 && e.statusCode != 16) {
+                        onGoogleSignInErrorCallback?.invoke("Erro no Google Sign-In (${e.statusCode}).")
+                    }
+                }
+            }
+        }
+
         enableEdgeToEdge()
         setContent {
             val prefs = getSharedPreferences("otho_session", android.content.Context.MODE_PRIVATE)
@@ -363,38 +396,43 @@ class MainActivity : ComponentActivity() {
                         AuthScreen(
                             isDarkTheme = isDarkTheme,
                             onGoogleClick = {
+                                val processGoogleResult: (String, String, String) -> Unit = { email, name, idToken ->
+                                    currentEmail = email
+                                    currentUserName = name
+                                    currentGoogleIdToken = idToken
+                                    coroutineScope.launch {
+                                        try {
+                                            val res = AuthApiClient.googleAuth(email, name, idToken, null)
+                                            if (res.success) {
+                                                currentUserName = res.user?.name ?: name
+                                                currentBirthDate = res.user?.birth_date ?: ""
+                                                currentAvatarUrl = res.user?.avatar_url ?: ""
+                                                saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
+                                                startNewChatSession()
+                                                currentScreen = AppScreen.HOME
+                                            } else {
+                                                Toast.makeText(this@MainActivity, cleanAuthMessage(res.message, "Erro na autenticação Google."), Toast.LENGTH_SHORT).show()
+                                            }
+                                        } catch (e: Exception) {
+                                            Toast.makeText(this@MainActivity, cleanAuthMessage(e.localizedMessage ?: e.message, "Erro de conexão."), Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                }
+
                                 coroutineScope.launch {
                                     handleGoogleSignIn(
                                         context = this@MainActivity,
-                                        onSuccess = { email, name, idToken ->
-                                            currentEmail = email
-                                            currentUserName = name
-                                            currentGoogleIdToken = idToken
-                                            coroutineScope.launch {
-                                                try {
-                                                    val res = AuthApiClient.googleAuth(email, name, idToken, null)
-                                                    if (res.success && res.user != null) {
-                                                        currentUserName = res.user.name ?: name
-                                                        currentBirthDate = res.user.birth_date ?: ""
-                                                        currentAvatarUrl = res.user.avatar_url ?: ""
-                                                        saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
-                                                        
-                                                        if (currentBirthDate.isBlank()) {
-                                                            currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
-                                                        } else {
-                                                            startNewChatSession()
-                                                            currentScreen = AppScreen.HOME
-                                                        }
-                                                    } else {
-                                                        currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
-                                                    }
-                                                } catch (e: Exception) {
-                                                    currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
-                                                }
-                                            }
-                                        },
+                                        onSuccess = processGoogleResult,
                                         onError = { errorMsg ->
                                             Toast.makeText(this@MainActivity, errorMsg, Toast.LENGTH_LONG).show()
+                                        },
+                                        onFallbackLegacy = {
+                                            launchLegacyGoogleSignIn(
+                                                onSuccess = processGoogleResult,
+                                                onError = { errorMsg ->
+                                                    Toast.makeText(this@MainActivity, errorMsg, Toast.LENGTH_LONG).show()
+                                                }
+                                            )
                                         }
                                     )
                                 }
@@ -410,13 +448,13 @@ class MainActivity : ComponentActivity() {
                             onContinueClick = { email ->
                                 currentEmail = email
                                 coroutineScope.launch {
-                                    val res = AuthApiClient.sendOtp(email)
+                                    val otpRes = AuthApiClient.sendOtp(email)
                                     withContext(Dispatchers.Main) {
-                                        if (!res.message.isNullOrBlank()) {
-                                            Toast.makeText(this@MainActivity, res.message, Toast.LENGTH_SHORT).show()
+                                        if (!otpRes.message.isNullOrBlank()) {
+                                            Toast.makeText(this@MainActivity, otpRes.message, Toast.LENGTH_SHORT).show()
                                         }
+                                        currentScreen = AppScreen.AUTH_CONFIRM_EMAIL
                                     }
-                                    currentScreen = AppScreen.AUTH_CONFIRM_EMAIL
                                 }
                             }
                         )
@@ -948,14 +986,58 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         pendingDeepLinkData = intent.data
     }
+
+    private fun launchLegacyGoogleSignIn(
+        onSuccess: (email: String, name: String, idToken: String) -> Unit,
+        onError: (message: String) -> Unit
+    ) {
+        onGoogleSignInSuccessCallback = onSuccess
+        onGoogleSignInErrorCallback = onError
+        try {
+            val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                .requestIdToken(WEB_CLIENT_ID)
+                .requestEmail()
+                .build()
+            val client = GoogleSignIn.getClient(this, gso)
+            client.signOut().addOnCompleteListener {
+                val signInIntent = client.signInIntent
+                googleSignInLauncher?.launch(signInIntent)
+            }
+        } catch (e: Exception) {
+            onError("Google Sign-In indisponível: ${e.localizedMessage}")
+        }
+    }
 }
 
 private const val WEB_CLIENT_ID = "135815534628-mskepjac961u0vti2lj6o7606efemdp4.apps.googleusercontent.com"
 
+private fun extractEmailAndNameFromIdToken(idToken: String): Pair<String?, String?> {
+    return try {
+        val parts = idToken.split(".")
+        if (parts.size >= 2) {
+            val payloadBytes = android.util.Base64.decode(
+                parts[1],
+                android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP
+            )
+            val payloadJson = String(payloadBytes, Charsets.UTF_8)
+            val jsonObject = org.json.JSONObject(payloadJson)
+            val email = if (jsonObject.has("email") && !jsonObject.isNull("email")) jsonObject.getString("email") else null
+            val name = if (jsonObject.has("name") && !jsonObject.isNull("name")) jsonObject.getString("name") else null
+            Pair(email, name)
+        } else {
+            Pair(null, null)
+        }
+    } catch (e: Exception) {
+        android.util.Log.e("GoogleSignIn", "Error parsing ID token JWT: ${e.localizedMessage}")
+        Pair(null, null)
+    }
+}
+
 private suspend fun handleGoogleSignIn(
     context: android.content.Context,
     onSuccess: (email: String, name: String, idToken: String) -> Unit,
-    onError: (message: String) -> Unit
+    onError: (message: String) -> Unit,
+    onFallbackLegacy: (() -> Unit)? = null
 ) {
     try {
         val googleIdOption = GetGoogleIdOption.Builder()
@@ -972,22 +1054,59 @@ private suspend fun handleGoogleSignIn(
         val result = credentialManager.getCredential(context, request)
         val credential = result.credential
 
-        if (credential is CustomCredential &&
-            credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-        ) {
-            val googleIdTokenCredential = GoogleIdTokenCredential.createFrom(credential.data)
-            val email = googleIdTokenCredential.id
-            val rawName = googleIdTokenCredential.displayName
-            val idToken = googleIdTokenCredential.idToken
-            val displayName = if (!rawName.isNullOrBlank() && rawName != "Usuário Google") rawName else ""
+        if (credential is CustomCredential) {
+            var email = ""
+            var rawName = ""
+            var idToken = ""
+
+            try {
+                if (credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                    val googleIdTokenCredential = GoogleIdTokenCredential.createFrom(credential.data)
+                    email = googleIdTokenCredential.id
+                    rawName = googleIdTokenCredential.displayName ?: ""
+                    idToken = googleIdTokenCredential.idToken
+                }
+            } catch (_: Exception) {}
+
+            if (idToken.isBlank()) {
+                idToken = credential.data.getString("com.google.android.libraries.identity.googleid.BUNDLE_KEY_ID_TOKEN")
+                    ?: credential.data.getString("idToken") ?: ""
+            }
+            if (email.isBlank() || !email.contains("@")) {
+                val bundleId = credential.data.getString("com.google.android.libraries.identity.googleid.BUNDLE_KEY_ID")
+                    ?: credential.data.getString("id") ?: ""
+                if (bundleId.contains("@")) {
+                    email = bundleId
+                }
+            }
+            if (rawName.isBlank()) {
+                rawName = credential.data.getString("com.google.android.libraries.identity.googleid.BUNDLE_KEY_DISPLAY_NAME")
+                    ?: credential.data.getString("displayName") ?: ""
+            }
+
+            if (!email.contains("@") && idToken.isNotBlank()) {
+                val (extractedEmail, extractedName) = extractEmailAndNameFromIdToken(idToken)
+                if (!extractedEmail.isNullOrBlank()) {
+                    email = extractedEmail
+                }
+                if (rawName.isBlank() && !extractedName.isNullOrBlank()) {
+                    rawName = extractedName
+                }
+            }
+
+            val displayName = if (rawName.isNotBlank() && rawName != "Usuário Google") rawName else ""
+
             if (email.contains("@")) {
                 withContext(Dispatchers.Main) {
                     onSuccess(email, displayName, idToken)
                 }
-            } else {
-                withContext(Dispatchers.Main) {
-                    onError("Não foi possível obter o e-mail da conta do Google.")
-                }
+                return
+            }
+        }
+
+        if (onFallbackLegacy != null) {
+            withContext(Dispatchers.Main) {
+                onFallbackLegacy()
             }
         } else {
             withContext(Dispatchers.Main) {
@@ -995,9 +1114,22 @@ private suspend fun handleGoogleSignIn(
             }
         }
     } catch (e: Exception) {
-        val detail = e.localizedMessage ?: e.message ?: "Cancelado ou indisponível"
-        withContext(Dispatchers.Main) {
-            onError("Google Sign-In: $detail")
+        val className = e.javaClass.simpleName
+        val msg = e.localizedMessage ?: e.message ?: ""
+        val isCancelled = className.contains("Cancel", ignoreCase = true) || msg.contains("cancel", ignoreCase = true)
+
+        if (isCancelled) {
+            return
+        }
+
+        if (onFallbackLegacy != null) {
+            withContext(Dispatchers.Main) {
+                onFallbackLegacy()
+            }
+        } else {
+            withContext(Dispatchers.Main) {
+                onError("Google Sign-In: $msg")
+            }
         }
     }
 }
@@ -1039,5 +1171,14 @@ private fun uriToBase64(context: android.content.Context, uri: android.net.Uri):
         android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
     } catch (_: Exception) {
         null
+    }
+}
+
+private fun cleanAuthMessage(msg: String?, defaultMsg: String): String {
+    if (msg.isNullOrBlank()) return defaultMsg
+    return if (msg.contains("JSON", ignoreCase = true) || msg.contains("input", ignoreCase = true) || msg.contains("EOF", ignoreCase = true) || msg.contains("End of input", ignoreCase = true)) {
+        "Erro de comunicação com o servidor. Tente novamente."
+    } else {
+        msg
     }
 }

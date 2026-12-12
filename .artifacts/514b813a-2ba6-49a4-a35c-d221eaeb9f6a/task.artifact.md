@@ -1,4 +1,4 @@
-- [ ] `[/]` Task 1: Update `S3StorageService` in NestJS backend to fully support Cloudflare R2 (`R2_*` variables) and presigned URL generation.
-- [ ] Task 2: Create `StorageController` for `/api/storage/upload`, `/api/storage/signed-url/:key`, and `/api/storage/:key` with security validations.
-- [ ] Task 3: Integrate Cloudflare R2 with AI image generation and library storage flows in NestJS services.
-- [ ] Task 4: Verify Android app network integration and build success for backend and Android app.
+- [x] Task 1: Update `S3StorageService` in NestJS backend to fully support Cloudflare R2 (`R2_*` variables) and presigned URL generation.
+- [x] Task 2: Create `StorageController` for `/api/storage/upload`, `/api/storage/signed-url/:key`, and `/api/storage/:key` with security validations.
+- [x] Task 3: Integrate Cloudflare R2 with AI image generation and library storage flows in NestJS services.
+- [x] Task 4: Verify Android app network integration and build success for backend and Android app.

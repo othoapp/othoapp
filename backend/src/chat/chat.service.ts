@@ -29,6 +29,19 @@ export class ChatService {
     private readonly s3StorageService: S3StorageService,
   ) {}
 
+  private async safeJson(res: Response): Promise<any> {
+    try {
+      const text = await res.text();
+      if (!text || typeof text !== 'string' || text.trim().length === 0) {
+        return {};
+      }
+      return JSON.parse(text.trim());
+    } catch (e: any) {
+      this.logger.warn(`Aviso ao converter JSON (chat.service): ${e.message}`);
+      return {};
+    }
+  }
+
   private emailToUuid(email: string): string {
     const hash = crypto.createHash('md5').update(email || 'default@email.com').digest('hex');
     return `${hash.substring(0,8)}-${hash.substring(8,12)}-${hash.substring(12,16)}-${hash.substring(16,20)}-${hash.substring(20,32)}`;
@@ -316,7 +329,7 @@ export class ChatService {
 
           if (!response.ok) continue;
 
-          const data: any = await response.json();
+          const data: any = await this.safeJson(response);
           const replyText = data.choices?.[0]?.message?.content || '';
           if (replyText) {
             const imageUrl = this.extractUrlFromMarkdown(replyText);
@@ -649,7 +662,7 @@ export class ChatService {
           continue;
         }
 
-        const data: any = await response.json();
+        const data: any = await this.safeJson(response);
         const content = data.choices?.[0]?.message?.content || '';
         const imageUrl = this.extractUrlFromMarkdown(content) || (content.startsWith('http') ? content.trim() : null);
 
@@ -705,7 +718,7 @@ export class ChatService {
       const errText = await response.text();
       throw new Error(`OpenRouter Vision error (${response.status}): ${errText}`);
     }
-    const data: any = await response.json();
+    const data: any = await this.safeJson(response);
     return data.choices?.[0]?.message?.content || null;
   }
 
@@ -736,7 +749,7 @@ export class ChatService {
           }),
         });
         if (response.ok) {
-          const data: any = await response.json();
+          const data: any = await this.safeJson(response);
           const content = data.choices?.[0]?.message?.content;
           if (content) return content;
         }

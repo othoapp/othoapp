@@ -14,6 +14,19 @@ export class SupabaseService {
     return this.key;
   }
 
+  private async safeJson(res: Response): Promise<any> {
+    try {
+      const text = await res.text();
+      if (!text || typeof text !== 'string' || text.trim().length === 0) {
+        return null;
+      }
+      return JSON.parse(text.trim());
+    } catch (e: any) {
+      this.logger.warn(`Aviso ao converter JSON (supabase.service): ${e.message}`);
+      return null;
+    }
+  }
+
   from(table: string, userToken?: string) {
     const bearerToken = userToken || process.env.SUPABASE_SERVICE_ROLE_KEY || this.key;
     const headers: Record<string, string> = {
@@ -28,7 +41,8 @@ export class SupabaseService {
             headers,
           });
           if (!res.ok) throw new Error(await res.text());
-          return { data: await res.json(), error: null };
+          const json = await this.safeJson(res);
+          return { data: json, error: null };
         } catch (err: any) {
           this.logger.error(`Supabase select error on ${table}: ${err.message}`);
           return { data: null, error: err };
@@ -49,7 +63,7 @@ export class SupabaseService {
             const errText = await res.text();
             throw new Error(errText);
           }
-          const json = await res.json();
+          const json = await this.safeJson(res);
           return { data: Array.isArray(json) ? json[0] : json, error: null };
         } catch (err: any) {
           this.logger.error(`Supabase insert error on ${table}: ${err.message}`);
@@ -71,7 +85,7 @@ export class SupabaseService {
             const errText = await res.text();
             throw new Error(errText);
           }
-          const json = await res.json();
+          const json = await this.safeJson(res);
           return { data: Array.isArray(json) ? json[0] : json, error: null };
         } catch (err: any) {
           this.logger.error(`Supabase upsert error on ${table}: ${err.message}`);
