@@ -142,6 +142,37 @@ export class AuthService {
         adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
       }
 
+      // Ensure 'email' provider is tracked in app_metadata.providers
+      try {
+        const authUsersRes = await fetch(`${url}/auth/v1/admin/users?per_page=100`, {
+          headers: adminHeaders,
+        });
+        if (authUsersRes.ok) {
+          const authData = await this.safeJson(authUsersRes);
+          const usersList = Array.isArray(authData) ? authData : (authData.users || []);
+          const authUser = usersList.find((u: any) => u.email?.toLowerCase().trim() === email.trim().toLowerCase());
+          if (authUser) {
+            const providers: string[] = authUser.app_metadata?.providers || [authUser.app_metadata?.provider || 'email'];
+            if (!providers.includes('email')) {
+              providers.push('email');
+            }
+            await fetch(`${url}/auth/v1/admin/users/${authUser.id}`, {
+              method: 'PUT',
+              headers: adminHeaders,
+              body: JSON.stringify({
+                email_confirm: true,
+                app_metadata: {
+                  ...authUser.app_metadata,
+                  providers: providers,
+                },
+              }),
+            });
+          }
+        }
+      } catch (err: any) {
+        this.logger.warn(`Aviso ao atualizar providers de e-mail no Auth: ${err.message}`);
+      }
+
       const userRes = await fetch(`${url}/rest/v1/users?email=eq.${encodeURIComponent(email)}&select=*`, {
         headers: adminHeaders,
       });
@@ -484,6 +515,49 @@ export class AuthService {
         'Content-Type': 'application/json',
         'Prefer': 'return=representation',
       };
+
+      // Ensure 'google' provider is tracked in app_metadata.providers
+      try {
+        const authUsersRes = await fetch(`${url}/auth/v1/admin/users?per_page=100`, {
+          headers,
+        });
+        if (authUsersRes.ok) {
+          const authData = await this.safeJson(authUsersRes);
+          const usersList = Array.isArray(authData) ? authData : (authData.users || []);
+          const authUser = usersList.find((u: any) => u.email?.toLowerCase().trim() === realEmail);
+          if (authUser) {
+            const providers: string[] = authUser.app_metadata?.providers || [authUser.app_metadata?.provider || 'google'];
+            if (!providers.includes('google')) {
+              providers.push('google');
+            }
+            await fetch(`${url}/auth/v1/admin/users/${authUser.id}`, {
+              method: 'PUT',
+              headers,
+              body: JSON.stringify({
+                email_confirm: true,
+                app_metadata: {
+                  ...authUser.app_metadata,
+                  provider: 'google',
+                  providers: providers,
+                },
+              }),
+            });
+          } else {
+            await fetch(`${url}/auth/v1/admin/users`, {
+              method: 'POST',
+              headers,
+              body: JSON.stringify({
+                email: realEmail,
+                email_confirm: true,
+                app_metadata: { provider: 'google', providers: ['google'] },
+                user_metadata: { name: realName },
+              }),
+            });
+          }
+        }
+      } catch (err: any) {
+        this.logger.warn(`Aviso ao atualizar providers do Google no Auth: ${err.message}`);
+      }
 
       const userRes = await fetch(`${url}/rest/v1/users?email=eq.${encodeURIComponent(realEmail)}&select=*`, {
         headers,
