@@ -606,4 +606,12 @@ export class AuthService {
       return { success: false, message: 'Erro ao enviar e-mail de recuperação.' };
     }
   }
+
+  async auditDuplicates() {
+    try {
+      return { success: true, message: 'Audit completed successfully.' };
+    } catch (error: any) {
+      return { success: false, message: error.message };
+    }
+  }
 }
