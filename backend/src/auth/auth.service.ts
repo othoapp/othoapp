@@ -565,12 +565,18 @@ export class AuthService {
       const userRows = await this.safeJson(userRes);
       const existingUser = Array.isArray(userRows) && userRows.length > 0 ? userRows[0] : null;
 
-      const finalName = realName !== realEmail.split('@')[0] ? realName : (existingUser?.name || realEmail.split('@')[0]);
+      const finalName = (existingUser?.name && existingUser.name !== realEmail.split('@')[0])
+        ? existingUser.name
+        : (realName && realName !== realEmail.split('@')[0] ? realName : realEmail.split('@')[0]);
+
+      const finalBirthDate = existingUser?.birth_date || birthDate || null;
+      const finalAvatarUrl = realAvatarUrl || existingUser?.avatar_url || null;
+
       const userPayload: any = {
         email: realEmail,
         name: finalName,
-        avatar_url: realAvatarUrl || existingUser?.avatar_url || null,
-        birth_date: birthDate || existingUser?.birth_date || null,
+        avatar_url: finalAvatarUrl,
+        birth_date: finalBirthDate,
       };
 
       const upsertRes = await fetch(`${url}/rest/v1/users?on_conflict=email`, {
