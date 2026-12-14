@@ -197,6 +197,54 @@ fun MySubscriptionScreen(
 
             Spacer(modifier = Modifier.height(20.dp))
 
+            // Reactivate Subscription Card (if scheduled cancellation)
+            if (isScheduledCancellation) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    color = if (isDarkTheme) Color(0xFF1F1B13) else Color(0xFFFEF3C7),
+                    border = BorderStroke(1.dp, Color(0xFFF59E0B))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp)
+                    ) {
+                        Text(
+                            text = "Assinatura com cancelamento agendado",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isDarkTheme) Color(0xFFFBBF24) else Color(0xFFB45309)
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Sua assinatura continuará ativa até a data de término. Deseja reativar e continuar aproveitando todos os benefícios?",
+                            fontSize = 14.sp,
+                            color = if (isDarkTheme) Color(0xFFD1D5DB) else Color(0xFF78350F)
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Button(
+                            onClick = onReactivateClick,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp),
+                            shape = RoundedCornerShape(24.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFFF59E0B),
+                                contentColor = Color.White
+                            )
+                        ) {
+                            Text(
+                                text = strings.reactivateSubscription,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(20.dp))
+            }
+
             // Plan Usage Card
             Surface(
                 modifier = Modifier.fillMaxWidth(),
