@@ -38,9 +38,9 @@ fun TransactionHistoryScreen(
     val borderColor = if (isDarkTheme) Color(0xFF27272A) else Color(0xFFE5E7EB)
 
     val transactions = listOf(
-        TransactionItem("1", "Assinatura Otho Essencial (Mensal)", "08/12/2026", "R$ 49,90", "Pago", "Cartão de Crédito"),
-        TransactionItem("2", "Assinatura Otho Essencial (Mensal)", "08/11/2026", "R$ 49,90", "Pago", "PIX"),
-        TransactionItem("3", "Assinatura Otho Essencial (Mensal)", "08/10/2026", "R$ 49,90", "Pago", "Cartão de Crédito")
+        TransactionItem("1", "Assinatura Otho Essencial", "08/12/2026", "R$ 49,90", "Pago", "Cartão de Crédito"),
+        TransactionItem("2", "Assinatura Otho Essencial", "08/11/2026", "R$ 49,90", "Pago", "PIX"),
+        TransactionItem("3", "Assinatura Otho Essencial", "08/10/2026", "R$ 49,90", "Pago", "Cartão de Crédito")
     )
 
     Scaffold(
@@ -71,7 +71,7 @@ fun TransactionHistoryScreen(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "Histórico de Transações",
-                    fontSize = 24.sp,
+                    fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                     color = textColor
                 )
@@ -83,70 +83,73 @@ fun TransactionHistoryScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 60.dp),
+                        .padding(top = 80.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = "Nenhuma transação encontrada.",
-                        fontSize = 16.sp,
+                        fontSize = 15.sp,
                         color = subTextColor
                     )
                 }
             } else {
-                transactions.forEach { tx ->
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 12.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        color = cardColor,
-                        border = BorderStroke(1.dp, borderColor)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp)
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    transactions.forEach { tx ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            color = cardColor,
+                            border = BorderStroke(1.dp, borderColor)
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(20.dp)
                             ) {
-                                Text(
-                                    text = tx.title,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = textColor
-                                )
-                                Text(
-                                    text = tx.amount,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = textColor
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "${tx.date} • ${tx.paymentMethod}",
-                                    fontSize = 13.sp,
-                                    color = subTextColor
-                                )
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = Color(0xFF10B981).copy(alpha = 0.15f)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = tx.status,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = Color(0xFF10B981),
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        text = tx.title,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = textColor
                                     )
+                                    Text(
+                                        text = tx.amount,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = textColor
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "${tx.date} • ${tx.paymentMethod}",
+                                        fontSize = 13.sp,
+                                        color = subTextColor
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = Color(0xFF22C55E).copy(alpha = 0.15f)
+                                    ) {
+                                        Text(
+                                            text = tx.status,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF22C55E),
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
+                                    }
                                 }
                             }
                         }

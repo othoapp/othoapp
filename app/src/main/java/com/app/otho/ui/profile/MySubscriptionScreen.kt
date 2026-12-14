@@ -99,7 +99,7 @@ fun MySubscriptionScreen(
 
                 IconButton(onClick = onHistoryClick) {
                     Icon(
-                        painter = androidx.compose.ui.res.painterResource(id = com.app.otho.R.drawable.ic_calendar),
+                        painter = androidx.compose.ui.res.painterResource(id = com.app.otho.R.drawable.ic_history),
                         contentDescription = "Histórico de Transações",
                         tint = textColor,
                         modifier = Modifier.size(24.dp)
