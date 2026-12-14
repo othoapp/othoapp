@@ -21,8 +21,7 @@ data class TransactionItem(
     val title: String,
     val date: String,
     val amount: String,
-    val status: String,
-    val paymentMethod: String
+    val status: String
 )
 
 @Composable
@@ -38,9 +37,9 @@ fun TransactionHistoryScreen(
     val borderColor = if (isDarkTheme) Color(0xFF27272A) else Color(0xFFE5E7EB)
 
     val transactions = listOf(
-        TransactionItem("1", "Assinatura Otho Essencial", "08/12/2026", "R$ 49,90", "Pago", "Cartão de Crédito"),
-        TransactionItem("2", "Assinatura Otho Essencial", "08/11/2026", "R$ 49,90", "Pago", "PIX"),
-        TransactionItem("3", "Assinatura Otho Essencial", "08/10/2026", "R$ 49,90", "Pago", "Cartão de Crédito")
+        TransactionItem("1", "Assinatura Otho Essencial", "08/12/2026", "R$ 49,90", "Pago"),
+        TransactionItem("2", "Assinatura Otho Essencial", "08/11/2026", "R$ 49,90", "Pago"),
+        TransactionItem("3", "Assinatura Otho Essencial", "08/10/2026", "R$ 49,90", "Pago")
     )
 
     Scaffold(
@@ -134,7 +133,7 @@ fun TransactionHistoryScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "${tx.date} • ${tx.paymentMethod}",
+                                        text = tx.date,
                                         fontSize = 13.sp,
                                         color = subTextColor
                                     )
