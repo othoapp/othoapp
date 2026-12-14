@@ -194,35 +194,6 @@ fun MySubscriptionScreen(
                         Text(text = strings.nextBilling, fontSize = 14.sp, color = subTextColor)
                         Text(text = nextBilling, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = textColor)
                     }
-
-                    if (isScheduledCancellation) {
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFF59E0B).copy(alpha = 0.15f),
-                            border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.4f))
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp)
-                            ) {
-                                Text(
-                                    text = "Cancelamento Agendado",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFF59E0B)
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = "Sua assinatura continuará ativa até $nextBilling.",
-                                    fontSize = 13.sp,
-                                    color = subTextColor
-                                )
-                            }
-                        }
-                    }
                 }
             }
 
