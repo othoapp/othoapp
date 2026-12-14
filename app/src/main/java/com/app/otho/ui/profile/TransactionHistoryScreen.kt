@@ -1,6 +1,8 @@
 package com.app.otho.ui.profile
 
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -10,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -22,6 +25,7 @@ data class TransactionItem(
     val date: String,
     val amount: String,
     val status: String,
+    val paymentMethod: String,
     val transactionCode: String
 )
 
@@ -31,6 +35,7 @@ fun TransactionHistoryScreen(
     isDarkTheme: Boolean = true,
     onBackClick: () -> Unit = {}
 ) {
+    val context = LocalContext.current
     val bgColor = if (isDarkTheme) Color.Black else Color(0xFFF9FAFB)
     val cardColor = if (isDarkTheme) Color(0xFF141416) else Color.White
     val textColor = if (isDarkTheme) Color.White else Color(0xFF111827)
@@ -38,9 +43,9 @@ fun TransactionHistoryScreen(
     val borderColor = if (isDarkTheme) Color(0xFF27272A) else Color(0xFFE5E7EB)
 
     val transactions = listOf(
-        TransactionItem("1", "Assinatura Otho Essencial", "08/12/2026", "R$ 49,90", "Pago", "TXN-20261208-8941"),
-        TransactionItem("2", "Assinatura Otho Essencial", "08/11/2026", "R$ 49,90", "Pago", "TXN-20261108-7320"),
-        TransactionItem("3", "Assinatura Otho Essencial", "08/10/2026", "R$ 49,90", "Pago", "TXN-20261008-5412")
+        TransactionItem("1", "Assinatura Otho Essencial", "08/12/2026", "R$ 49,90", "Pago", "Cartão de Crédito", "TXN-20261208-8941"),
+        TransactionItem("2", "Assinatura Otho Essencial", "08/11/2026", "R$ 49,90", "Pago", "PIX", "TXN-20261108-7320"),
+        TransactionItem("3", "Assinatura Otho Essencial", "08/10/2026", "R$ 49,90", "Pago", "Cartão de Crédito", "TXN-20261008-5412")
     )
 
     var selectedTransaction by remember { mutableStateOf<TransactionItem?>(null) }
@@ -101,7 +106,9 @@ fun TransactionHistoryScreen(
                 ) {
                     transactions.forEach { tx ->
                         Surface(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { selectedTransaction = tx },
                             shape = RoundedCornerShape(20.dp),
                             color = cardColor,
                             border = BorderStroke(1.dp, borderColor)
@@ -140,35 +147,17 @@ fun TransactionHistoryScreen(
                                         fontSize = 13.sp,
                                         color = subTextColor
                                     )
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = Color(0xFF22C55E).copy(alpha = 0.15f)
                                     ) {
-                                        Surface(
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = Color(0xFF22C55E).copy(alpha = 0.15f)
-                                        ) {
-                                            Text(
-                                                text = tx.status,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color(0xFF22C55E),
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                            )
-                                        }
-
-                                        TextButton(
-                                            onClick = { selectedTransaction = tx },
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                            modifier = Modifier.height(28.dp)
-                                        ) {
-                                            Text(
-                                                text = "Comprovante",
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (isDarkTheme) Color.White else Color(0xFF111827)
-                                            )
-                                        }
+                                        Text(
+                                            text = tx.status,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF22C55E),
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
                                     }
                                 }
                             }
@@ -179,7 +168,7 @@ fun TransactionHistoryScreen(
         }
     }
 
-    // Receipt Dialog
+    // Receipt Dialog / Screen when clicking a transaction
     selectedTransaction?.let { tx ->
         AlertDialog(
             onDismissRequest = { selectedTransaction = null },
@@ -235,6 +224,14 @@ fun TransactionHistoryScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
+                        Text(text = "Método:", fontSize = 14.sp, color = subTextColor)
+                        Text(text = tx.paymentMethod, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = textColor)
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
                         Text(text = "Status:", fontSize = 14.sp, color = subTextColor)
                         Text(text = tx.status, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF22C55E))
                     }
@@ -251,15 +248,29 @@ fun TransactionHistoryScreen(
                 }
             },
             confirmButton = {
-                Button(
-                    onClick = { selectedTransaction = null },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isDarkTheme) Color.White else Color(0xFF111827),
-                        contentColor = if (isDarkTheme) Color.Black else Color(0xFFFFFFFF)
-                    ),
-                    shape = RoundedCornerShape(20.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(text = "Fechar", fontWeight = FontWeight.Bold)
+                    TextButton(
+                        onClick = { selectedTransaction = null }
+                    ) {
+                        Text(text = "Fechar", color = subTextColor, fontWeight = FontWeight.SemiBold)
+                    }
+
+                    Button(
+                        onClick = {
+                            Toast.makeText(context, "Comprovante baixado com sucesso!", Toast.LENGTH_SHORT).show()
+                            selectedTransaction = null
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF22C55E),
+                            contentColor = Color.White
+                        ),
+                        shape = RoundedCornerShape(20.dp)
+                    ) {
+                        Text(text = "Baixar", fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         )
