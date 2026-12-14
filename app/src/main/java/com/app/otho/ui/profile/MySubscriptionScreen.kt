@@ -45,6 +45,8 @@ fun MySubscriptionScreen(
     val usagePercentage = subscription?.usagePercentage ?: 65
     val nextBilling = subscription?.nextBillingDate?.take(10) ?: "08/01/2027"
 
+    var showReactivateDialog by remember { mutableStateOf(false) }
+
     val features = if (isPro) {
         listOf(
             strings.featureAllEssential,
@@ -197,54 +199,6 @@ fun MySubscriptionScreen(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // Reactivate Subscription Card (if scheduled cancellation)
-            if (isScheduledCancellation) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    color = if (isDarkTheme) Color(0xFF1F1B13) else Color(0xFFFEF3C7),
-                    border = BorderStroke(1.dp, Color(0xFFF59E0B))
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp)
-                    ) {
-                        Text(
-                            text = "Assinatura com cancelamento agendado",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isDarkTheme) Color(0xFFFBBF24) else Color(0xFFB45309)
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "Sua assinatura continuará ativa até a data de término. Deseja reativar e continuar aproveitando todos os benefícios?",
-                            fontSize = 14.sp,
-                            color = if (isDarkTheme) Color(0xFFD1D5DB) else Color(0xFF78350F)
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Button(
-                            onClick = onReactivateClick,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp),
-                            shape = RoundedCornerShape(24.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFFF59E0B),
-                                contentColor = Color.White
-                            )
-                        ) {
-                            Text(
-                                text = strings.reactivateSubscription,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(20.dp))
-            }
-
             // Plan Usage Card
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -355,14 +309,14 @@ fun MySubscriptionScreen(
             // Action Buttons
             if (isScheduledCancellation) {
                 Button(
-                    onClick = onReactivateClick,
+                    onClick = { showReactivateDialog = true },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp),
                     shape = RoundedCornerShape(26.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isDarkTheme) Color.White else Color(0xFF111827),
-                        contentColor = if (isDarkTheme) Color.Black else Color.White
+                        containerColor = Color(0xFFF59E0B),
+                        contentColor = Color.White
                     )
                 ) {
                     Text(
@@ -407,5 +361,50 @@ fun MySubscriptionScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
         }
+    }
+
+    // Reactivate Confirmation Dialog / Card
+    if (showReactivateDialog) {
+        AlertDialog(
+            onDismissRequest = { showReactivateDialog = false },
+            containerColor = cardColor,
+            title = {
+                Text(
+                    text = strings.reactivateSubscription,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = textColor
+                )
+            },
+            text = {
+                Text(
+                    text = "Deseja reativar sua assinatura e cancelar o agendamento de encerramento?",
+                    fontSize = 15.sp,
+                    color = subTextColor
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showReactivateDialog = false
+                        onReactivateClick()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF22C55E),
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(20.dp)
+                ) {
+                    Text(text = "Confirmar", fontWeight = FontWeight.Bold, color = Color.White)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showReactivateDialog = false }
+                ) {
+                    Text(text = "Voltar", color = subTextColor, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        )
     }
 }
