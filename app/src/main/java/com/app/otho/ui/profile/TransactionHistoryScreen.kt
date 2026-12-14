@@ -21,7 +21,8 @@ data class TransactionItem(
     val title: String,
     val date: String,
     val amount: String,
-    val status: String
+    val status: String,
+    val transactionCode: String
 )
 
 @Composable
@@ -37,10 +38,12 @@ fun TransactionHistoryScreen(
     val borderColor = if (isDarkTheme) Color(0xFF27272A) else Color(0xFFE5E7EB)
 
     val transactions = listOf(
-        TransactionItem("1", "Assinatura Otho Essencial", "08/12/2026", "R$ 49,90", "Pago"),
-        TransactionItem("2", "Assinatura Otho Essencial", "08/11/2026", "R$ 49,90", "Pago"),
-        TransactionItem("3", "Assinatura Otho Essencial", "08/10/2026", "R$ 49,90", "Pago")
+        TransactionItem("1", "Assinatura Otho Essencial", "08/12/2026", "R$ 49,90", "Pago", "TXN-20261208-8941"),
+        TransactionItem("2", "Assinatura Otho Essencial", "08/11/2026", "R$ 49,90", "Pago", "TXN-20261108-7320"),
+        TransactionItem("3", "Assinatura Otho Essencial", "08/10/2026", "R$ 49,90", "Pago", "TXN-20261008-5412")
     )
+
+    var selectedTransaction by remember { mutableStateOf<TransactionItem?>(null) }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -137,17 +140,35 @@ fun TransactionHistoryScreen(
                                         fontSize = 13.sp,
                                         color = subTextColor
                                     )
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = Color(0xFF22C55E).copy(alpha = 0.15f)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Text(
-                                            text = tx.status,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF22C55E),
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = Color(0xFF22C55E).copy(alpha = 0.15f)
+                                        ) {
+                                            Text(
+                                                text = tx.status,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF22C55E),
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                            )
+                                        }
+
+                                        TextButton(
+                                            onClick = { selectedTransaction = tx },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                            modifier = Modifier.height(28.dp)
+                                        ) {
+                                            Text(
+                                                text = "Comprovante",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (isDarkTheme) Color.White else Color(0xFF111827)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -156,5 +177,91 @@ fun TransactionHistoryScreen(
                 }
             }
         }
+    }
+
+    // Receipt Dialog
+    selectedTransaction?.let { tx ->
+        AlertDialog(
+            onDismissRequest = { selectedTransaction = null },
+            containerColor = cardColor,
+            title = {
+                Column {
+                    Text(
+                        text = "Comprovante de Pagamento",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textColor
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Otho App • Transação Segura",
+                        fontSize = 12.sp,
+                        color = subTextColor
+                    )
+                }
+            },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    HorizontalDivider(color = borderColor)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(text = "Descrição:", fontSize = 14.sp, color = subTextColor)
+                        Text(text = tx.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = textColor)
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(text = "Valor:", fontSize = 14.sp, color = subTextColor)
+                        Text(text = tx.amount, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = textColor)
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(text = "Data:", fontSize = 14.sp, color = subTextColor)
+                        Text(text = tx.date, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = textColor)
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(text = "Status:", fontSize = 14.sp, color = subTextColor)
+                        Text(text = tx.status, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF22C55E))
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(text = "Código ID:", fontSize = 14.sp, color = subTextColor)
+                        Text(text = tx.transactionCode, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = textColor)
+                    }
+
+                    HorizontalDivider(color = borderColor)
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { selectedTransaction = null },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isDarkTheme) Color.White else Color(0xFF111827),
+                        contentColor = if (isDarkTheme) Color.Black else Color(0xFFFFFFFF)
+                    ),
+                    shape = RoundedCornerShape(20.dp)
+                ) {
+                    Text(text = "Fechar", fontWeight = FontWeight.Bold)
+                }
+            }
+        )
     }
 }
