@@ -315,7 +315,7 @@ fun MySubscriptionScreen(
                         .height(52.dp),
                     shape = RoundedCornerShape(26.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFF59E0B),
+                        containerColor = Color(0xFF22C55E),
                         contentColor = Color.White
                     )
                 ) {
