@@ -174,20 +174,12 @@ fun TransactionHistoryScreen(
             onDismissRequest = { selectedTransaction = null },
             containerColor = cardColor,
             title = {
-                Column {
-                    Text(
-                        text = "Comprovante de Pagamento",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = textColor
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Otho App • Transação Segura",
-                        fontSize = 12.sp,
-                        color = subTextColor
-                    )
-                }
+                Text(
+                    text = "Comprovante de Pagamento",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = textColor
+                )
             },
             text = {
                 Column(
