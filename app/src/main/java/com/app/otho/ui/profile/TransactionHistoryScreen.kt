@@ -1,0 +1,158 @@
+package com.app.otho.ui.profile
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.app.otho.R
+
+data class TransactionItem(
+    val id: String,
+    val title: String,
+    val date: String,
+    val amount: String,
+    val status: String,
+    val paymentMethod: String
+)
+
+@Composable
+fun TransactionHistoryScreen(
+    modifier: Modifier = Modifier,
+    isDarkTheme: Boolean = true,
+    onBackClick: () -> Unit = {}
+) {
+    val bgColor = if (isDarkTheme) Color.Black else Color(0xFFF9FAFB)
+    val cardColor = if (isDarkTheme) Color(0xFF141416) else Color.White
+    val textColor = if (isDarkTheme) Color.White else Color(0xFF111827)
+    val subTextColor = if (isDarkTheme) Color(0xFF9CA3AF) else Color(0xFF6B7280)
+    val borderColor = if (isDarkTheme) Color(0xFF27272A) else Color(0xFFE5E7EB)
+
+    val transactions = listOf(
+        TransactionItem("1", "Assinatura Otho Essencial (Mensal)", "08/12/2026", "R$ 49,90", "Pago", "Cartão de Crédito"),
+        TransactionItem("2", "Assinatura Otho Essencial (Mensal)", "08/11/2026", "R$ 49,90", "Pago", "PIX"),
+        TransactionItem("3", "Assinatura Otho Essencial (Mensal)", "08/10/2026", "R$ 49,90", "Pago", "Cartão de Crédito")
+    )
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = bgColor
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // Top Bar
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBackClick) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_back),
+                        contentDescription = "Voltar",
+                        tint = textColor,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Histórico de Transações",
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = textColor
+                )
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            if (transactions.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 60.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Nenhuma transação encontrada.",
+                        fontSize = 16.sp,
+                        color = subTextColor
+                    )
+                }
+            } else {
+                transactions.forEach { tx ->
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        color = cardColor,
+                        border = BorderStroke(1.dp, borderColor)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = tx.title,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = textColor
+                                )
+                                Text(
+                                    text = tx.amount,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = textColor
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${tx.date} • ${tx.paymentMethod}",
+                                    fontSize = 13.sp,
+                                    color = subTextColor
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = Color(0xFF10B981).copy(alpha = 0.15f)
+                                ) {
+                                    Text(
+                                        text = tx.status,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color(0xFF10B981),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

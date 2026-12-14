@@ -26,7 +26,8 @@ fun MySubscriptionScreen(
     onBackClick: () -> Unit = {},
     onChangePlanClick: () -> Unit = {},
     onCancelClick: () -> Unit = {},
-    onReactivateClick: () -> Unit = {}
+    onReactivateClick: () -> Unit = {},
+    onHistoryClick: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
 
@@ -73,23 +74,35 @@ fun MySubscriptionScreen(
             // Top Bar
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                IconButton(onClick = onBackClick) {
-                    Icon(
-                        painter = androidx.compose.ui.res.painterResource(id = com.app.otho.R.drawable.ic_back),
-                        contentDescription = strings.back,
-                        tint = textColor,
-                        modifier = Modifier.size(26.dp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBackClick) {
+                        Icon(
+                            painter = androidx.compose.ui.res.painterResource(id = com.app.otho.R.drawable.ic_back),
+                            contentDescription = strings.back,
+                            tint = textColor,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = strings.mySubscription,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textColor
                     )
                 }
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = strings.mySubscription,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = textColor
-                )
+
+                IconButton(onClick = onHistoryClick) {
+                    Icon(
+                        painter = androidx.compose.ui.res.painterResource(id = com.app.otho.R.drawable.ic_calendar),
+                        contentDescription = "Histórico de Transações",
+                        tint = textColor,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(20.dp))

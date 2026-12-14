@@ -58,6 +58,7 @@ import com.app.otho.ui.profile.StorageScreen
 import com.app.otho.ui.profile.MySubscriptionScreen
 import com.app.otho.ui.profile.ChangePlanScreen
 import com.app.otho.ui.profile.CancelSubscriptionScreen
+import com.app.otho.ui.profile.TransactionHistoryScreen
 import com.app.otho.network.SubscriptionDto
 import com.app.otho.network.CreateSubscriptionRequest
 import com.app.otho.network.ChangePlanRequest
@@ -88,7 +89,8 @@ enum class AppScreen {
     RECENTES,
     MY_SUBSCRIPTION,
     CHANGE_PLAN,
-    CANCEL_SUBSCRIPTION
+    CANCEL_SUBSCRIPTION,
+    TRANSACTION_HISTORY
 }
 
 class MainActivity : ComponentActivity() {
@@ -747,7 +749,14 @@ class MainActivity : ComponentActivity() {
                                         )
                                     } catch (_: Exception) {}
                                 }
-                            }
+                            },
+                            onHistoryClick = { currentScreen = AppScreen.TRANSACTION_HISTORY }
+                        )
+                    }
+                    AppScreen.TRANSACTION_HISTORY -> {
+                        TransactionHistoryScreen(
+                            isDarkTheme = isDarkTheme,
+                            onBackClick = { currentScreen = AppScreen.MY_SUBSCRIPTION }
                         )
                     }
                     AppScreen.CHANGE_PLAN -> {
