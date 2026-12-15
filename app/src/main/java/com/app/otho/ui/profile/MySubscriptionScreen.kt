@@ -133,7 +133,7 @@ fun MySubscriptionScreen(
                             color = textColor
                         )
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(4.dp),
                             color = if (isScheduledCancellation) Color(0xFFF59E0B).copy(alpha = 0.2f) else Color(0xFF22C55E).copy(alpha = 0.2f)
                         ) {
                             Text(
