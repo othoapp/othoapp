@@ -46,6 +46,7 @@ fun MySubscriptionScreen(
     val nextBilling = subscription?.nextBillingDate?.take(10) ?: "08/01/2027"
 
     var showReactivateDialog by remember { mutableStateOf(false) }
+    var showCancelDialog by remember { mutableStateOf(false) }
 
     val features = if (isPro) {
         listOf(
@@ -334,7 +335,7 @@ fun MySubscriptionScreen(
                     shape = RoundedCornerShape(26.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (isDarkTheme) Color.White else Color(0xFF111827),
-                        contentColor = if (isDarkTheme) Color.Black else Color.White
+                        contentColor = if (isDarkTheme) Color.Black else Color(0xFFFFFFFF)
                     )
                 ) {
                     Text(
@@ -347,7 +348,7 @@ fun MySubscriptionScreen(
                 Spacer(modifier = Modifier.height(14.dp))
 
                 TextButton(
-                    onClick = onCancelClick,
+                    onClick = { showCancelDialog = true },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
@@ -403,6 +404,57 @@ fun MySubscriptionScreen(
                     onClick = { showReactivateDialog = false }
                 ) {
                     Text(text = "Voltar", color = subTextColor, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        )
+    }
+
+    // Cancel Confirmation Dialog / Card
+    if (showCancelDialog) {
+        AlertDialog(
+            onDismissRequest = { showCancelDialog = false },
+            containerColor = cardColor,
+            title = {
+                Text(
+                    text = strings.cancelSubscription,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = textColor
+                )
+            },
+            text = {
+                Text(
+                    text = "${strings.cancelWarning} $nextBilling.",
+                    fontSize = 15.sp,
+                    color = subTextColor,
+                    lineHeight = 22.sp
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showCancelDialog = false
+                        onCancelClick()
+                    }
+                ) {
+                    Text(
+                        text = strings.confirmCancellation,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFEF4444)
+                    )
+                }
+            },
+            dismissButton = {
+                Button(
+                    onClick = { showCancelDialog = false },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isDarkTheme) Color.White else Color(0xFF111827),
+                        contentColor = if (isDarkTheme) Color.Black else Color(0xFFFFFFFF)
+                    ),
+                    shape = RoundedCornerShape(20.dp)
+                ) {
+                    Text(text = strings.keepSubscription, fontWeight = FontWeight.Bold)
                 }
             }
         )
