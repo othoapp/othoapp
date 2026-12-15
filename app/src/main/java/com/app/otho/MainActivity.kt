@@ -740,7 +740,15 @@ class MainActivity : ComponentActivity() {
                             subscription = userSubscription,
                             onBackClick = { currentScreen = AppScreen.PROFILE },
                             onChangePlanClick = { currentScreen = AppScreen.CHANGE_PLAN },
-                            onCancelClick = { currentScreen = AppScreen.CANCEL_SUBSCRIPTION },
+                            onCancelClick = {
+                                coroutineScope.launch {
+                                    try {
+                                        userSubscription = ChatApiClient.cancelSubscription(
+                                            if (currentEmail.isNotEmpty()) currentEmail else "klebson@email.com"
+                                        )
+                                    } catch (_: Exception) {}
+                                }
+                            },
                             onReactivateClick = {
                                 coroutineScope.launch {
                                     try {
