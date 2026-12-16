@@ -198,7 +198,19 @@ export class AuthService {
       const userRows = await this.safeJson(userRes);
       const existingUser = Array.isArray(userRows) && userRows.length > 0 ? userRows[0] : null;
 
+      const currentProviders = Array.isArray(existingUser?.providers) ? existingUser.providers : ['email'];
+      if (!currentProviders.includes('email')) {
+        currentProviders.push('email');
+      }
+
       if (existingUser) {
+        await fetch(`${url}/rest/v1/users?email=eq.${encodeURIComponent(email)}`, {
+          method: 'PATCH',
+          headers: adminHeaders,
+          body: JSON.stringify({ providers: currentProviders }),
+        }).catch(() => {});
+        existingUser.providers = currentProviders;
+
         return {
           success: true,
           user: existingUser,
@@ -583,12 +595,17 @@ export class AuthService {
 
       const finalBirthDate = existingUser?.birth_date || birthDate || null;
       const finalAvatarUrl = realAvatarUrl || existingUser?.avatar_url || null;
+      const finalProviders = Array.isArray(existingUser?.providers) ? existingUser.providers : ['google'];
+      if (!finalProviders.includes('google')) {
+        finalProviders.push('google');
+      }
 
       const userPayload: any = {
         email: realEmail,
         name: finalName,
         avatar_url: finalAvatarUrl,
         birth_date: finalBirthDate,
+        providers: finalProviders,
       };
 
       const upsertRes = await fetch(`${url}/rest/v1/users?on_conflict=email`, {
