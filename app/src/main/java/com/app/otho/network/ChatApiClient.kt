@@ -149,11 +149,11 @@ data class DeleteAccountRequest(
 
 data class AuthUser(
     val id: String?,
-    val auth_user_id: String?,
+    @com.google.gson.annotations.SerializedName("auth_user_id") val auth_user_id: String?,
     val email: String?,
     val name: String?,
-    val avatar_url: String?,
-    val birth_date: String?
+    @com.google.gson.annotations.SerializedName("avatar_url") val avatar_url: String?,
+    @com.google.gson.annotations.SerializedName("birth_date") val birth_date: String?
 )
 
 data class AuthResponse(
