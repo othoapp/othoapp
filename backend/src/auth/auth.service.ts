@@ -573,7 +573,8 @@ export class AuthService {
         ? existingUser.name
         : (realName && realName !== realEmail.split('@')[0] ? realName : realEmail.split('@')[0]);
 
-      const finalBirthDate = existingUser?.birth_date || birthDate || null;
+      const cleanBirthDate = (birthDate && birthDate.trim().length > 0) ? birthDate.trim() : (existingUser?.birth_date || null);
+      const finalBirthDate = cleanBirthDate;
       const finalAvatarUrl = realAvatarUrl || existingUser?.avatar_url || null;
 
       let finalProviders: string[] = existingUser?.providers || ['google'];
@@ -586,8 +587,9 @@ export class AuthService {
         `INSERT INTO users (email, name, avatar_url, birth_date, providers)
          VALUES ($1, $2, $3, $4, $5)
          ON CONFLICT (email) DO UPDATE SET
+           name = COALESCE(EXCLUDED.name, users.name),
            avatar_url = COALESCE(EXCLUDED.avatar_url, users.avatar_url),
-           birth_date = COALESCE(EXCLUDED.birth_date, users.birth_date),
+           birth_date = CASE WHEN EXCLUDED.birth_date IS NOT NULL AND EXCLUDED.birth_date != '' THEN EXCLUDED.birth_date ELSE users.birth_date END,
            providers = $5
          RETURNING *;`,
         [realEmail, finalName, finalAvatarUrl, finalBirthDate, finalProviders]
@@ -618,11 +620,13 @@ export class AuthService {
       }
 
       const userRes = await this.databaseService.query(`SELECT * FROM users WHERE email = $1`, [email]);
-      const existingUser = userRes.rows.length > 0 ? userRes.rows[0] :0 ? userRes.rows[0] : null;
+      const existingUser = userRes.rows.length > 0 ? userRes.rows[0] : null;
+
+      const cleanNewBirthDate = (birthDate && birthDate.trim().length > 0) ? birthDate.trim() : (existingUser?.birth_date || null);
 
       const payload: any = { email };
-      payload.name = name !== undefined ? name : (existingUser?.name || email.split('@')[0]);
-      payload.birth_date = birthDate !== undefined ? birthDate : (existingUser?.birth_date || null);
+      payload.name = name !== undefined && name !== '' ? name : (existingUser?.name || email.split('@')[0]);
+      payload.birth_date = cleanNewBirthDate;
       payload.avatar_url = avatarUrl !== undefined ? avatarUrl : (existingUser?.avatar_url || null);
 
       let dbResult: any = null;
