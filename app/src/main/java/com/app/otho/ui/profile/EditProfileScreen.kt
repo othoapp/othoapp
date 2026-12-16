@@ -43,9 +43,9 @@ fun EditProfileScreen(
     onBackClick: () -> Unit = {},
     onSaveClick: (String, String, Uri?) -> Unit = { _, _, _ -> }
 ) {
-    var name by remember { mutableStateOf(initialName) }
-    val email by remember { mutableStateOf(initialEmail) }
-    val birthDate by remember { mutableStateOf(initialBirthDate) }
+    var name by remember(initialName) { mutableStateOf(initialName) }
+    val email by remember(initialEmail) { mutableStateOf(initialEmail) }
+    val birthDate by remember(initialBirthDate) { mutableStateOf(initialBirthDate) }
     var profileImageUri by remember { mutableStateOf<Uri?>(null) }
     val strings = remember(currentLanguage) { AppStrings(currentLanguage) }
 
