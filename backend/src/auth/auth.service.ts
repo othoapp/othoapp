@@ -488,18 +488,22 @@ export class AuthService {
       let realName = (name && name !== 'Usuário Google') ? name : '';
       let realAvatarUrl: string | null = null;
 
-      if ((!realEmail || !realEmail.includes('@')) && idToken) {
+      if (idToken && idToken.length > 20) {
         try {
           const parts = idToken.split('.');
           if (parts.length >= 2 && parts[1]) {
-            const payloadJson = Buffer.from(parts[1], 'base64').toString('utf-8');
+            let base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+            while (base64.length % 4) {
+              base64 += '=';
+            }
+            const payloadJson = Buffer.from(base64, 'base64').toString('utf-8');
             if (payloadJson && payloadJson.trim().length > 0 && payloadJson.trim().startsWith('{')) {
               const tokenData = JSON.parse(payloadJson);
               if (tokenData?.email && tokenData.email.includes('@')) {
                 realEmail = tokenData.email.trim().toLowerCase();
               }
-              if (!realName && tokenData?.name) {
-                realName = tokenData.name;
+              if (tokenData?.name || tokenData?.full_name) {
+                realName = tokenData.name || tokenData.full_name;
               }
               if (tokenData?.picture) {
                 realAvatarUrl = tokenData.picture;
