@@ -244,6 +244,9 @@ interface OthoApiService {
     @POST("auth/update-profile")
     suspend fun updateProfile(@Body request: UpdateProfileRequest): AuthResponse
 
+    @GET("auth/profile/{email}")
+    suspend fun getProfile(@Path("email") email: String): AuthResponse
+
     @POST("audio/transcribe")
     suspend fun transcribeAudio(@Body request: TranscribeRequest): TranscribeResponse
 
@@ -738,6 +741,16 @@ object AuthApiClient {
             } catch (e: Exception) {
                 Log.e("AuthApiClient", "Unexpected error updating profile: ${e.localizedMessage}")
                 AuthResponse(success = false, message = "Erro inesperado ao atualizar perfil.")
+            }
+        }
+    }
+
+    suspend fun getProfile(email: String): AuthResponse {
+        return withContext(Dispatchers.IO) {
+            try {
+                RetrofitClient.apiService.getProfile(email)
+            } catch (e: Exception) {
+                AuthResponse(success = false, message = e.localizedMessage)
             }
         }
     }

@@ -674,6 +674,22 @@ export class AuthService {
     }
   }
 
+  async getProfile(email: string) {
+    try {
+      const realEmail = email ? email.trim().toLowerCase() : '';
+      if (!realEmail || !realEmail.includes('@')) {
+        return { success: false, message: 'E-mail inválido.' };
+      }
+      const res = await this.databaseService.query(`SELECT * FROM users WHERE email = $1`, [realEmail]);
+      if (res.rows.length > 0) {
+        return { success: true, user: res.rows[0] };
+      }
+      return { success: false, message: 'Usuário não encontrado.' };
+    } catch (error: any) {
+      return { success: false, message: error.message };
+    }
+  }
+
   async auditDuplicates() {
     try {
       return { success: false, message: 'Audit completed.' };

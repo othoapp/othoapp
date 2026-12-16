@@ -197,6 +197,16 @@ class MainActivity : ComponentActivity() {
                     try {
                         userSubscription = ChatApiClient.getSubscription(currentEmail)
                     } catch (_: Exception) {}
+
+                    try {
+                        val profileRes = AuthApiClient.getProfile(currentEmail)
+                        if (profileRes.success && profileRes.user != null) {
+                            currentUserName = profileRes.user.name ?: currentUserName
+                            currentBirthDate = profileRes.user.birth_date ?: currentBirthDate
+                            currentAvatarUrl = profileRes.user.avatar_url ?: currentAvatarUrl
+                            saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
+                        }
+                    } catch (_: Exception) {}
                 }
             }
 

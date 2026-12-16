@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Body, HttpCode, HttpStatus, Logger } from '@nestjs/common';
+import { Controller, Post, Get, Body, Param, HttpCode, HttpStatus, Logger } from '@nestjs/common';
 import { AuthService } from './auth.service';
 
 @Controller('auth')
@@ -66,6 +66,12 @@ export class AuthController {
     @Body('avatarUrl') avatarUrl?: string
   ) {
     return await this.authService.updateProfile(email, name, birthDate, avatarUrl);
+  }
+
+  @Get('profile/:email')
+  @HttpCode(HttpStatus.OK)
+  async getProfile(@Param('email') email: string) {
+    return await this.authService.getProfile(email);
   }
 
   @Post('recover')
