@@ -243,19 +243,27 @@ fun EditProfileField(
                     color = subTextColor
                 )
                 Spacer(modifier = Modifier.height(2.dp))
-                BasicTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    enabled = enabled,
-                    textStyle = TextStyle(
+                if (enabled) {
+                    BasicTextField(
+                        value = value,
+                        onValueChange = onValueChange,
+                        textStyle = TextStyle(
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = textColor
+                        ),
+                        cursorBrush = SolidColor(textColor),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    Text(
+                        text = value,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Medium,
                         color = textColor
-                    ),
-                    cursorBrush = SolidColor(textColor),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                    )
+                }
             }
         }
     }
