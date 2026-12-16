@@ -162,20 +162,43 @@ export class AuthService {
           if (!providers.includes('email')) {
             providers.push('email');
           }
-          await fetch(`${url}/auth/v1/admin/users/${authUser.id}`, {
+          const putRes = await fetch(`${url}/auth/v1/admin/users/${authUser.id}`, {
             method: 'PUT',
             headers: adminHeaders,
             body: JSON.stringify({
               email_confirm: true,
               app_metadata: {
                 ...authUser.app_metadata,
+                provider: 'email',
                 providers: providers,
               },
             }),
           });
+          if (!putRes.ok) {
+            const errTxt = await putRes.text();
+            this.logger.error(`Falha ao atualizar Supabase Auth providers para ${email}: status ${putRes.status} - ${errTxt}`);
+          } else {
+            this.logger.log(`Supabase Auth providers atualizados com sucesso para ${email}: ${providers.join(', ')}`);
+          }
+        } else {
+          const createRes = await fetch(`${url}/auth/v1/admin/users`, {
+            method: 'POST',
+            headers: adminHeaders,
+            body: JSON.stringify({
+              email: email.trim().toLowerCase(),
+              email_confirm: true,
+              app_metadata: { provider: 'email', providers: ['email'] },
+            }),
+          });
+          if (!createRes.ok) {
+            const errTxt = await createRes.text();
+            this.logger.error(`Falha ao criar usuário no Supabase Auth para ${email}: status ${createRes.status} - ${errTxt}`);
+          } else {
+            this.logger.log(`Usuário criado com sucesso no Supabase Auth para ${email} com provedor email`);
+          }
         }
       } catch (err: any) {
-        this.logger.warn(`Aviso ao atualizar providers de e-mail no Auth: ${err.message}`);
+        this.logger.error(`Erro ao atualizar providers de e-mail no Auth: ${err.message}`);
       }
 
       const userRes = await this.databaseService.query(`SELECT * FROM users WHERE email = $1`, [email]);
