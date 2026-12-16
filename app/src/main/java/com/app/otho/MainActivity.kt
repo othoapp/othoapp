@@ -474,39 +474,7 @@ class MainActivity : ComponentActivity() {
                     AppScreen.AUTH_CONFIRM_EMAIL -> {
                         ConfirmEmailScreen(
                             email = currentEmail,
-                            onBackClick = { currentScreen = AppScreen.AUTH_ENTER_EMAIL },
-                            onVerifyClick = { code ->
-                                coroutineScope.launch {
-                                    try {
-                                        val verifyRes = AuthApiClient.verifyOtp(currentEmail, code)
-                                        withContext(Dispatchers.Main) {
-                                            if (verifyRes.success) {
-                                                if (verifyRes.user != null) {
-                                                    currentUserName = verifyRes.user.name ?: currentEmail.substringBefore("@")
-                                                    currentBirthDate = verifyRes.user.birth_date ?: ""
-                                                    currentAvatarUrl = verifyRes.user.avatar_url ?: ""
-                                                    currentUserToken = verifyRes.token ?: ""
-                                                    saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
-                                                    startNewChatSession()
-                                                    if (currentBirthDate.isBlank()) {
-                                                        currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
-                                                    } else {
-                                                        currentScreen = AppScreen.HOME
-                                                    }
-                                                } else {
-                                                    currentScreen = AppScreen.AUTH_CREATE_ACCOUNT
-                                                }
-                                            } else {
-                                                Toast.makeText(this@MainActivity, verifyRes.message ?: "Código incorreto ou expirado.", Toast.LENGTH_SHORT).show()
-                                            }
-                                        }
-                                    } catch (e: Exception) {
-                                        withContext(Dispatchers.Main) {
-                                            Toast.makeText(this@MainActivity, "Erro de conexão ao verificar código.", Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
-                                }
-                            }
+                            onBackClick = { currentScreen = AppScreen.AUTH_ENTER_EMAIL }
                         )
                     }
                     AppScreen.AUTH_ENTER_PASSWORD -> {
