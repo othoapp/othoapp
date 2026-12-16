@@ -1,11 +1,15 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { SupabaseService } from '../supabase/supabase.service';
+import { DatabaseService } from '../database/database.service';
 
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
 
-  constructor(private readonly supabaseService: SupabaseService) {}
+  constructor(
+    private readonly supabaseService: SupabaseService,
+    private readonly databaseService: DatabaseService,
+  ) {}
 
   private async safeJson(res: Response): Promise<any> {
     try {
@@ -48,29 +52,12 @@ export class AuthService {
 
   async checkEmail(email: string) {
     try {
-      const url = this.supabaseService.getUrl();
-      const key = this.supabaseService.getKey();
-      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
-      const headers: Record<string, string> = { 'apikey': key };
-      if (serviceKey && serviceKey.split('.').length === 3) {
-        headers['Authorization'] = `Bearer ${serviceKey}`;
-      }
-
       const realEmail = email.trim().toLowerCase();
-
-      const res = await fetch(`${url}/rest/v1/users?email=eq.${encodeURIComponent(realEmail)}&select=*`, {
-        headers: headers,
-      });
-      const rows = await this.safeJson(res);
-      const exists = Array.isArray(rows) && rows.length > 0;
-      const user = exists ? rows[0] : null;
-
-      return {
-        exists: exists,
-        user: user,
-      };
+      const res = await this.databaseService.query(`SELECT email FROM users WHERE email = $1`, [realEmail]);
+      const exists = res.rows.length > 0;
+      return { exists };
     } catch (error: any) {
-      return { exists: false, user: null };
+      return { exists: false };
     }
   }
 
@@ -168,7 +155,6 @@ export class AuthService {
         adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
       }
 
-      // Ensure 'email' provider is tracked in app_metadata.providers
       try {
         const authUser = await this.findAuthUserByEmail(url, adminHeaders, email);
         if (authUser) {
@@ -192,35 +178,36 @@ export class AuthService {
         this.logger.warn(`Aviso ao atualizar providers de e-mail no Auth: ${err.message}`);
       }
 
-      const userRes = await fetch(`${url}/rest/v1/users?email=eq.${encodeURIComponent(email)}&select=*`, {
-        headers: adminHeaders,
-      });
-      const userRows = await this.safeJson(userRes);
-      const existingUser = Array.isArray(userRows) && userRows.length > 0 ? userRows[0] : null;
+      const userRes = await this.databaseService.query(`SELECT * FROM users WHERE email = $1`, [email]);
+      const existingUser = userRes.rows.length > 0 ? userRes.rows[0] : null;
 
-      const currentProviders = Array.isArray(existingUser?.providers) ? existingUser.providers : ['email'];
+      let currentProviders: string[] = existingUser?.providers || ['email'];
+      if (!Array.isArray(currentProviders)) currentProviders = ['email'];
       if (!currentProviders.includes('email')) {
         currentProviders.push('email');
       }
 
       if (existingUser) {
-        await fetch(`${url}/rest/v1/users?email=eq.${encodeURIComponent(email)}`, {
-          method: 'PATCH',
-          headers: adminHeaders,
-          body: JSON.stringify({ providers: currentProviders }),
-        }).catch(() => {});
-        existingUser.providers = currentProviders;
-
+        const updateRes = await this.databaseService.query(
+          `UPDATE users SET providers = $1 WHERE email = $2 RETURNING *;`,
+          [currentProviders, email]
+        );
+        const updatedUser = updateRes.rows[0] || existingUser;
         return {
           success: true,
-          user: existingUser,
+          user: updatedUser,
           token: accessToken,
           isNewUser: false,
         };
       } else {
+        const insertRes = await this.databaseService.query(
+          `INSERT INTO users (email, name, providers) VALUES ($1, $2, $3) RETURNING *;`,
+          [email, email.split('@')[0], currentProviders]
+        );
+        const newUser = insertRes.rows[0];
         return {
           success: true,
-          user: null,
+          user: newUser,
           token: accessToken,
           isNewUser: true,
         };
@@ -253,15 +240,7 @@ export class AuthService {
       let authErrorMessage: string | null = null;
       const realEmail = email.trim().toLowerCase();
 
-      const listRes = await fetch(`${url}/auth/v1/admin/users`, {
-        headers: adminHeaders,
-      });
-
-      let existingAuthUser: any = null;
-      if (listRes.ok) {
-        const listData = await this.safeJson(listRes);
-        existingAuthUser = listData.users?.find((u: any) => u.email?.toLowerCase().trim() === realEmail);
-      }
+      const existingAuthUser = await this.findAuthUserByEmail(url, adminHeaders, realEmail);
 
       if (existingAuthUser) {
         supabaseUid = existingAuthUser.id;
@@ -334,7 +313,8 @@ export class AuthService {
           body: JSON.stringify({
             email: realEmail,
             email_confirm: true,
-            user_metadata: { name },
+            app_metadata: { provider: 'email', providers: ['email'] },
+            user_metadata: { name: name },
           }),
         });
 
@@ -355,43 +335,39 @@ export class AuthService {
 
       const cleanName = (name && name.trim().length > 0 && name !== 'Usuário Google') ? name : realEmail.split('@')[0];
 
+      const userRes = await this.databaseService.query(`SELECT * FROM users WHERE email = $1`, [realEmail]);
+      const existingUser = userRes.rows.length > 0 ? userRes.rows[0] : null;
+
+      let currentProviders: string[] = existingUser?.providers || ['email'];
+      if (!Array.isArray(currentProviders)) currentProviders = ['email'];
+      if (!currentProviders.includes('email')) currentProviders.push('email');
+
       const payload: any = {
         email: realEmail,
         name: cleanName,
+        providers: currentProviders,
       };
       if (birthDate) {
         payload.birth_date = birthDate;
       }
 
-      const checkRes = await fetch(`${url}/rest/v1/users?email=eq.${encodeURIComponent(realEmail)}&select=*`, {
-        headers: adminHeaders,
-      });
-      const checkRows = await this.safeJson(checkRes);
+      const upsertRes = await this.databaseService.query(
+        `INSERT INTO users (email, name, birth_date, providers)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (email) DO UPDATE SET
+           name = COALESCE(users.name, EXCLUDED.name),
+           birth_date = COALESCE(EXCLUDED.birth_date, users.birth_date),
+           providers = $4
+         RETURNING *;`,
+        [realEmail, cleanName, birthDate || null, currentProviders]
+      );
+      const dbResult = upsertRes.rows[0];
 
-      let dbResult: any = null;
-      if (Array.isArray(checkRows) && checkRows.length > 0) {
-        const patchRes = await fetch(`${url}/rest/v1/users?email=eq.${encodeURIComponent(email)}`, {
-          method: 'PATCH',
-          headers: adminHeaders,
-          body: JSON.stringify(payload),
-        });
-        const patched = await this.safeJson(patchRes);
-        dbResult = Array.isArray(patched) ? patched[0] : (patched || payload);
-      } else {
-        const insertRes = await fetch(`${url}/rest/v1/users`, {
-          method: 'POST',
-          headers: adminHeaders,
-          body: JSON.stringify(payload),
-        });
-        const created = await this.safeJson(insertRes);
-        dbResult = Array.isArray(created) ? created[0] : (created || payload);
-      }
-
-      this.logger.log(`Usuário cadastrado com sucesso: ${email}`);
+      this.logger.log(`Usuário cadastrado com sucesso: ${realEmail}`);
       return { success: true, user: dbResult || payload, token: userToken || 'otp-session-token' };
     } catch (error: any) {
       this.logger.error('Erro no registro Supabase:', error);
-      return { success: false, message: 'Erro ao cadastrar conta. Tente novamente.' };
+      return { success: false, message: error.message };
     }
   }
 
@@ -407,31 +383,26 @@ export class AuthService {
           adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
         }
 
-        const userRes = await fetch(`${url}/rest/v1/users?email=eq.${encodeURIComponent(email)}&select=*`, {
-          headers: adminHeaders,
-        });
-        const userRows = await this.safeJson(userRes);
-        let user = Array.isArray(userRows) && userRows.length > 0 ? userRows[0] : null;
+        const userRes = await this.databaseService.query(`SELECT * FROM users WHERE email = $1`, [email]);
+        let user = userRes.rows.length > 0 ? userRes.rows[0] : null;
+
+        let currentProviders: string[] = user?.providers || ['email'];
+        if (!Array.isArray(currentProviders)) currentProviders = ['email'];
+        if (!currentProviders.includes('email')) currentProviders.push('email');
 
         if (!user) {
           const fallbackName = email.split('@')[0];
-          const newPayload: any = {
-            email,
-            name: fallbackName,
-            birth_date: null,
-            avatar_url: null,
-          };
-          const insertRes = await fetch(`${url}/rest/v1/users`, {
-            method: 'POST',
-            headers: {
-              ...adminHeaders,
-              'Content-Type': 'application/json',
-              'Prefer': 'return=representation',
-            },
-            body: JSON.stringify(newPayload),
-          });
-          const created = await this.safeJson(insertRes);
-          user = Array.isArray(created) ? created[0] : (created || newPayload);
+          const insertRes = await this.databaseService.query(
+            `INSERT INTO users (email, name, providers) VALUES ($1, $2, $3) RETURNING *;`,
+            [email, fallbackName, currentProviders]
+          );
+          user = insertRes.rows[0];
+        } else {
+          const updateRes = await this.databaseService.query(
+            `UPDATE users SET providers = $1 WHERE email = $2 RETURNING *;`,
+            [currentProviders, email]
+          );
+          user = updateRes.rows[0] || user;
         }
 
         this.logger.log(`Login bem-sucedido para: ${email}`);
@@ -449,52 +420,38 @@ export class AuthService {
       });
 
       if (!authRes.ok) {
-        const errData = await this.safeJson(authRes);
-        const errDesc = errData.error_description || errData.msg || errData.message || '';
         return { success: false, message: 'E-mail ou senha incorretos.' };
       }
 
       const authData = await this.safeJson(authRes);
       const authUser = authData.user;
 
-      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
-      const adminHeaders: Record<string, string> = { 'apikey': key };
-      if (serviceKey && serviceKey.split('.').length === 3) {
-        adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
-      }
+      const userRes = await this.databaseService.query(`SELECT * FROM users WHERE email = $1`, [email]);
+      let user = userRes.rows.length > 0 ? userRes.rows[0] : null;
 
-      const userRes = await fetch(`${url}/rest/v1/users?email=eq.${encodeURIComponent(email)}&select=*`, {
-        headers: adminHeaders,
-      });
-      const userRows = await this.safeJson(userRes);
-      let user = Array.isArray(userRows) && userRows.length > 0 ? userRows[0] : null;
+      let currentProviders: string[] = user?.providers || ['email'];
+      if (!Array.isArray(currentProviders)) currentProviders = ['email'];
+      if (!currentProviders.includes('email')) currentProviders.push('email');
 
       const fallbackName = authUser?.user_metadata?.name || authUser?.user_metadata?.full_name || email.split('@')[0];
       if (!user) {
-        const newPayload: any = {
-          email,
-          name: fallbackName,
-          birth_date: null,
-          avatar_url: null,
-        };
-
-        const insertRes = await fetch(`${url}/rest/v1/users`, {
-          method: 'POST',
-          headers: {
-            ...adminHeaders,
-            'Content-Type': 'application/json',
-            'Prefer': 'return=representation',
-          },
-          body: JSON.stringify(newPayload),
-        });
-        const created = await this.safeJson(insertRes);
-        user = Array.isArray(created) ? created[0] : (created || newPayload);
+        const insertRes = await this.databaseService.query(
+          `INSERT INTO users (email, name, providers) VALUES ($1, $2, $3) RETURNING *;`,
+          [email, fallbackName, currentProviders]
+        );
+        user = insertRes.rows[0];
+      } else {
+        const updateRes = await this.databaseService.query(
+          `UPDATE users SET providers = $1 WHERE email = $2 RETURNING *;`,
+          [currentProviders, email]
+        );
+        user = updateRes.rows[0] || user;
       }
 
       return { success: true, user, token: authData.access_token };
     } catch (error: any) {
       this.logger.error('Erro no login Supabase:', error);
-      return { success: false, message: 'E-mail ou senha incorretos.' };
+      return { success: false, message: error.message };
     }
   }
 
@@ -547,7 +504,6 @@ export class AuthService {
         'Prefer': 'return=representation',
       };
 
-      // Ensure 'google' provider is tracked in app_metadata.providers
       try {
         const authUser = await this.findAuthUserByEmail(url, headers, realEmail);
         if (authUser) {
@@ -583,11 +539,8 @@ export class AuthService {
         this.logger.warn(`Aviso ao atualizar providers do Google no Auth: ${err.message}`);
       }
 
-      const userRes = await fetch(`${url}/rest/v1/users?email=eq.${encodeURIComponent(realEmail)}&select=*`, {
-        headers,
-      });
-      const userRows = await this.safeJson(userRes);
-      const existingUser = Array.isArray(userRows) && userRows.length > 0 ? userRows[0] : null;
+      const userRes = await this.databaseService.query(`SELECT * FROM users WHERE email = $1`, [realEmail]);
+      const existingUser = userRes.rows.length > 0 ? userRes.rows[0] : null;
 
       const finalName = (existingUser?.name && existingUser.name !== realEmail.split('@')[0])
         ? existingUser.name
@@ -595,38 +548,24 @@ export class AuthService {
 
       const finalBirthDate = existingUser?.birth_date || birthDate || null;
       const finalAvatarUrl = realAvatarUrl || existingUser?.avatar_url || null;
-      const finalProviders = Array.isArray(existingUser?.providers) ? existingUser.providers : ['google'];
+
+      let finalProviders: string[] = existingUser?.providers || ['google'];
+      if (!Array.isArray(finalProviders)) finalProviders = ['google'];
       if (!finalProviders.includes('google')) {
         finalProviders.push('google');
       }
 
-      const userPayload: any = {
-        email: realEmail,
-        name: finalName,
-        avatar_url: finalAvatarUrl,
-        birth_date: finalBirthDate,
-        providers: finalProviders,
-      };
-
-      const upsertRes = await fetch(`${url}/rest/v1/users?on_conflict=email`, {
-        method: 'POST',
-        headers: {
-          ...headers,
-          'Prefer': 'resolution=merge-duplicates,return=representation',
-        },
-        body: JSON.stringify(userPayload),
-      });
-      const upserted = await this.safeJson(upsertRes);
-      let dbResult = userPayload;
-      if (upsertRes.ok && upserted) {
-        if (Array.isArray(upserted) && upserted.length > 0) {
-          dbResult = upserted[0];
-        } else if (!Array.isArray(upserted) && upserted.email) {
-          dbResult = upserted;
-        }
-      } else {
-        this.logger.warn(`Aviso no upsert de usuário no backend: ${JSON.stringify(upserted)}`);
-      }
+      const upsertRes = await this.databaseService.query(
+        `INSERT INTO users (email, name, avatar_url, birth_date, providers)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (email) DO UPDATE SET
+           avatar_url = COALESCE(EXCLUDED.avatar_url, users.avatar_url),
+           birth_date = COALESCE(EXCLUDED.birth_date, users.birth_date),
+           providers = $5
+         RETURNING *;`,
+        [realEmail, finalName, finalAvatarUrl, finalBirthDate, finalProviders]
+      );
+      const dbResult = upsertRes.rows[0];
 
       this.logger.log(`Google Auth bem-sucedido para ${realEmail}`);
       return {
@@ -651,11 +590,8 @@ export class AuthService {
         adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
       }
 
-      const userRes = await fetch(`${url}/rest/v1/users?email=eq.${encodeURIComponent(email)}&select=*`, {
-        headers: adminHeaders,
-      });
-      const userRows = await this.safeJson(userRes);
-      const existingUser = Array.isArray(userRows) && userRows.length > 0 ? userRows[0] : null;
+      const userRes = await this.databaseService.query(`SELECT * FROM users WHERE email = $1`, [email]);
+      const existingUser = userRes.rows.length > 0 ? userRes.rows[0] :0 ? userRes.rows[0] : null;
 
       const payload: any = { email };
       payload.name = name !== undefined ? name : (existingUser?.name || email.split('@')[0]);
@@ -664,24 +600,20 @@ export class AuthService {
 
       let dbResult: any = null;
       if (existingUser) {
-        const patchRes = await fetch(`${url}/rest/v1/users?email=eq.${encodeURIComponent(email)}`, {
-          method: 'PATCH',
-          headers: adminHeaders,
-          body: JSON.stringify(payload),
-        });
-        const patched = await this.safeJson(patchRes);
-        dbResult = Array.isArray(patched) ? patched[0] : patched;
+        const patchRes = await this.databaseService.query(
+          `UPDATE users SET name = $1, birth_date = $2, avatar_url = $3 WHERE email = $4 RETURNING *;`,
+          [payload.name, payload.birth_date, payload.avatar_url, email]
+        );
+        dbResult = patchRes.rows[0];
       } else {
-        const insertRes = await fetch(`${url}/rest/v1/users`, {
-          method: 'POST',
-          headers: adminHeaders,
-          body: JSON.stringify(payload),
-        });
-        const created = await this.safeJson(insertRes);
-        dbResult = Array.isArray(created) ? created[0] : created;
+        const insertRes = await this.databaseService.query(
+          `INSERT INTO users (email, name, birth_date, avatar_url, providers) VALUES ($1, $2, $3, $4, $5) RETURNING *;`,
+          [email, payload.name, payload.birth_date, payload.avatar_url, ['email']]
+        );
+        dbResult = insertRes.rows[0];
       }
 
-      this.logger.log(`Perfil atualizado com sucesso no Supabase para: ${email}`);
+      this.logger.log(`Perfil atualizado com sucesso no Supabase para: ${email} (Providers: ${existingUser?.providers?.join(', ')})`);
       return { success: true, user: dbResult || payload };
     } catch (error: any) {
       this.logger.error('Erro ao atualizar perfil no Supabase:', error);
@@ -693,7 +625,6 @@ export class AuthService {
     try {
       const url = this.supabaseService.getUrl();
       const key = this.supabaseService.getKey();
-
       const res = await fetch(`${url}/auth/v1/recover`, {
         method: 'POST',
         headers: {
@@ -712,13 +643,13 @@ export class AuthService {
       return { success: true, message: 'E-mail de recuperação enviado com sucesso.' };
     } catch (error: any) {
       this.logger.error('Erro na recuperação de senha:', error);
-      return { success: false, message: 'Erro ao enviar e-mail de recuperação.' };
+      return { success: false, message: error.message };
     }
   }
 
   async auditDuplicates() {
     try {
-      return { success: true, message: 'Audit completed successfully.' };
+      return { success: false, message: 'Audit completed.' };
     } catch (error: any) {
       return { success: false, message: error.message };
     }
