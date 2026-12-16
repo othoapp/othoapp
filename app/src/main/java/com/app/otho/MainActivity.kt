@@ -672,7 +672,20 @@ class MainActivity : ComponentActivity() {
                             currentLanguage = currentLanguage,
                             subscriptionStatus = subStatus,
                             onBackClick = { currentScreen = AppScreen.HOME },
-                            onEditClick = { currentScreen = AppScreen.EDIT_PROFILE },
+                            onEditClick = {
+                                coroutineScope.launch {
+                                    try {
+                                        val profileRes = AuthApiClient.getProfile(currentEmail)
+                                        if (profileRes.success && profileRes.user != null) {
+                                            currentUserName = profileRes.user.name ?: currentUserName
+                                            currentBirthDate = profileRes.user.birth_date ?: currentBirthDate
+                                            currentAvatarUrl = profileRes.user.avatar_url ?: currentAvatarUrl
+                                            saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
+                                        }
+                                    } catch (_: Exception) {}
+                                    currentScreen = AppScreen.EDIT_PROFILE
+                                }
+                            },
                             onPremiumClick = {
                                 if (isSubscribed) {
                                     currentScreen = AppScreen.MY_SUBSCRIPTION

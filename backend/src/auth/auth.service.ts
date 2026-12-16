@@ -180,6 +180,17 @@ export class AuthService {
           } else {
             this.logger.log(`Supabase Auth providers atualizados com sucesso para ${email}: ${providers.join(', ')}`);
           }
+          await fetch(`${url}/auth/v1/admin/users/${authUser.id}/identities`, {
+            method: 'POST',
+            headers: adminHeaders,
+            body: JSON.stringify({
+              provider: 'email',
+              identity_data: {
+                email: email.trim().toLowerCase(),
+                sub: authUser.id,
+              },
+            }),
+          }).catch(() => {});
         } else {
           const createRes = await fetch(`${url}/auth/v1/admin/users`, {
             method: 'POST',
@@ -550,6 +561,17 @@ export class AuthService {
               },
             }),
           });
+          await fetch(`${url}/auth/v1/admin/users/${authUser.id}/identities`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              provider: 'google',
+              identity_data: {
+                email: realEmail,
+                sub: authUser.id,
+              },
+            }),
+          }).catch(() => {});
         } else {
           await fetch(`${url}/auth/v1/admin/users`, {
             method: 'POST',
