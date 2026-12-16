@@ -151,7 +151,7 @@ export class AuthService {
       }
 
       const adminHeaders: Record<string, string> = { 'apikey': key };
-      if (serviceKey && serviceKey.split('.').length === 3) {
+      if (serviceKey && serviceKey.trim().length > 5) {
         adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
       }
 
@@ -252,7 +252,7 @@ export class AuthService {
         'Content-Type': 'application/json',
         'Prefer': 'return=representation',
       };
-      if (serviceKey && serviceKey.split('.').length === 3) {
+      if (serviceKey && serviceKey.trim().length > 5) {
         adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
       } else {
         adminHeaders['Authorization'] = `Bearer ${key}`;
@@ -402,7 +402,7 @@ export class AuthService {
       if (!password) {
         const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
         const adminHeaders: Record<string, string> = { 'apikey': key };
-        if (serviceKey && serviceKey.split('.').length === 3) {
+        if (serviceKey && serviceKey.trim().length > 5) {
           adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
         }
 
@@ -609,7 +609,7 @@ export class AuthService {
       const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
 
       const adminHeaders: Record<string, string> = { 'apikey': key, 'Content-Type': 'application/json', 'Prefer': 'return=representation' };
-      if (serviceKey && serviceKey.split('.').length === 3) {
+      if (serviceKey && serviceKey.trim().length > 5) {
         adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
       }
 
