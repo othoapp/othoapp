@@ -675,6 +675,19 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     AppScreen.PROFILE -> {
+                        androidx.compose.runtime.LaunchedEffect(currentEmail) {
+                            if (currentEmail.isNotEmpty()) {
+                                try {
+                                    val profileRes = AuthApiClient.getProfile(currentEmail)
+                                    if (profileRes.success && profileRes.user != null) {
+                                        currentUserName = profileRes.user.name.takeIf { !it.isNullOrBlank() } ?: currentUserName
+                                        currentBirthDate = profileRes.user.birth_date.takeIf { !it.isNullOrBlank() } ?: currentBirthDate
+                                        currentAvatarUrl = profileRes.user.avatar_url.takeIf { !it.isNullOrBlank() } ?: currentAvatarUrl
+                                        saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
+                                    }
+                                } catch (_: Exception) {}
+                            }
+                        }
                         val subStatus = userSubscription?.status
                         val isSubscribed = subStatus == "active" || subStatus == "scheduled_cancellation"
                         ProfileScreen(

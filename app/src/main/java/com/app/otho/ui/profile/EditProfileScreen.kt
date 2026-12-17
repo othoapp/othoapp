@@ -258,10 +258,10 @@ fun EditProfileField(
                     )
                 } else {
                     Text(
-                        text = value,
+                        text = if (value.isBlank()) "Carregando..." else value,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Medium,
-                        color = textColor
+                        color = if (value.isBlank()) subTextColor else textColor
                     )
                 }
             }
