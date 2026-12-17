@@ -611,7 +611,7 @@ export class AuthService {
          ON CONFLICT (email) DO UPDATE SET
            name = COALESCE(EXCLUDED.name, users.name),
            avatar_url = COALESCE(EXCLUDED.avatar_url, users.avatar_url),
-           birth_date = CASE WHEN EXCLUDED.birth_date IS NOT NULL AND EXCLUDED.birth_date != '' THEN EXCLUDED.birth_date ELSE users.birth_date END,
+           birth_date = COALESCE(NULLIF(EXCLUDED.birth_date, ''), users.birth_date),
            providers = $5
          RETURNING *;`,
         [realEmail, finalName, finalAvatarUrl, finalBirthDate, finalProviders]
