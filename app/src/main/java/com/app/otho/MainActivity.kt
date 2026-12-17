@@ -433,8 +433,12 @@ class MainActivity : ComponentActivity() {
                                                 currentBirthDate = res.user?.birth_date ?: ""
                                                 currentAvatarUrl = res.user?.avatar_url ?: ""
                                                 saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
-                                                startNewChatSession()
-                                                currentScreen = AppScreen.HOME
+                                                if (currentBirthDate.isBlank()) {
+                                                    currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
+                                                } else {
+                                                    startNewChatSession()
+                                                    currentScreen = AppScreen.HOME
+                                                }
                                             } else {
                                                 Toast.makeText(this@MainActivity, cleanAuthMessage(res.message, "Erro na autenticação Google."), Toast.LENGTH_SHORT).show()
                                             }
