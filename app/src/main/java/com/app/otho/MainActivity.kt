@@ -187,14 +187,14 @@ class MainActivity : ComponentActivity() {
                                             saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
                                             currentScreen = AppScreen.HOME
                                         } else {
-                                            currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
+                                            currentScreen = AppScreen.AUTH_CREATE_ACCOUNT
                                         }
                                     } catch (_: Exception) {
-                                        currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
+                                        currentScreen = AppScreen.AUTH_CREATE_ACCOUNT
                                     }
                                 }
                             } else {
-                                currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
+                                currentScreen = AppScreen.AUTH_CREATE_ACCOUNT
                             }
                         } else {
                             Toast.makeText(this@MainActivity, "Callback de autenticação recebido.", Toast.LENGTH_SHORT).show()
@@ -490,12 +490,17 @@ class MainActivity : ComponentActivity() {
                             onContinueClick = { email ->
                                 currentEmail = email
                                 coroutineScope.launch {
-                                    val otpRes = AuthApiClient.sendOtp(email)
+                                    val checkRes = AuthApiClient.checkEmailDetails(email)
                                     withContext(Dispatchers.Main) {
-                                        if (!otpRes.message.isNullOrBlank()) {
-                                            Toast.makeText(this@MainActivity, otpRes.message, Toast.LENGTH_SHORT).show()
+                                        if (checkRes.exists) {
+                                            currentScreen = AppScreen.AUTH_ENTER_PASSWORD
+                                        } else {
+                                            val otpRes = AuthApiClient.sendOtp(email)
+                                            if (!otpRes.message.isNullOrBlank()) {
+                                                Toast.makeText(this@MainActivity, otpRes.message, Toast.LENGTH_SHORT).show()
+                                            }
+                                            currentScreen = AppScreen.AUTH_CONFIRM_EMAIL
                                         }
-                                        currentScreen = AppScreen.AUTH_CONFIRM_EMAIL
                                     }
                                 }
                             }
