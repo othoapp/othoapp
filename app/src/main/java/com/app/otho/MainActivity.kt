@@ -491,7 +491,8 @@ class MainActivity : ComponentActivity() {
                     AppScreen.AUTH_CONFIRM_EMAIL -> {
                         ConfirmEmailScreen(
                             email = currentEmail,
-                            onBackClick = { currentScreen = AppScreen.AUTH_ENTER_EMAIL }
+                            onBackClick = { currentScreen = AppScreen.AUTH_ENTER_EMAIL },
+                            onContinueClick = { currentScreen = AppScreen.AUTH_CREATE_ACCOUNT }
                         )
                     }
                     AppScreen.AUTH_ENTER_PASSWORD -> {
