@@ -153,7 +153,7 @@ data class AuthUser(
     val email: String?,
     val name: String?,
     @com.google.gson.annotations.SerializedName("avatar_url", alternate = ["avatarUrl"]) val avatar_url: String?,
-    @com.google.gson.annotations.SerializedName("birth_date", alternate = ["birthDate", "birth_Date"]) val birth_date: String?
+    @com.google.gson.annotations.SerializedName("birth_date", alternate = ["birthDate", "birth_Date", "birthdate"]) val birth_date: String?
 )
 
 data class AuthResponse(
