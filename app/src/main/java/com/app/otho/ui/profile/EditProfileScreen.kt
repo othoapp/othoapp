@@ -45,7 +45,7 @@ fun EditProfileScreen(
 ) {
     var name by remember(initialName) { mutableStateOf(initialName) }
     val email by remember(initialEmail) { mutableStateOf(initialEmail) }
-    val birthDate by remember(initialBirthDate) { mutableStateOf(initialBirthDate) }
+    var birthDate by remember(initialBirthDate) { mutableStateOf(initialBirthDate) }
     var profileImageUri by remember { mutableStateOf<Uri?>(null) }
     val strings = remember(currentLanguage) { AppStrings(currentLanguage) }
 
@@ -167,14 +167,14 @@ fun EditProfileScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Input Field 3: Data de nascimento (Strictly fixed / Read-only)
+            // Input Field 3: Data de nascimento (Editable if empty, fixed once set)
             EditProfileField(
                 iconRes = R.drawable.ic_calendar,
                 label = strings.birthDate,
                 value = birthDate,
-                enabled = false,
+                enabled = birthDate.isBlank(),
                 isDarkTheme = isDarkTheme,
-                onValueChange = {}
+                onValueChange = { birthDate = it }
             )
 
             Spacer(modifier = Modifier.height(48.dp))
