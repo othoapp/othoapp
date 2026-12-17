@@ -707,10 +707,20 @@ export class AuthService {
       if (!realEmail || !realEmail.includes('@')) {
         return { success: false, message: 'E-mail inválido.' };
       }
-      const res = await this.databaseService.query(`SELECT * FROM users WHERE LOWER(email) = LOWER($1)`, [realEmail]);
+      let res = await this.databaseService.query(`SELECT * FROM users WHERE LOWER(email) = LOWER($1)`, [realEmail]);
       if (res.rows.length > 0) {
         return { success: true, user: res.rows[0] };
       }
+
+      await this.databaseService.query(
+        `INSERT INTO users (email, name, providers) VALUES ($1, $2, $3) ON CONFLICT (email) DO NOTHING;`,
+        [realEmail, realEmail.split('@')[0], ['email']]
+      );
+      res = await this.databaseService.query(`SELECT * FROM users WHERE LOWER(email) = LOWER($1)`, [realEmail]);
+      if (res.rows.length > 0) {
+        return { success: true, user: res.rows[0] };
+      }
+
       return { success: false, message: 'Usuário não encontrado.' };
     } catch (error: any) {
       return { success: false, message: error.message };
