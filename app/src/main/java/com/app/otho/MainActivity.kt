@@ -443,27 +443,7 @@ class MainActivity : ComponentActivity() {
                                     currentEmail = email
                                     currentUserName = name
                                     currentGoogleIdToken = idToken
-                                    coroutineScope.launch {
-                                        try {
-                                            val res = AuthApiClient.googleAuth(email, name, idToken, null)
-                                            if (res.success) {
-                                                currentUserName = res.user?.name ?: name
-                                                currentBirthDate = res.user?.birth_date ?: ""
-                                                currentAvatarUrl = res.user?.avatar_url ?: ""
-                                                saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
-                                                if (res.needsProfileCompletion == true || currentBirthDate.isBlank()) {
-                                                    currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
-                                                } else {
-                                                    startNewChatSession()
-                                                    currentScreen = AppScreen.HOME
-                                                }
-                                            } else {
-                                                Toast.makeText(this@MainActivity, cleanAuthMessage(res.message, "Erro na autenticação Google."), Toast.LENGTH_SHORT).show()
-                                            }
-                                        } catch (e: Exception) {
-                                            Toast.makeText(this@MainActivity, cleanAuthMessage(e.localizedMessage ?: e.message, "Erro de conexão."), Toast.LENGTH_LONG).show()
-                                        }
-                                    }
+                                    currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
                                 }
 
                                 coroutineScope.launch {
@@ -490,13 +470,17 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     AppScreen.AUTH_ENTER_EMAIL -> {
+                        var isCheckingEmail by remember { mutableStateOf(false) }
                         EnterEmailScreen(
+                            isLoading = isCheckingEmail,
                             onBackClick = { currentScreen = AppScreen.AUTH_WELCOME },
                             onContinueClick = { email ->
                                 currentEmail = email
+                                isCheckingEmail = true
                                 coroutineScope.launch {
                                     val checkRes = AuthApiClient.checkEmailDetails(email)
                                     withContext(Dispatchers.Main) {
+                                        isCheckingEmail = false
                                         if (checkRes.exists) {
                                             currentScreen = AppScreen.AUTH_ENTER_PASSWORD
                                         } else {

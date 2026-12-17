@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -40,6 +41,7 @@ import com.app.otho.ui.theme.OthoTheme
 @Composable
 fun EnterEmailScreen(
     modifier: Modifier = Modifier,
+    isLoading: Boolean = false,
     onBackClick: () -> Unit = {},
     onContinueClick: (String) -> Unit = {}
 ) {
@@ -164,7 +166,7 @@ fun EnterEmailScreen(
                     val trimmed = email.trim()
                     if (trimmed.isEmpty() || !android.util.Patterns.EMAIL_ADDRESS.matcher(trimmed).matches()) {
                         errorMessage = "Por favor, digite um e-mail válido."
-                    } else {
+                    } else if (!isLoading) {
                         onContinueClick(trimmed)
                     }
                 },
@@ -178,13 +180,22 @@ fun EnterEmailScreen(
                     contentColor = Color.White,
                     disabledContainerColor = Color.Black,
                     disabledContentColor = Color.White
-                )
+                ),
+                enabled = !isLoading
             ) {
-                Text(
-                    text = "Continuar",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(24.dp),
+                        color = Color.White,
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Text(
+                        text = "Continuar",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
     }
