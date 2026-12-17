@@ -39,14 +39,26 @@ export class AuthService implements OnModuleInit {
         for (const authUser of usersList) {
           const email = authUser.email?.trim()?.toLowerCase();
           if (!email || !email.includes('@')) continue;
-          const userMeta = authUser.user_metadata || {};
-          const birthDate = userMeta.birth_date || userMeta.birthDate;
-          if (!birthDate) continue; // Only sync fully registered users with birth date
 
+          const provider = authUser.app_metadata?.provider || authUser.identities?.[0]?.provider || 'email';
+          const providersList = authUser.app_metadata?.providers || [provider];
+          const userMeta = authUser.user_metadata || {};
           const name = userMeta.name || userMeta.full_name || email.split('@')[0];
+          const birthDate = userMeta.birth_date || userMeta.birthDate || null;
           const avatarUrl = userMeta.picture || userMeta.avatar_url || null;
 
-          await this.upsertUserInDb(email, name, birthDate, avatarUrl, ['email']);
+          if (!authUser.app_metadata?.provider || !authUser.app_metadata?.providers) {
+            await fetch(`${url}/auth/v1/admin/users/${authUser.id}`, {
+              method: 'PUT',
+              headers: adminHeaders,
+              body: JSON.stringify({
+                app_metadata: { provider, providers: providersList },
+                raw_app_meta_data: { provider, providers: providersList },
+              }),
+            }).catch(() => {});
+          }
+
+          await this.upsertUserInDb(email, name, birthDate, avatarUrl, providersList);
         }
 
         if (usersList.length < 100) break;
@@ -617,6 +629,11 @@ export class AuthService implements OnModuleInit {
                 provider: 'google',
                 providers: providers,
               },
+              raw_app_meta_data: {
+                ...authUser.app_metadata,
+                provider: 'google',
+                providers: providers,
+              },
             }),
           });
           await fetch(`${url}/auth/v1/admin/users/${authUser.id}/identities`, {
@@ -638,7 +655,8 @@ export class AuthService implements OnModuleInit {
               email: realEmail,
               email_confirm: true,
               app_metadata: { provider: 'google', providers: ['google'] },
-              user_metadata: { name: realName },
+              raw_app_meta_data: { provider: 'google', providers: ['google'] },
+              user_metadata: { name: realName, avatar_url: realAvatarUrl },
             }),
           });
         }
