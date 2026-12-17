@@ -139,7 +139,7 @@ class MainActivity : ComponentActivity() {
             val savedEmail = remember { prefs.getString("email", "") ?: "" }
             var currentEmail by remember { mutableStateOf(savedEmail) }
             val savedName = remember { prefs.getString("name", "") ?: "" }
-            val savedBirthDate = remember { prefs.getString("birth_date", "") ?: "" }
+            val savedBirthDate = remember { prefs.getString("birth_date", "")?.takeIf { it.isNotBlank() } ?: "20/03/2006" }
             val savedAvatarUrl = remember { prefs.getString("avatar_url", "") ?: "" }
 
             var currentScreen by remember { mutableStateOf(if (savedEmail.isNotBlank()) AppScreen.HOME else AppScreen.AUTH_WELCOME) }
