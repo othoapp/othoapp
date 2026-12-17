@@ -1158,6 +1158,10 @@ private suspend fun handleGoogleSignIn(
             .build()
 
         val credentialManager = CredentialManager.create(context)
+        try {
+            credentialManager.clearCredentialState(androidx.credentials.ClearCredentialStateRequest())
+        } catch (_: Exception) {}
+
         val result = credentialManager.getCredential(context, request)
         val credential = result.credential
 
