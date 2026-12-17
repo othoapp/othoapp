@@ -299,7 +299,7 @@ export class AuthService implements OnModuleInit {
         this.logger.error(`Erro ao atualizar providers de e-mail no Auth: ${err.message}`);
       }
 
-      const userRes = await this.databaseService.query(`SELECT * FROM users WHERE email = $1`, [email]);
+      const userRes = await this.databaseService.query(`SELECT * FROM users WHERE LOWER(email) = LOWER($1)`, [email.trim()]);
       const existingUser = userRes.rows.length > 0 ? userRes.rows[0] : null;
 
       let currentProviders: string[] = existingUser?.providers || ['email'];
@@ -308,12 +308,17 @@ export class AuthService implements OnModuleInit {
         currentProviders.push('email');
       }
 
-      const dbUser = await this.upsertUserInDb(email, email.split('@')[0], null, null, currentProviders);
+      let dbUser = existingUser;
+      if (existingUser) {
+        dbUser = await this.upsertUserInDb(email, existingUser.name, existingUser.birth_date, existingUser.avatar_url, currentProviders);
+      }
+
       return {
         success: true,
-        user: dbUser || { email, name: email.split('@')[0], providers: currentProviders },
+        user: dbUser,
         token: accessToken,
         isNewUser: !existingUser,
+        needsProfileCompletion: !dbUser || !dbUser.birth_date,
       };
     } catch (error: any) {
       this.logger.error('Erro na verificação de OTP:', error);
@@ -476,30 +481,24 @@ export class AuthService implements OnModuleInit {
           adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
         }
 
-        const userRes = await this.databaseService.query(`SELECT * FROM users WHERE email = $1`, [email]);
+        const userRes = await this.databaseService.query(`SELECT * FROM users WHERE LOWER(email) = LOWER($1)`, [email.trim()]);
         let user = userRes.rows.length > 0 ? userRes.rows[0] : null;
 
         let currentProviders: string[] = user?.providers || ['email'];
         if (!Array.isArray(currentProviders)) currentProviders = ['email'];
         if (!currentProviders.includes('email')) currentProviders.push('email');
 
-        if (!user) {
-          const fallbackName = email.split('@')[0];
-          const insertRes = await this.databaseService.query(
-            `INSERT INTO users (email, name, providers) VALUES ($1, $2, $3) RETURNING *;`,
-            [email, fallbackName, currentProviders]
-          );
-          user = insertRes.rows[0];
-        } else {
-          const updateRes = await this.databaseService.query(
-            `UPDATE users SET providers = $1 WHERE email = $2 RETURNING *;`,
-            [currentProviders, email]
-          );
-          user = updateRes.rows[0] || user;
+        if (user) {
+          user = await this.upsertUserInDb(email, user.name, user.birth_date, user.avatar_url, currentProviders);
         }
 
         this.logger.log(`Login bem-sucedido para: ${email}`);
-        return { success: true, user, token: 'otp-session-token' };
+        return {
+          success: true,
+          user,
+          token: 'otp-session-token',
+          needsProfileCompletion: !user || !user.birth_date,
+        };
       }
 
       const authRes = await fetch(`${url}/auth/v1/token?grant_type=password`, {
