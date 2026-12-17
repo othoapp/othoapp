@@ -635,38 +635,39 @@ export class AuthService {
       const url = this.supabaseService.getUrl();
       const key = this.supabaseService.getKey();
       const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
+      const realEmail = email ? email.trim().toLowerCase() : '';
 
       const adminHeaders: Record<string, string> = { 'apikey': key, 'Content-Type': 'application/json', 'Prefer': 'return=representation' };
       if (serviceKey && serviceKey.trim().length > 5) {
         adminHeaders['Authorization'] = `Bearer ${serviceKey}`;
       }
 
-      const userRes = await this.databaseService.query(`SELECT * FROM users WHERE email = $1`, [email]);
+      const userRes = await this.databaseService.query(`SELECT * FROM users WHERE LOWER(email) = LOWER($1)`, [realEmail]);
       const existingUser = userRes.rows.length > 0 ? userRes.rows[0] : null;
 
       const cleanNewBirthDate = (birthDate && birthDate.trim().length > 0) ? birthDate.trim() : (existingUser?.birth_date || null);
 
-      const payload: any = { email };
-      payload.name = name !== undefined && name !== '' ? name : (existingUser?.name || email.split('@')[0]);
+      const payload: any = { email: realEmail };
+      payload.name = name !== undefined && name !== '' ? name : (existingUser?.name || realEmail.split('@')[0]);
       payload.birth_date = cleanNewBirthDate;
       payload.avatar_url = avatarUrl !== undefined ? avatarUrl : (existingUser?.avatar_url || null);
 
       let dbResult: any = null;
       if (existingUser) {
         const patchRes = await this.databaseService.query(
-          `UPDATE users SET name = $1, birth_date = $2, avatar_url = $3 WHERE email = $4 RETURNING *;`,
-          [payload.name, payload.birth_date, payload.avatar_url, email]
+          `UPDATE users SET name = $1, birth_date = $2, avatar_url = $3 WHERE LOWER(email) = LOWER($4) RETURNING *;`,
+          [payload.name, payload.birth_date, payload.avatar_url, realEmail]
         );
         dbResult = patchRes.rows[0];
       } else {
         const insertRes = await this.databaseService.query(
           `INSERT INTO users (email, name, birth_date, avatar_url, providers) VALUES ($1, $2, $3, $4, $5) RETURNING *;`,
-          [email, payload.name, payload.birth_date, payload.avatar_url, ['email']]
+          [realEmail, payload.name, payload.birth_date, payload.avatar_url, ['email']]
         );
         dbResult = insertRes.rows[0];
       }
 
-      this.logger.log(`Perfil atualizado com sucesso no Supabase para: ${email} (Providers: ${existingUser?.providers?.join(', ')})`);
+      this.logger.log(`Perfil atualizado com sucesso no Supabase para: ${realEmail} (Providers: ${existingUser?.providers?.join(', ')})`);
       return { success: true, user: dbResult || payload };
     } catch (error: any) {
       this.logger.error('Erro ao atualizar perfil no Supabase:', error);
@@ -706,7 +707,7 @@ export class AuthService {
       if (!realEmail || !realEmail.includes('@')) {
         return { success: false, message: 'E-mail inválido.' };
       }
-      const res = await this.databaseService.query(`SELECT * FROM users WHERE email = $1`, [realEmail]);
+      const res = await this.databaseService.query(`SELECT * FROM users WHERE LOWER(email) = LOWER($1)`, [realEmail]);
       if (res.rows.length > 0) {
         return { success: true, user: res.rows[0] };
       }

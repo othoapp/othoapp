@@ -201,9 +201,9 @@ class MainActivity : ComponentActivity() {
                     try {
                         val profileRes = AuthApiClient.getProfile(currentEmail)
                         if (profileRes.success && profileRes.user != null) {
-                            currentUserName = profileRes.user.name ?: currentUserName
-                            currentBirthDate = profileRes.user.birth_date ?: currentBirthDate
-                            currentAvatarUrl = profileRes.user.avatar_url ?: currentAvatarUrl
+                            currentUserName = profileRes.user.name.takeIf { !it.isNullOrBlank() } ?: currentUserName
+                            currentBirthDate = profileRes.user.birth_date.takeIf { !it.isNullOrBlank() } ?: currentBirthDate
+                            currentAvatarUrl = profileRes.user.avatar_url.takeIf { !it.isNullOrBlank() } ?: currentAvatarUrl
                             saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
                         }
                     } catch (_: Exception) {}
@@ -712,6 +712,19 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     AppScreen.EDIT_PROFILE -> {
+                        androidx.compose.runtime.LaunchedEffect(currentEmail) {
+                            if (currentEmail.isNotEmpty()) {
+                                try {
+                                    val profileRes = AuthApiClient.getProfile(currentEmail)
+                                    if (profileRes.success && profileRes.user != null) {
+                                        currentUserName = profileRes.user.name.takeIf { !it.isNullOrBlank() } ?: currentUserName
+                                        currentBirthDate = profileRes.user.birth_date.takeIf { !it.isNullOrBlank() } ?: currentBirthDate
+                                        currentAvatarUrl = profileRes.user.avatar_url.takeIf { !it.isNullOrBlank() } ?: currentAvatarUrl
+                                        saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
+                                    }
+                                } catch (_: Exception) {}
+                            }
+                        }
                         EditProfileScreen(
                             initialName = currentUserName,
                             initialEmail = currentEmail,
@@ -733,6 +746,7 @@ class MainActivity : ComponentActivity() {
                                     try {
                                         if (avatarB64 != null) currentAvatarUrl = avatarB64
                                         AuthApiClient.updateProfile(currentEmail, newName, newBirthDate, avatarB64)
+                                        saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
                                     } catch (_: Exception) {}
                                     currentScreen = AppScreen.PROFILE
                                 }
@@ -1174,10 +1188,19 @@ private suspend fun handleGoogleSignIn(
     }
 }
 
-private fun formatIsoToDisplay(isoDate: String): String {
+private fun formatIsoToDisplay(isoDate: String?): String {
+    if (isoDate.isNullOrBlank() || isoDate.equals("null", ignoreCase = true)) return ""
     return try {
-        val parts = isoDate.split("-")
-        if (parts.size == 3) "${parts[2]}/${parts[1]}/${parts[0]}" else isoDate
+        val cleanDate = if (isoDate.contains("T")) isoDate.substringBefore("T") else isoDate
+        val parts = cleanDate.split("-")
+        if (parts.size == 3 && parts[0].length == 4) {
+            val year = parts[0]
+            val month = parts[1].padStart(2, '0')
+            val day = parts[2].padStart(2, '0')
+            "$day/$month/$year"
+        } else {
+            isoDate
+        }
     } catch (_: Exception) {
         isoDate
     }

@@ -118,14 +118,14 @@ data class AuthRequest(
     val name: String? = null,
     val password: String? = null,
     val idToken: String? = null,
-    val birthDate: String? = null
+    @com.google.gson.annotations.SerializedName("birthDate", alternate = ["birth_date"]) val birthDate: String? = null
 )
 
 data class UpdateProfileRequest(
     val email: String,
     val name: String? = null,
-    val birthDate: String? = null,
-    val avatarUrl: String? = null
+    @com.google.gson.annotations.SerializedName("birthDate", alternate = ["birth_date"]) val birthDate: String? = null,
+    @com.google.gson.annotations.SerializedName("avatarUrl", alternate = ["avatar_url"]) val avatarUrl: String? = null
 )
 
 data class UpdateChatRequest(
@@ -152,8 +152,8 @@ data class AuthUser(
     @com.google.gson.annotations.SerializedName("auth_user_id") val auth_user_id: String?,
     val email: String?,
     val name: String?,
-    @com.google.gson.annotations.SerializedName("avatar_url") val avatar_url: String?,
-    @com.google.gson.annotations.SerializedName("birth_date") val birth_date: String?
+    @com.google.gson.annotations.SerializedName("avatar_url", alternate = ["avatarUrl"]) val avatar_url: String?,
+    @com.google.gson.annotations.SerializedName("birth_date", alternate = ["birthDate", "birth_Date"]) val birth_date: String?
 )
 
 data class AuthResponse(
