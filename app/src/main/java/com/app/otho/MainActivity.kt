@@ -470,26 +470,21 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     AppScreen.AUTH_ENTER_EMAIL -> {
-                        var isCheckingEmail by remember { mutableStateOf(false) }
+                        var isSendingOtp by remember { mutableStateOf(false) }
                         EnterEmailScreen(
-                            isLoading = isCheckingEmail,
+                            isLoading = isSendingOtp,
                             onBackClick = { currentScreen = AppScreen.AUTH_WELCOME },
                             onContinueClick = { email ->
                                 currentEmail = email
-                                isCheckingEmail = true
+                                isSendingOtp = true
                                 coroutineScope.launch {
-                                    val checkRes = AuthApiClient.checkEmailDetails(email)
+                                    val otpRes = AuthApiClient.sendOtp(email)
                                     withContext(Dispatchers.Main) {
-                                        isCheckingEmail = false
-                                        if (checkRes.exists) {
-                                            currentScreen = AppScreen.AUTH_ENTER_PASSWORD
-                                        } else {
-                                            val otpRes = AuthApiClient.sendOtp(email)
-                                            if (!otpRes.message.isNullOrBlank()) {
-                                                Toast.makeText(this@MainActivity, otpRes.message, Toast.LENGTH_SHORT).show()
-                                            }
-                                            currentScreen = AppScreen.AUTH_CONFIRM_EMAIL
+                                        isSendingOtp = false
+                                        if (!otpRes.message.isNullOrBlank()) {
+                                            Toast.makeText(this@MainActivity, otpRes.message, Toast.LENGTH_SHORT).show()
                                         }
+                                        currentScreen = AppScreen.AUTH_CONFIRM_EMAIL
                                     }
                                 }
                             }
