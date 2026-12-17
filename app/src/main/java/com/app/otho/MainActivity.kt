@@ -174,14 +174,27 @@ class MainActivity : ComponentActivity() {
                             Toast.makeText(this@MainActivity, "Erro na autenticação: $error", Toast.LENGTH_LONG).show()
                         } else if (!accessToken.isNullOrBlank() || !code.isNullOrBlank()) {
                             Toast.makeText(this@MainActivity, "Autenticação via Supabase realizada com sucesso!", Toast.LENGTH_LONG).show()
-                            val emailParam = uri.getQueryParameter("email")
+                            val emailParam = uri.getQueryParameter("email") ?: currentEmail
                             if (!emailParam.isNullOrBlank()) {
                                 currentEmail = emailParam
-                                currentScreen = AppScreen.HOME
-                            } else if (currentEmail.isBlank()) {
-                                currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
+                                coroutineScope.launch {
+                                    try {
+                                        val profileRes = AuthApiClient.getProfile(emailParam)
+                                        if (profileRes.success && profileRes.user != null && !profileRes.user.birth_date.isNullOrBlank()) {
+                                            currentUserName = profileRes.user.name ?: currentEmail.substringBefore("@")
+                                            currentBirthDate = profileRes.user.birth_date ?: ""
+                                            currentAvatarUrl = profileRes.user.avatar_url ?: ""
+                                            saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
+                                            currentScreen = AppScreen.HOME
+                                        } else {
+                                            currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
+                                        }
+                                    } catch (_: Exception) {
+                                        currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
+                                    }
+                                }
                             } else {
-                                currentScreen = AppScreen.HOME
+                                currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
                             }
                         } else {
                             Toast.makeText(this@MainActivity, "Callback de autenticação recebido.", Toast.LENGTH_SHORT).show()
@@ -491,8 +504,7 @@ class MainActivity : ComponentActivity() {
                     AppScreen.AUTH_CONFIRM_EMAIL -> {
                         ConfirmEmailScreen(
                             email = currentEmail,
-                            onBackClick = { currentScreen = AppScreen.AUTH_ENTER_EMAIL },
-                            onContinueClick = { currentScreen = AppScreen.AUTH_CREATE_ACCOUNT }
+                            onBackClick = { currentScreen = AppScreen.AUTH_ENTER_EMAIL }
                         )
                     }
                     AppScreen.AUTH_ENTER_PASSWORD -> {
