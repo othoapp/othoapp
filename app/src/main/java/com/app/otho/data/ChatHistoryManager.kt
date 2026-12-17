@@ -30,45 +30,59 @@ data class ChatSessionItem(
 )
 
 object ChatHistoryManager {
-    private const val FILE_NAME = "otho_chat_history.json"
+    private const val FILE_PREFIX = "otho_chat_history"
     private val gson = Gson()
 
-    private fun getFile(context: Context): File {
-        return File(context.filesDir, FILE_NAME)
+    private fun getFile(context: Context, userEmail: String? = null): File {
+        val key = if (!userEmail.isNullOrBlank()) {
+            userEmail.trim().lowercase().replace("[^a-z0-9]".toRegex(), "_")
+        } else {
+            "guest"
+        }
+        return File(context.filesDir, "${FILE_PREFIX}_$key.json")
     }
 
-    fun loadLocalChats(context: Context): List<ChatSessionItem> {
+    fun loadLocalChats(context: Context, userEmail: String? = null): List<ChatSessionItem> {
         return try {
-            val file = getFile(context)
-            if (!file.exists()) return emptyList()
-            val json = file.readText()
-            val type = object : TypeToken<List<ChatSessionItem>>() {}.type
-            val list: List<ChatSessionItem>? = gson.fromJson(json, type)
-            if (list.isNullOrEmpty()) return emptyList()
-
-            val seenIds = mutableSetOf<String>()
-            val result = mutableListOf<ChatSessionItem>()
-
-            for (session in list) {
-                if (seenIds.add(session.id)) {
-                    val uniqueMsgs = session.messages.distinctBy { msg ->
-                        "${msg.isUser}_${msg.text.trim()}_${msg.imageUrl ?: ""}_${msg.imageBase64 ?: ""}_${msg.fileUrl ?: ""}"
-                    }.toMutableList()
-                    session.messages.clear()
-                    session.messages.addAll(uniqueMsgs)
-                    result.add(session)
+            val file = getFile(context, userEmail)
+            if (!file.exists()) {
+                val legacyFile = File(context.filesDir, "otho_chat_history.json")
+                if (legacyFile.exists() && userEmail.isNullOrBlank()) {
+                    return parseFile(legacyFile)
                 }
+                return emptyList()
             }
-
-            result
+            parseFile(file)
         } catch (_: Exception) {
             emptyList()
         }
     }
 
-    fun saveLocalChats(context: Context, chats: List<ChatSessionItem>) {
+    private fun parseFile(file: File): List<ChatSessionItem> {
+        val json = file.readText()
+        val type = object : TypeToken<List<ChatSessionItem>>() {}.type
+        val list: List<ChatSessionItem>? = gson.fromJson(json, type)
+        if (list.isNullOrEmpty()) return emptyList()
+
+        val seenIds = mutableSetOf<String>()
+        val result = mutableListOf<ChatSessionItem>()
+
+        for (session in list) {
+            if (seenIds.add(session.id)) {
+                val uniqueMsgs = session.messages.distinctBy { msg ->
+                    "${msg.isUser}_${msg.text.trim()}_${msg.imageUrl ?: ""}_${msg.imageBase64 ?: ""}_${msg.fileUrl ?: ""}"
+                }.toMutableList()
+                session.messages.clear()
+                session.messages.addAll(uniqueMsgs)
+                result.add(session)
+            }
+        }
+        return result
+    }
+
+    fun saveLocalChats(context: Context, chats: List<ChatSessionItem>, userEmail: String? = null) {
         try {
-            val file = getFile(context)
+            val file = getFile(context, userEmail)
             val seenIds = mutableSetOf<String>()
             val deduplicated = mutableListOf<ChatSessionItem>()
 
@@ -88,8 +102,8 @@ object ChatHistoryManager {
         } catch (_: Exception) {}
     }
 
-    fun updateChatTitle(context: Context, chatId: String, newTitle: String) {
-        val chats = loadLocalChats(context).toMutableList()
+    fun updateChatTitle(context: Context, chatId: String, newTitle: String, userEmail: String? = null) {
+        val chats = loadLocalChats(context, userEmail).toMutableList()
         val existing = chats.find { it.id == chatId }
         if (existing != null) {
             existing.title = newTitle
@@ -97,30 +111,34 @@ object ChatHistoryManager {
         } else {
             chats.add(0, ChatSessionItem(id = chatId, title = newTitle))
         }
-        saveLocalChats(context, chats)
+        saveLocalChats(context, chats, userEmail)
     }
 
-    fun updateChatPin(context: Context, chatId: String, isPinned: Boolean) {
-        val chats = loadLocalChats(context).toMutableList()
+    fun updateChatPin(context: Context, chatId: String, isPinned: Boolean, userEmail: String? = null) {
+        val chats = loadLocalChats(context, userEmail).toMutableList()
         val existing = chats.find { it.id == chatId }
         if (existing != null) {
             existing.isPinned = isPinned
             existing.updatedAt = System.currentTimeMillis()
-            saveLocalChats(context, chats)
+            saveLocalChats(context, chats, userEmail)
         }
     }
 
-    fun deleteChat(context: Context, chatId: String) {
-        val chats = loadLocalChats(context).toMutableList()
+    fun deleteChat(context: Context, chatId: String, userEmail: String? = null) {
+        val chats = loadLocalChats(context, userEmail).toMutableList()
         chats.removeAll { it.id == chatId }
-        saveLocalChats(context, chats)
+        saveLocalChats(context, chats, userEmail)
     }
 
-    fun clearAllLocalChats(context: Context) {
+    fun clearAllLocalChats(context: Context, userEmail: String? = null) {
         try {
-            val file = getFile(context)
+            val file = getFile(context, userEmail)
             if (file.exists()) {
                 file.delete()
+            }
+            if (userEmail.isNullOrBlank()) {
+                val legacyFile = File(context.filesDir, "otho_chat_history.json")
+                if (legacyFile.exists()) legacyFile.delete()
             }
         } catch (_: Exception) {}
     }

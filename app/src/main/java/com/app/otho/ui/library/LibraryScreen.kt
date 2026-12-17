@@ -84,7 +84,7 @@ fun LibraryScreen(
     val files = remember { mutableStateListOf<LibraryFile>() }
 
     fun refreshLocalFiles() {
-        val stored = LibraryStorageManager.loadFiles(context)
+        val stored = LibraryStorageManager.loadFiles(context, userEmail)
         files.clear()
         stored.forEach { s ->
             val ext = s.name.substringAfterLast('.', "").uppercase()
@@ -135,7 +135,7 @@ fun LibraryScreen(
                             badgeText = dto.badgeText
                         )
                     }
-                    LibraryStorageManager.saveFiles(context, newStoredFiles)
+                    LibraryStorageManager.saveFiles(context, newStoredFiles, userEmail)
                     refreshLocalFiles()
                 }
             } catch (_: Exception) {}
@@ -191,7 +191,7 @@ fun LibraryScreen(
                     badgeText = null
                 )
 
-                LibraryStorageManager.addFile(context, storedFile)
+                LibraryStorageManager.addFile(context, storedFile, userEmail)
                 refreshLocalFiles()
 
                 if (userEmail.isNotBlank() && b64 != null) {
@@ -217,7 +217,8 @@ fun LibraryScreen(
                                         date = uploaded.createdAt?.substringBefore("T") ?: "Hoje",
                                         fileUrl = uploaded.fileUrl,
                                         badgeText = uploaded.badgeText
-                                    )
+                                    ),
+                                    userEmail
                                 )
                                 refreshLocalFiles()
                             }
@@ -404,7 +405,7 @@ fun LibraryScreen(
                                     scope.launch {
                                         val url = file.fileUrl
                                         val name = file.name
-                                        LibraryStorageManager.deleteFile(context, file.id)
+                                        LibraryStorageManager.deleteFile(context, file.id, userEmail)
                                         if (userEmail.isNotBlank()) {
                                             try { ChatApiClient.deleteLibraryFile(fileId = file.id, fileUrl = url, fileName = name, userEmail = userEmail) } catch (_: Exception) {}
                                         }

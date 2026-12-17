@@ -43,7 +43,8 @@ export class ChatService {
   }
 
   private emailToUuid(email: string): string {
-    const hash = crypto.createHash('md5').update(email || 'default@email.com').digest('hex');
+    const cleanEmail = (email || 'default@email.com').trim().toLowerCase();
+    const hash = crypto.createHash('md5').update(cleanEmail).digest('hex');
     return `${hash.substring(0,8)}-${hash.substring(8,12)}-${hash.substring(12,16)}-${hash.substring(16,20)}-${hash.substring(20,32)}`;
   }
 
@@ -485,13 +486,11 @@ export class ChatService {
 
   async clearAllChats(userEmail?: string) {
     try {
-      if (userEmail) {
+      if (userEmail && userEmail.trim().length > 0) {
         const userId = this.emailToUuid(userEmail);
         await this.databaseService.query(`DELETE FROM chat_conversations WHERE user_id = $1`, [userId]);
-      } else {
-        await this.databaseService.query(`DELETE FROM chat_conversations`);
+        this.logger.log(`Histórico limpo no Neon PostgreSQL para: ${userEmail}`);
       }
-      this.logger.log('Histórico limpo no Neon PostgreSQL.');
       return { success: true };
     } catch (err: any) {
       this.logger.error(`Erro ao limpar histórico no Neon: ${err.message}`);

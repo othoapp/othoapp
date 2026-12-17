@@ -67,26 +67,35 @@ fun isSameFile(a: StoredLibraryFile, b: StoredLibraryFile): Boolean {
 }
 
 object LibraryStorageManager {
-    private const val PREFS_NAME = "otho_library_prefs"
+    private const val PREFS_PREFIX = "otho_library_prefs"
     private const val KEY_FILES = "stored_files"
     private const val KEY_DELETED_IDS = "deleted_file_ids"
     private const val KEY_DELETED_URLS = "deleted_file_urls"
     private val gson = Gson()
 
-    private fun getDeletedIds(context: Context): MutableSet<String> {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private fun getPrefsName(userEmail: String? = null): String {
+        val key = if (!userEmail.isNullOrBlank()) {
+            userEmail.trim().lowercase().replace("[^a-z0-9]".toRegex(), "_")
+        } else {
+            "guest"
+        }
+        return "${PREFS_PREFIX}_$key"
+    }
+
+    private fun getDeletedIds(context: Context, userEmail: String? = null): MutableSet<String> {
+        val prefs = context.getSharedPreferences(getPrefsName(userEmail), Context.MODE_PRIVATE)
         return prefs.getStringSet(KEY_DELETED_IDS, null)?.toMutableSet() ?: mutableSetOf()
     }
 
-    private fun getDeletedUrls(context: Context): MutableSet<String> {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private fun getDeletedUrls(context: Context, userEmail: String? = null): MutableSet<String> {
+        val prefs = context.getSharedPreferences(getPrefsName(userEmail), Context.MODE_PRIVATE)
         return prefs.getStringSet(KEY_DELETED_URLS, null)?.toMutableSet() ?: mutableSetOf()
     }
 
-    private fun addDeletedReference(context: Context, id: String, url: String) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val ids = getDeletedIds(context)
-        val urls = getDeletedUrls(context)
+    private fun addDeletedReference(context: Context, id: String, url: String, userEmail: String? = null) {
+        val prefs = context.getSharedPreferences(getPrefsName(userEmail), Context.MODE_PRIVATE)
+        val ids = getDeletedIds(context, userEmail)
+        val urls = getDeletedUrls(context, userEmail)
 
         if (id.isNotBlank()) ids.add(id)
         val canon = normalizeUrl(url)
@@ -98,9 +107,9 @@ object LibraryStorageManager {
             .apply()
     }
 
-    fun isDeleted(context: Context, file: StoredLibraryFile): Boolean {
-        val ids = getDeletedIds(context)
-        val urls = getDeletedUrls(context)
+    fun isDeleted(context: Context, file: StoredLibraryFile, userEmail: String? = null): Boolean {
+        val ids = getDeletedIds(context, userEmail)
+        val urls = getDeletedUrls(context, userEmail)
 
         if (file.id.isNotBlank() && ids.contains(file.id)) return true
         val canon = normalizeUrl(file.fileUrl)
@@ -109,8 +118,8 @@ object LibraryStorageManager {
         return false
     }
 
-    fun loadFiles(context: Context): MutableList<StoredLibraryFile> {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    fun loadFiles(context: Context, userEmail: String? = null): MutableList<StoredLibraryFile> {
+        val prefs = context.getSharedPreferences(getPrefsName(userEmail), Context.MODE_PRIVATE)
         val json = prefs.getString(KEY_FILES, null) ?: return mutableListOf()
         return try {
             val type = object : TypeToken<MutableList<StoredLibraryFile>>() {}.type
@@ -120,7 +129,7 @@ object LibraryStorageManager {
             val uniqueList = mutableListOf<StoredLibraryFile>()
 
             for (file in list) {
-                if (isDeleted(context, file)) continue
+                if (isDeleted(context, file, userEmail)) continue
 
                 val isRemote = file.fileUrl.isNotBlank() && !file.fileUrl.startsWith("data:")
                 val existingIndex = uniqueList.indexOfFirst { isSameFile(it, file) }
@@ -134,30 +143,30 @@ object LibraryStorageManager {
                     uniqueList.add(file)
                 }
             }
-            saveFiles(context, uniqueList)
+            saveFiles(context, uniqueList, userEmail)
             uniqueList
         } catch (_: Exception) {
             mutableListOf()
         }
     }
 
-    fun saveFiles(context: Context, files: List<StoredLibraryFile>) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val filtered = files.filter { !isDeleted(context, it) }
+    fun saveFiles(context: Context, files: List<StoredLibraryFile>, userEmail: String? = null) {
+        val prefs = context.getSharedPreferences(getPrefsName(userEmail), Context.MODE_PRIVATE)
+        val filtered = files.filter { !isDeleted(context, it, userEmail) }
         val json = gson.toJson(filtered)
         prefs.edit().putString(KEY_FILES, json).apply()
     }
 
-    fun addFile(context: Context, file: StoredLibraryFile) {
-        if (isDeleted(context, file)) return
-        val list = loadFiles(context)
+    fun addFile(context: Context, file: StoredLibraryFile, userEmail: String? = null) {
+        if (isDeleted(context, file, userEmail)) return
+        val list = loadFiles(context, userEmail)
         list.removeAll { isSameFile(it, file) }
         list.add(0, file)
-        saveFiles(context, list)
+        saveFiles(context, list, userEmail)
     }
 
-    fun deleteFile(context: Context, fileId: String) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    fun deleteFile(context: Context, fileId: String, userEmail: String? = null) {
+        val prefs = context.getSharedPreferences(getPrefsName(userEmail), Context.MODE_PRIVATE)
         val rawJson = prefs.getString(KEY_FILES, null)
         val rawList: MutableList<StoredLibraryFile> = try {
             if (!rawJson.isNullOrEmpty()) {
@@ -170,7 +179,7 @@ object LibraryStorageManager {
         val targetUrl = target?.fileUrl ?: ""
         val targetSize = target?.fileSize ?: ""
 
-        addDeletedReference(context, fileId, targetUrl)
+        addDeletedReference(context, fileId, targetUrl, userEmail)
 
         val canonicalTargetUrl = normalizeUrl(targetUrl)
 
@@ -180,13 +189,13 @@ object LibraryStorageManager {
             (target != null && target.name.substringAfterLast('.', "").uppercase() == "PDF" && it.name.startsWith("Imagem_") && it.fileSize == targetSize)
         }
 
-        val filtered = rawList.filter { !isDeleted(context, it) }
+        val filtered = rawList.filter { !isDeleted(context, it, userEmail) }
         val json = gson.toJson(filtered)
         prefs.edit().putString(KEY_FILES, json).apply()
 
         if (targetUrl.isNotBlank()) {
             try {
-                val sessions = ChatHistoryManager.loadLocalChats(context)
+                val sessions = ChatHistoryManager.loadLocalChats(context, userEmail)
                 var chatChanged = false
                 for (session in sessions) {
                     for (msg in session.messages) {
@@ -207,7 +216,7 @@ object LibraryStorageManager {
                     }
                 }
                 if (chatChanged) {
-                    ChatHistoryManager.saveLocalChats(context, sessions)
+                    ChatHistoryManager.saveLocalChats(context, sessions, userEmail)
                 }
             } catch (_: Exception) {}
         }

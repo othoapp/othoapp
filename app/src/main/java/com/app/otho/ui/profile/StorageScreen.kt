@@ -68,7 +68,7 @@ fun StorageScreen(
     val files = remember { mutableStateListOf<StorageFile>() }
 
     fun refreshStorageFiles() {
-        val stored = LibraryStorageManager.loadFiles(context)
+        val stored = LibraryStorageManager.loadFiles(context, userEmail)
         files.clear()
         stored.forEach { s ->
             val ext = s.name.substringAfterLast('.', "").uppercase()
@@ -86,7 +86,7 @@ fun StorageScreen(
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(userEmail) {
         refreshStorageFiles()
         if (userEmail.isNotBlank()) {
             try {
@@ -103,7 +103,7 @@ fun StorageScreen(
                             badgeText = dto.badgeText
                         )
                     }
-                    LibraryStorageManager.saveFiles(context, newStoredFiles)
+                    LibraryStorageManager.saveFiles(context, newStoredFiles, userEmail)
                     refreshStorageFiles()
                 }
             } catch (_: Exception) {}
@@ -460,7 +460,7 @@ fun StorageScreen(
                                     val target = files.find { it.id == id }
                                     val url = target?.fileUrl ?: ""
                                     val name = target?.name ?: ""
-                                    LibraryStorageManager.deleteFile(context, id)
+                                    LibraryStorageManager.deleteFile(context, id, userEmail)
                                     if (userEmail.isNotBlank()) {
                                         try { ChatApiClient.deleteLibraryFile(fileId = id, fileUrl = url, fileName = name, userEmail = userEmail) } catch (_: Exception) {}
                                     }

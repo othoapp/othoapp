@@ -152,7 +152,6 @@ class MainActivity : ComponentActivity() {
 
             val savedDarkTheme = remember { prefs.getBoolean("is_dark_theme", false) }
             val savedLanguage = remember { LocalizationManager.getSavedLanguage(this@MainActivity) }
-            val savedLocalChats = remember { ChatHistoryManager.loadLocalChats(this@MainActivity) }
             var isDarkTheme by remember { mutableStateOf(savedDarkTheme) }
             var currentLanguage by remember { mutableStateOf(savedLanguage) }
             var userSubscription by remember { mutableStateOf<SubscriptionDto?>(null) }
@@ -220,39 +219,8 @@ class MainActivity : ComponentActivity() {
             }
             val initialNewChatId = remember { java.util.UUID.randomUUID().toString() }
             var activeChatId by remember { mutableStateOf(initialNewChatId) }
-            val chatHistory = remember {
-                val list = mutableStateListOf<ChatItem>()
-                val emptyNova = savedLocalChats.find { it.title == "Nova conversa" && it.messages.isEmpty() }
-                val startId = emptyNova?.id ?: initialNewChatId
-                list.add(ChatItem(startId, "Nova conversa"))
-                if (savedLocalChats.isNotEmpty()) {
-                    for (c in savedLocalChats) {
-                        if (c.id != startId && c.id != initialNewChatId) {
-                            list.add(ChatItem(c.id, c.title, c.isPinned))
-                        }
-                    }
-                }
-                list
-            }
-            val chatMessagesMap = remember {
-                val map = mutableStateMapOf<String, List<ChatMessage>>()
-                for (c in savedLocalChats) {
-                    map[c.id] = c.messages.map { m ->
-                        ChatMessage(
-                            text = m.text,
-                            isUser = m.isUser,
-                            imageUrl = m.imageUrl,
-                            imageBase64 = m.imageBase64,
-                            imageBase64List = m.imageBase64List,
-                            fileUrl = m.fileUrl,
-                            fileName = m.fileName,
-                            fileType = m.fileType,
-                            fileSize = m.fileSize
-                        )
-                    }
-                }
-                map
-            }
+            val chatHistory = remember { mutableStateListOf<ChatItem>(ChatItem(initialNewChatId, "Nova conversa")) }
+            val chatMessagesMap = remember { mutableStateMapOf<String, List<ChatMessage>>() }
             var activeChatMessages by remember { mutableStateOf<List<ChatMessage>>(chatMessagesMap[activeChatId] ?: emptyList()) }
             androidx.compose.runtime.LaunchedEffect(activeChatId) {
                 activeChatMessages = chatMessagesMap[activeChatId] ?: emptyList()
@@ -311,7 +279,52 @@ class MainActivity : ComponentActivity() {
             }
 
             androidx.compose.runtime.LaunchedEffect(currentEmail) {
+                chatHistory.clear()
+                chatMessagesMap.clear()
+
+                val userLocalChats = ChatHistoryManager.loadLocalChats(this@MainActivity, currentEmail)
+                val emptyNova = userLocalChats.find { it.title == "Nova conversa" && it.messages.isEmpty() }
+                val startId = emptyNova?.id ?: java.util.UUID.randomUUID().toString()
+                
+                chatHistory.add(ChatItem(startId, "Nova conversa"))
+                activeChatId = startId
+
+                if (userLocalChats.isNotEmpty()) {
+                    for (c in userLocalChats) {
+                        if (c.id != startId) {
+                            chatHistory.add(ChatItem(c.id, c.title, c.isPinned))
+                        }
+                        chatMessagesMap[c.id] = c.messages.map { m ->
+                            ChatMessage(
+                                text = m.text,
+                                isUser = m.isUser,
+                                imageUrl = m.imageUrl,
+                                imageBase64 = m.imageBase64,
+                                imageBase64List = m.imageBase64List,
+                                fileUrl = m.fileUrl,
+                                fileName = m.fileName,
+                                fileType = m.fileType,
+                                fileSize = m.fileSize
+                            )
+                        }
+                    }
+                }
+
                 if (currentEmail.isNotBlank()) {
+                    try {
+                        userSubscription = ChatApiClient.getSubscription(currentEmail)
+                    } catch (_: Exception) {}
+
+                    try {
+                        val profileRes = AuthApiClient.getProfile(currentEmail)
+                        if (profileRes.success && profileRes.user != null) {
+                            currentUserName = profileRes.user.name.takeIf { !it.isNullOrBlank() } ?: currentUserName
+                            currentBirthDate = profileRes.user.birth_date.takeIf { !it.isNullOrBlank() } ?: currentBirthDate
+                            currentAvatarUrl = profileRes.user.avatar_url.takeIf { !it.isNullOrBlank() } ?: currentAvatarUrl
+                            saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
+                        }
+                    } catch (_: Exception) {}
+
                     try {
                         val remoteConversations = ChatApiClient.getConversations(currentEmail)
                         if (remoteConversations.isNotEmpty()) {
@@ -619,7 +632,7 @@ class MainActivity : ComponentActivity() {
                                             }.toMutableList()
                                         )
                                     }
-                                    ChatHistoryManager.saveLocalChats(this@MainActivity, sessions)
+                                    ChatHistoryManager.saveLocalChats(this@MainActivity, sessions, currentEmail)
                                 }
                             },
                             userName = currentUserName.substringBefore(" "),
@@ -706,6 +719,11 @@ class MainActivity : ComponentActivity() {
                                 currentBirthDate = ""
                                 currentAvatarUrl = ""
                                 userSubscription = null
+                                chatHistory.clear()
+                                val newId = java.util.UUID.randomUUID().toString()
+                                chatHistory.add(ChatItem(newId, "Nova conversa"))
+                                activeChatId = newId
+                                chatMessagesMap.clear()
                                 currentScreen = AppScreen.AUTH_WELCOME
                                 Toast.makeText(this@MainActivity, "Você saiu da sua conta com sucesso.", Toast.LENGTH_SHORT).show()
                             }
@@ -929,7 +947,7 @@ class MainActivity : ComponentActivity() {
                                             }.toMutableList()
                                         )
                                     }
-                                    com.app.otho.data.ChatHistoryManager.saveLocalChats(this@MainActivity, currentSessions)
+                                    com.app.otho.data.ChatHistoryManager.saveLocalChats(this@MainActivity, currentSessions, currentEmail)
                                 } catch (_: Exception) {}
                             }
                         )
@@ -1009,7 +1027,7 @@ class MainActivity : ComponentActivity() {
                                             }.toMutableList()
                                         )
                                     }
-                                    com.app.otho.data.ChatHistoryManager.saveLocalChats(this@MainActivity, currentSessions)
+                                    com.app.otho.data.ChatHistoryManager.saveLocalChats(this@MainActivity, currentSessions, currentEmail)
                                 } catch (_: Exception) {}
                             }
                         )

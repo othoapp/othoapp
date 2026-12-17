@@ -89,7 +89,7 @@ fun AppDrawerContent(
     val strings = LocalAppStrings.current
 
     fun saveDrawerHistory() {
-        val currentSaved = ChatHistoryManager.loadLocalChats(context)
+        val currentSaved = ChatHistoryManager.loadLocalChats(context, userEmail)
         val diskMap = currentSaved.associate { it.id to it.messages }
         val newSessions = chatHistory.map { ch ->
             val memMsgs = chatMessagesMap[ch.id]
@@ -116,7 +116,7 @@ fun AppDrawerContent(
                 messages = messagesToSave
             )
         }
-        ChatHistoryManager.saveLocalChats(context, newSessions)
+        ChatHistoryManager.saveLocalChats(context, newSessions, userEmail)
     }
 
     val sortedChats = chatHistory.sortedByDescending { it.isPinned }

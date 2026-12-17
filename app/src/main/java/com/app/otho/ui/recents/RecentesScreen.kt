@@ -80,7 +80,7 @@ fun RecentesScreen(
     val strings = com.app.otho.data.LocalAppStrings.current
 
     fun saveRecentesHistory() {
-        val currentSaved = ChatHistoryManager.loadLocalChats(context)
+        val currentSaved = ChatHistoryManager.loadLocalChats(context, userEmail)
         val diskMap = currentSaved.associate { it.id to it.messages }
         val newSessions = chatHistory.map { ch ->
             val memMsgs = chatMessagesMap[ch.id]
@@ -107,7 +107,7 @@ fun RecentesScreen(
                 messages = messagesToSave
             )
         }
-        ChatHistoryManager.saveLocalChats(context, newSessions)
+        ChatHistoryManager.saveLocalChats(context, newSessions, userEmail)
     }
 
     val bgColor = if (isDarkTheme) Color.Black else Color(0xFFF9FAFB)
