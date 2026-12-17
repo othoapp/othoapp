@@ -1,15 +1,67 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { SupabaseService } from '../supabase/supabase.service';
 import { DatabaseService } from '../database/database.service';
 
 @Injectable()
-export class AuthService {
+export class AuthService implements OnModuleInit {
   private readonly logger = new Logger(AuthService.name);
 
   constructor(
     private readonly supabaseService: SupabaseService,
     private readonly databaseService: DatabaseService,
   ) {}
+
+  async onModuleInit() {
+    this.syncAllAuthUsersToPublicTable().catch(() => {});
+  }
+
+  async syncAllAuthUsersToPublicTable() {
+    try {
+      const url = this.supabaseService.getUrl();
+      const key = this.supabaseService.getKey();
+      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
+      const adminHeaders: Record<string, string> = {
+        'apikey': key,
+        'Authorization': `Bearer ${serviceKey || key}`,
+        'Content-Type': 'application/json',
+      };
+
+      let page = 1;
+      while (page <= 10) {
+        const res = await fetch(`${url}/auth/v1/admin/users?page=${page}&per_page=100`, {
+          headers: adminHeaders,
+        });
+        if (!res.ok) break;
+        const data = await this.safeJson(res);
+        const usersList = Array.isArray(data) ? data : (data.users || []);
+        if (usersList.length === 0) break;
+
+        for (const authUser of usersList) {
+          const email = authUser.email?.trim()?.toLowerCase();
+          if (!email || !email.includes('@')) continue;
+          const name = authUser.user_metadata?.name || authUser.user_metadata?.full_name || email.split('@')[0];
+          const avatarUrl = authUser.user_metadata?.picture || authUser.user_metadata?.avatar_url || null;
+
+          await this.databaseService.query(
+            `INSERT INTO users (email, name, avatar_url, providers)
+             VALUES ($1, $2, $3, $4)
+             ON CONFLICT (email) DO UPDATE SET
+               name = COALESCE(NULLIF(users.name, ''), EXCLUDED.name),
+               avatar_url = COALESCE(users.avatar_url, EXCLUDED.avatar_url);`,
+            [email, name, avatarUrl, ['email']]
+          );
+        }
+
+        if (usersList.length < 100) break;
+        page++;
+      }
+      this.logger.log('Sincronização de usuários do Auth para a tabela users concluída com sucesso.');
+      return { success: true, message: 'Usuários sincronizados com sucesso.' };
+    } catch (err: any) {
+      this.logger.warn(`Aviso na sincronização de usuários do Auth: ${err.message}`);
+      return { success: false, message: err.message };
+    }
+  }
 
   private async safeJson(res: Response): Promise<any> {
     try {

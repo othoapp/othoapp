@@ -74,6 +74,12 @@ export class AuthController {
     return await this.authService.getProfile(email);
   }
 
+  @Get('sync-users')
+  @HttpCode(HttpStatus.OK)
+  async syncUsers() {
+    return await this.authService.syncAllAuthUsersToPublicTable();
+  }
+
   @Post('recover')
   @HttpCode(HttpStatus.OK)
   async recover(@Body('email') email: string) {
