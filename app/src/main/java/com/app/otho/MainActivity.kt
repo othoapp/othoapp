@@ -156,6 +156,16 @@ class MainActivity : ComponentActivity() {
             var currentLanguage by remember { mutableStateOf(savedLanguage) }
             var userSubscription by remember { mutableStateOf<SubscriptionDto?>(null) }
 
+            androidx.compose.runtime.LaunchedEffect(currentScreen) {
+                if (currentScreen == AppScreen.AUTH_WELCOME) {
+                    clearSession(this@MainActivity)
+                    currentEmail = ""
+                    currentUserName = ""
+                    currentBirthDate = ""
+                    currentAvatarUrl = ""
+                }
+            }
+
             androidx.compose.runtime.LaunchedEffect(pendingDeepLinkData) {
                 pendingDeepLinkData?.let { uri ->
                     if (uri.scheme == "otho" && uri.host == "auth-callback") {
