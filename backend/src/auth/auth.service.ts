@@ -47,17 +47,7 @@ export class AuthService implements OnModuleInit {
           const birthDate = userMeta.birth_date || userMeta.birthDate || null;
           const avatarUrl = userMeta.picture || userMeta.avatar_url || null;
 
-          if (!authUser.app_metadata?.provider || !authUser.app_metadata?.providers) {
-            await fetch(`${url}/auth/v1/admin/users/${authUser.id}`, {
-              method: 'PUT',
-              headers: adminHeaders,
-              body: JSON.stringify({
-                app_metadata: { provider, providers: providersList },
-                raw_app_meta_data: { provider, providers: providersList },
-              }),
-            }).catch(() => {});
-          }
-
+          await this.updateSupabaseAuthProvider(email, provider, name, avatarUrl);
           await this.upsertUserInDb(email, name, birthDate, avatarUrl, providersList);
         }
 
@@ -107,6 +97,44 @@ export class AuthService implements OnModuleInit {
     } catch (err: any) {
       this.logger.error(`Erro no upsertUserInDb para ${realEmail}: ${err.message}`);
       return null;
+    }
+  }
+
+  private async updateSupabaseAuthProvider(email: string, provider: string, name?: string, avatarUrl?: string) {
+    try {
+      const realEmail = email.trim().toLowerCase();
+      const cleanName = name || realEmail.split('@')[0];
+      const providerJson = JSON.stringify(provider);
+      const providersJson = JSON.stringify([provider]);
+      const nameJson = JSON.stringify(cleanName);
+
+      await this.databaseService.query(
+        `UPDATE auth.users
+         SET raw_app_meta_data = jsonb_set(
+               jsonb_set(COALESCE(raw_app_meta_data, '{}'::jsonb), '{provider}', $2::jsonb),
+               '{providers}', $3::jsonb
+             ),
+             raw_user_meta_data = jsonb_set(
+               COALESCE(raw_user_meta_data, '{}'::jsonb),
+               '{name}', $4::jsonb
+             )
+         WHERE LOWER(email) = LOWER($1);`,
+        [realEmail, providerJson, providersJson, nameJson]
+      ).catch(() => {});
+
+      const userRes = await this.databaseService.query(`SELECT id FROM auth.users WHERE LOWER(email) = LOWER($1)`, [realEmail]);
+      if (userRes.rows.length > 0) {
+        const userId = userRes.rows[0].id;
+        const identityData = JSON.stringify({ sub: userId, email: realEmail, name: cleanName, avatar_url: avatarUrl || null });
+        await this.databaseService.query(
+          `INSERT INTO auth.identities (id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+           VALUES (gen_random_uuid(), $1, $2::jsonb, $3, NOW(), NOW(), NOW())
+           ON CONFLICT DO NOTHING;`,
+          [userId, identityData, provider]
+        ).catch(() => {});
+      }
+    } catch (err: any) {
+      this.logger.warn(`Aviso ao atualizar auth.users provider para ${email}: ${err.message}`);
     }
   }
 
@@ -613,53 +641,7 @@ export class AuthService implements OnModuleInit {
       };
 
       try {
-        const authUser = await this.findAuthUserByEmail(url, headers, realEmail);
-        if (authUser) {
-          const providers: string[] = authUser.app_metadata?.providers || [authUser.app_metadata?.provider || 'google'];
-          if (!providers.includes('google')) {
-            providers.push('google');
-          }
-          await fetch(`${url}/auth/v1/admin/users/${authUser.id}`, {
-            method: 'PUT',
-            headers,
-            body: JSON.stringify({
-              email_confirm: true,
-              app_metadata: {
-                ...authUser.app_metadata,
-                provider: 'google',
-                providers: providers,
-              },
-              raw_app_meta_data: {
-                ...authUser.app_metadata,
-                provider: 'google',
-                providers: providers,
-              },
-            }),
-          });
-          await fetch(`${url}/auth/v1/admin/users/${authUser.id}/identities`, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify({
-              provider: 'google',
-              identity_data: {
-                email: realEmail,
-                sub: authUser.id,
-              },
-            }),
-          }).catch(() => {});
-        } else {
-          await fetch(`${url}/auth/v1/admin/users`, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify({
-              email: realEmail,
-              email_confirm: true,
-              app_metadata: { provider: 'google', providers: ['google'] },
-              raw_app_meta_data: { provider: 'google', providers: ['google'] },
-              user_metadata: { name: realName, avatar_url: realAvatarUrl },
-            }),
-          });
-        }
+        await this.updateSupabaseAuthProvider(realEmail, 'google', realName, realAvatarUrl);
       } catch (err: any) {
         this.logger.warn(`Aviso ao atualizar providers do Google no Auth: ${err.message}`);
       }
