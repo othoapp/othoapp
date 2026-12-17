@@ -42,14 +42,7 @@ export class AuthService implements OnModuleInit {
           const name = authUser.user_metadata?.name || authUser.user_metadata?.full_name || email.split('@')[0];
           const avatarUrl = authUser.user_metadata?.picture || authUser.user_metadata?.avatar_url || null;
 
-          await this.databaseService.query(
-            `INSERT INTO users (email, name, avatar_url, providers)
-             VALUES ($1, $2, $3, $4)
-             ON CONFLICT (email) DO UPDATE SET
-               name = COALESCE(NULLIF(users.name, ''), EXCLUDED.name),
-               avatar_url = COALESCE(users.avatar_url, EXCLUDED.avatar_url);`,
-            [email, name, avatarUrl, ['email']]
-          );
+          await this.upsertUserInDb(email, name, null, avatarUrl, ['email']);
         }
 
         if (usersList.length < 100) break;
@@ -60,6 +53,44 @@ export class AuthService implements OnModuleInit {
     } catch (err: any) {
       this.logger.warn(`Aviso na sincronização de usuários do Auth: ${err.message}`);
       return { success: false, message: err.message };
+    }
+  }
+
+  private async upsertUserInDb(email: string, name: string, birthDate?: string | null, avatarUrl?: string | null, providers?: string[]) {
+    const realEmail = email ? email.trim().toLowerCase() : '';
+    if (!realEmail || !realEmail.includes('@')) return null;
+    const cleanName = (name && name.trim().length > 0 && name !== 'Usuário Google') ? name : realEmail.split('@')[0];
+    const cleanProviders = providers && Array.isArray(providers) ? providers : ['email'];
+
+    try {
+      const existingRes = await this.databaseService.query(`SELECT * FROM users WHERE LOWER(email) = LOWER($1)`, [realEmail]);
+      if (existingRes.rows.length > 0) {
+        const existing = existingRes.rows[0];
+        const finalName = name && name.trim().length > 0 && name !== 'Usuário Google' ? name : (existing.name || cleanName);
+        const finalBirthDate = (birthDate && birthDate.trim().length > 0) ? birthDate.trim() : existing.birth_date;
+        const finalAvatarUrl = avatarUrl !== undefined && avatarUrl !== null && avatarUrl !== '' ? avatarUrl : existing.avatar_url;
+
+        let mergedProviders = existing.providers || cleanProviders;
+        if (!Array.isArray(mergedProviders)) mergedProviders = [mergedProviders];
+        for (const p of cleanProviders) {
+          if (!mergedProviders.includes(p)) mergedProviders.push(p);
+        }
+
+        const updateRes = await this.databaseService.query(
+          `UPDATE users SET name = $1, birth_date = $2, avatar_url = $3, providers = $4 WHERE LOWER(email) = LOWER($5) RETURNING *;`,
+          [finalName, finalBirthDate, finalAvatarUrl, mergedProviders, realEmail]
+        );
+        return updateRes.rows[0];
+      } else {
+        const insertRes = await this.databaseService.query(
+          `INSERT INTO users (email, name, birth_date, avatar_url, providers) VALUES ($1, $2, $3, $4, $5) RETURNING *;`,
+          [realEmail, cleanName, birthDate || null, avatarUrl || null, cleanProviders]
+        );
+        return insertRes.rows[0];
+      }
+    } catch (err: any) {
+      this.logger.error(`Erro no upsertUserInDb para ${realEmail}: ${err.message}`);
+      return null;
     }
   }
 
@@ -273,31 +304,13 @@ export class AuthService implements OnModuleInit {
         currentProviders.push('email');
       }
 
-      if (existingUser) {
-        const updateRes = await this.databaseService.query(
-          `UPDATE users SET providers = $1 WHERE email = $2 RETURNING *;`,
-          [currentProviders, email]
-        );
-        const updatedUser = updateRes.rows[0] || existingUser;
-        return {
-          success: true,
-          user: updatedUser,
-          token: accessToken,
-          isNewUser: false,
-        };
-      } else {
-        const insertRes = await this.databaseService.query(
-          `INSERT INTO users (email, name, providers) VALUES ($1, $2, $3) RETURNING *;`,
-          [email, email.split('@')[0], currentProviders]
-        );
-        const newUser = insertRes.rows[0];
-        return {
-          success: true,
-          user: newUser,
-          token: accessToken,
-          isNewUser: true,
-        };
-      }
+      const dbUser = await this.upsertUserInDb(email, email.split('@')[0], null, null, currentProviders);
+      return {
+        success: true,
+        user: dbUser || { email, name: email.split('@')[0], providers: currentProviders },
+        token: accessToken,
+        isNewUser: !existingUser,
+      };
     } catch (error: any) {
       this.logger.error('Erro na verificação de OTP:', error);
       return { success: false, message: 'Erro ao verificar código de verificação.' };
@@ -437,17 +450,7 @@ export class AuthService implements OnModuleInit {
         payload.birth_date = birthDate;
       }
 
-      const upsertRes = await this.databaseService.query(
-        `INSERT INTO users (email, name, birth_date, providers)
-         VALUES ($1, $2, $3, $4)
-         ON CONFLICT (email) DO UPDATE SET
-           name = COALESCE(users.name, EXCLUDED.name),
-           birth_date = COALESCE(EXCLUDED.birth_date, users.birth_date),
-           providers = $4
-         RETURNING *;`,
-        [realEmail, cleanName, birthDate || null, currentProviders]
-      );
-      const dbResult = upsertRes.rows[0];
+      const dbResult = await this.upsertUserInDb(realEmail, cleanName, birthDate, null, currentProviders);
 
       this.logger.log(`Usuário cadastrado com sucesso: ${realEmail}`);
       return { success: true, user: dbResult || payload, token: userToken || 'otp-session-token' };
@@ -657,18 +660,7 @@ export class AuthService implements OnModuleInit {
         finalProviders.push('google');
       }
 
-      const upsertRes = await this.databaseService.query(
-        `INSERT INTO users (email, name, avatar_url, birth_date, providers)
-         VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (email) DO UPDATE SET
-           name = COALESCE(EXCLUDED.name, users.name),
-           avatar_url = COALESCE(EXCLUDED.avatar_url, users.avatar_url),
-           birth_date = COALESCE(NULLIF(EXCLUDED.birth_date, ''), users.birth_date),
-           providers = $5
-         RETURNING *;`,
-        [realEmail, finalName, finalAvatarUrl, finalBirthDate, finalProviders]
-      );
-      const dbResult = upsertRes.rows[0];
+      const dbResult = await this.upsertUserInDb(realEmail, finalName, finalBirthDate, finalAvatarUrl, finalProviders);
 
       const needsProfileCompletion = !dbResult?.birth_date || dbResult.birth_date.trim() === '';
       this.logger.log(`Google Auth bem-sucedido para ${realEmail} (Needs profile completion: ${needsProfileCompletion})`);
