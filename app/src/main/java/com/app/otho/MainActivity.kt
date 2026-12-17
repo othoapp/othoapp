@@ -136,16 +136,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val prefs = getSharedPreferences("otho_session", android.content.Context.MODE_PRIVATE)
-            val savedEmail = remember { prefs.getString("email", "") ?: "" }
-            var currentEmail by remember { mutableStateOf(savedEmail) }
-            val savedName = remember { prefs.getString("name", "") ?: "" }
-            val savedBirthDate = remember { prefs.getString("birth_date", "")?.takeIf { it.isNotBlank() } ?: "20/03/2006" }
-            val savedAvatarUrl = remember { prefs.getString("avatar_url", "") ?: "" }
-
-            var currentScreen by remember { mutableStateOf(if (savedEmail.isNotBlank()) AppScreen.HOME else AppScreen.AUTH_WELCOME) }
-            var currentUserName by remember { mutableStateOf(savedName) }
-            var currentBirthDate by remember { mutableStateOf(savedBirthDate) }
-            var currentAvatarUrl by remember { mutableStateOf(savedAvatarUrl) }
+            var currentEmail by remember { mutableStateOf("") }
+            var currentScreen by remember { mutableStateOf(AppScreen.AUTH_WELCOME) }
+            var currentUserName by remember { mutableStateOf("") }
+            var currentBirthDate by remember { mutableStateOf("") }
+            var currentAvatarUrl by remember { mutableStateOf("") }
             var currentGoogleIdToken by remember { mutableStateOf("") }
             var currentUserToken by remember { mutableStateOf("") }
             val coroutineScope = rememberCoroutineScope()
