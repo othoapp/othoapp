@@ -446,7 +446,7 @@ class MainActivity : ComponentActivity() {
                                                 currentBirthDate = res.user?.birth_date ?: ""
                                                 currentAvatarUrl = res.user?.avatar_url ?: ""
                                                 saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
-                                                if (currentBirthDate.isBlank()) {
+                                                if (res.needsProfileCompletion == true || currentBirthDate.isBlank()) {
                                                     currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
                                                 } else {
                                                     startNewChatSession()

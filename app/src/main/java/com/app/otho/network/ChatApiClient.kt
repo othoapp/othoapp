@@ -160,7 +160,8 @@ data class AuthResponse(
     val success: Boolean,
     val message: String? = null,
     val user: AuthUser? = null,
-    val token: String? = null
+    val token: String? = null,
+    @com.google.gson.annotations.SerializedName("needsProfileCompletion", alternate = ["isNewUser"]) val needsProfileCompletion: Boolean? = null
 )
 
 data class CheckEmailResponse(

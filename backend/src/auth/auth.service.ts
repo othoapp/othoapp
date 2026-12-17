@@ -670,11 +670,13 @@ export class AuthService implements OnModuleInit {
       );
       const dbResult = upsertRes.rows[0];
 
-      this.logger.log(`Google Auth bem-sucedido para ${realEmail}`);
+      const needsProfileCompletion = !dbResult?.birth_date || dbResult.birth_date.trim() === '';
+      this.logger.log(`Google Auth bem-sucedido para ${realEmail} (Needs profile completion: ${needsProfileCompletion})`);
       return {
         success: true,
         user: dbResult,
         token: 'google-session-token',
+        needsProfileCompletion,
       };
     } catch (error: any) {
       this.logger.error('Erro no googleAuth:', error);
