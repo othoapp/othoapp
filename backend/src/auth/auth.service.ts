@@ -39,10 +39,14 @@ export class AuthService implements OnModuleInit {
         for (const authUser of usersList) {
           const email = authUser.email?.trim()?.toLowerCase();
           if (!email || !email.includes('@')) continue;
-          const name = authUser.user_metadata?.name || authUser.user_metadata?.full_name || email.split('@')[0];
-          const avatarUrl = authUser.user_metadata?.picture || authUser.user_metadata?.avatar_url || null;
+          const userMeta = authUser.user_metadata || {};
+          const birthDate = userMeta.birth_date || userMeta.birthDate;
+          if (!birthDate) continue; // Only sync fully registered users with birth date
 
-          await this.upsertUserInDb(email, name, null, avatarUrl, ['email']);
+          const name = userMeta.name || userMeta.full_name || email.split('@')[0];
+          const avatarUrl = userMeta.picture || userMeta.avatar_url || null;
+
+          await this.upsertUserInDb(email, name, birthDate, avatarUrl, ['email']);
         }
 
         if (usersList.length < 100) break;
@@ -643,8 +647,18 @@ export class AuthService implements OnModuleInit {
         this.logger.warn(`Aviso ao atualizar providers do Google no Auth: ${err.message}`);
       }
 
-      const userRes = await this.databaseService.query(`SELECT * FROM users WHERE email = $1`, [realEmail]);
+      const userRes = await this.databaseService.query(`SELECT * FROM users WHERE LOWER(email) = LOWER($1)`, [realEmail]);
       const existingUser = userRes.rows.length > 0 ? userRes.rows[0] : null;
+
+      if (!existingUser && (!birthDate || birthDate.trim().length === 0)) {
+        this.logger.log(`Google Auth inicial para ${realEmail}: Cadastro pendente, aguardando preenchimento do perfil...`);
+        return {
+          success: true,
+          user: null,
+          token: 'google-session-token',
+          needsProfileCompletion: true,
+        };
+      }
 
       const finalName = (existingUser?.name && existingUser.name !== realEmail.split('@')[0])
         ? existingUser.name
