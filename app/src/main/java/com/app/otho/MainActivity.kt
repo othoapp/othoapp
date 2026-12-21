@@ -518,7 +518,7 @@ class MainActivity : ComponentActivity() {
                                         if (checkRes.exists) {
                                             currentScreen = AppScreen.AUTH_ENTER_PASSWORD
                                         } else {
-                                            currentScreen = AppScreen.AUTH_CREATE_ACCOUNT
+                                            currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
                                         }
                                     }
                                 }
@@ -603,7 +603,11 @@ class MainActivity : ComponentActivity() {
                             onContinueClick = { name, birthDate ->
                                 coroutineScope.launch {
                                     try {
-                                        val res = AuthApiClient.googleAuth(currentEmail, name, currentGoogleIdToken, birthDate)
+                                        val res = if (currentGoogleIdToken.isNotBlank()) {
+                                            AuthApiClient.googleAuth(currentEmail, name, currentGoogleIdToken, birthDate)
+                                        } else {
+                                            AuthApiClient.registerUser(currentEmail, name, null, birthDate)
+                                        }
                                         if (res.success) {
                                             currentUserName = res.user?.name ?: name
                                             currentBirthDate = res.user?.birth_date ?: birthDate
