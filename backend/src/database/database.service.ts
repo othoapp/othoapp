@@ -71,20 +71,11 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS providers TEXT[] DEFAULT ARRAY['email'];`);
       await client.query(`NOTIFY pgrst, 'reload schema';`).catch(() => {});
 
-      // RLS Policies & Database Trigger for automatic sync between auth.users and public.users
-      await client.query(`ALTER TABLE users ENABLE ROW LEVEL SECURITY;`).catch(() => {});
-      await client.query(`
-        DROP POLICY IF EXISTS "Users can view own profile" ON users;
-        CREATE POLICY "Users can view own profile" ON users FOR SELECT USING (auth.uid() = id);
-      `).catch(() => {});
-      await client.query(`
-        DROP POLICY IF EXISTS "Users can update own profile" ON users;
-        CREATE POLICY "Users can update own profile" ON users FOR UPDATE USING (auth.uid() = id);
-      `).catch(() => {});
-      await client.query(`
-        DROP POLICY IF EXISTS "Users can insert own profile" ON users;
-        CREATE POLICY "Users can insert own profile" ON users FOR INSERT WITH CHECK (auth.uid() = id);
-      `).catch(() => {});
+      // Disable RLS so backend server-side API (NestJS) can freely manage public.users table
+      await client.query(`ALTER TABLE users DISABLE ROW LEVEL SECURITY;`).catch(() => {});
+      await client.query(`DROP POLICY IF EXISTS "Users can view own profile" ON users;`).catch(() => {});
+      await client.query(`DROP POLICY IF EXISTS "Users can update own profile" ON users;`).catch(() => {});
+      await client.query(`DROP POLICY IF EXISTS "Users can insert own profile" ON users;`).catch(() => {});
 
       await client.query(`
         CREATE OR REPLACE FUNCTION public.handle_new_user()
