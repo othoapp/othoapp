@@ -246,6 +246,17 @@ export class AuthService implements OnModuleInit {
         return { exists: false };
       }
 
+      const url = this.supabaseService.getUrl();
+      const key = this.supabaseService.getKey();
+      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
+      const adminHeaders: Record<string, string> = { 'apikey': key, 'Authorization': `Bearer ${serviceKey || key}` };
+
+      const authUser = await this.findAuthUserByEmail(url, adminHeaders, realEmail);
+      if (!authUser) {
+        await this.databaseService.query(`DELETE FROM users WHERE LOWER(email) = LOWER($1)`, [realEmail]).catch(() => {});
+        return { exists: false };
+      }
+
       let exists = false;
 
       try {
@@ -255,16 +266,6 @@ export class AuthService implements OnModuleInit {
         );
         if (res.rows.length > 0) exists = true;
       } catch {}
-
-      if (!exists) {
-        try {
-          const supRes = await this.supabaseService.from('users').select('email, name');
-          if (supRes.data && Array.isArray(supRes.data)) {
-            const found = supRes.data.find((u: any) => u.email?.toLowerCase() === realEmail && u.name && u.name.trim() !== '' && u.name !== 'Usuário Google');
-            if (found) exists = true;
-          }
-        } catch {}
-      }
 
       return { exists };
     } catch (error: any) {
@@ -725,6 +726,9 @@ export class AuthService implements OnModuleInit {
 
       try {
         const existingAuthUser = await this.findAuthUserByEmail(url, adminHeaders, realEmail);
+        if (!existingAuthUser) {
+          await this.databaseService.query(`DELETE FROM users WHERE LOWER(email) = LOWER($1)`, [realEmail]).catch(() => {});
+        }
         if (existingAuthUser) {
           const supabaseUid = existingAuthUser.id;
           const currentProviders: string[] = existingAuthUser.app_metadata?.providers || [existingAuthUser.app_metadata?.provider || 'google'];
