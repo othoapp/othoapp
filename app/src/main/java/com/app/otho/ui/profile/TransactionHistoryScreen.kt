@@ -175,7 +175,7 @@ fun TransactionHistoryScreen(
             containerColor = cardColor,
             title = {
                 Text(
-                    text = "Comprovante de Pagamento",
+                    text = "Recibo",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     color = textColor
@@ -252,7 +252,7 @@ fun TransactionHistoryScreen(
 
                     Button(
                         onClick = {
-                            Toast.makeText(context, "Comprovante baixado com sucesso!", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Recibo baixado com sucesso!", Toast.LENGTH_SHORT).show()
                             selectedTransaction = null
                         },
                         colors = ButtonDefaults.buttonColors(
