@@ -124,36 +124,56 @@ export class AuthService implements OnModuleInit {
 
   private async updateSupabaseAuthProvider(email: string, provider: string, name?: string, avatarUrl?: string) {
     try {
+      const url = this.supabaseService.getUrl();
+      const key = this.supabaseService.getKey();
+      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
+      const adminHeaders: Record<string, string> = {
+        'apikey': key,
+        'Authorization': `Bearer ${serviceKey || key}`,
+        'Content-Type': 'application/json',
+      };
+
       const realEmail = email.trim().toLowerCase();
       const cleanName = name || realEmail.split('@')[0];
-      const providerJson = JSON.stringify(provider);
-      const providersJson = JSON.stringify([provider]);
-      const nameJson = JSON.stringify(cleanName);
 
-      await this.databaseService.query(
-        `UPDATE auth.users
-         SET raw_app_meta_data = jsonb_set(
-               jsonb_set(COALESCE(raw_app_meta_data, '{}'::jsonb), '{provider}', $2::jsonb),
-               '{providers}', $3::jsonb
-             ),
-             raw_user_meta_data = jsonb_set(
-               COALESCE(raw_user_meta_data, '{}'::jsonb),
-               '{name}', $4::jsonb
-             )
-         WHERE LOWER(email) = LOWER($1);`,
-        [realEmail, providerJson, providersJson, nameJson]
-      ).catch(() => {});
+      const authUser = await this.findAuthUserByEmail(url, adminHeaders, realEmail);
+      if (authUser) {
+        const userId = authUser.id;
+        const currentProviders: string[] = authUser.app_metadata?.providers || [authUser.app_metadata?.provider || provider];
+        if (!currentProviders.includes(provider)) {
+          currentProviders.push(provider);
+        }
 
-      const userRes = await this.databaseService.query(`SELECT id FROM auth.users WHERE LOWER(email) = LOWER($1)`, [realEmail]);
-      if (userRes.rows.length > 0) {
-        const userId = userRes.rows[0].id;
-        const identityData = JSON.stringify({ sub: userId, email: realEmail, name: cleanName, avatar_url: avatarUrl || null });
-        await this.databaseService.query(
-          `INSERT INTO auth.identities (id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
-           VALUES (gen_random_uuid(), $1, $2::jsonb, $3, NOW(), NOW(), NOW())
-           ON CONFLICT DO NOTHING;`,
-          [userId, identityData, provider]
-        ).catch(() => {});
+        await fetch(`${url}/auth/v1/admin/users/${userId}`, {
+          method: 'PUT',
+          headers: adminHeaders,
+          body: JSON.stringify({
+            email_confirm: true,
+            provider: provider,
+            app_metadata: {
+              ...authUser.app_metadata,
+              provider: provider,
+              providers: currentProviders,
+            },
+            user_metadata: {
+              ...authUser.user_metadata,
+              name: cleanName,
+              avatar_url: avatarUrl || authUser.user_metadata?.avatar_url,
+            },
+          }),
+        });
+      } else {
+        await fetch(`${url}/auth/v1/admin/users`, {
+          method: 'POST',
+          headers: adminHeaders,
+          body: JSON.stringify({
+            email: realEmail,
+            email_confirm: true,
+            provider: provider,
+            app_metadata: { provider: provider, providers: [provider] },
+            user_metadata: { name: cleanName, avatar_url: avatarUrl || null },
+          }),
+        });
       }
     } catch (err: any) {
       this.logger.warn(`Aviso ao atualizar auth.users provider para ${email}: ${err.message}`);
