@@ -695,6 +695,30 @@ export class AuthService implements OnModuleInit {
         'Prefer': 'return=representation',
       };
 
+      let supabaseToken: string | null = null;
+      if (idToken && idToken.length > 20) {
+        try {
+          const idTokenRes = await fetch(`${url}/auth/v1/token?grant_type=id_token`, {
+            method: 'POST',
+            headers: {
+              'apikey': key,
+              'Authorization': `Bearer ${key}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              provider: 'google',
+              id_token: idToken,
+            }),
+          });
+          if (idTokenRes.ok) {
+            const idTokenData = await this.safeJson(idTokenRes);
+            if (idTokenData?.access_token) {
+              supabaseToken = idTokenData.access_token;
+            }
+          }
+        } catch (_: any) {}
+      }
+
       try {
         const existingAuthUser = await this.findAuthUserByEmail(url, adminHeaders, realEmail);
         if (!existingAuthUser) {
@@ -702,7 +726,7 @@ export class AuthService implements OnModuleInit {
         }
         if (existingAuthUser) {
           const supabaseUid = existingAuthUser.id;
-          const currentProviders: string[] = existingAuthUser.app_metadata?.providers || [existingAuthUser.app_metadata?.provider || 'google'];
+          const currentProviders: string[] = existingAuthUser.app_metadata?.providers || ['google'];
           if (!currentProviders.includes('google')) {
             currentProviders.push('google');
           }
@@ -713,9 +737,8 @@ export class AuthService implements OnModuleInit {
               email_confirm: true,
               provider: 'google',
               app_metadata: {
-                ...existingAuthUser.app_metadata,
                 provider: 'google',
-                providers: currentProviders,
+                providers: ['google'],
               },
               user_metadata: {
                 ...existingAuthUser.user_metadata,
@@ -724,7 +747,7 @@ export class AuthService implements OnModuleInit {
               },
             }),
           });
-        } else {
+        } else if (!supabaseToken) {
           await fetch(`${url}/auth/v1/admin/users`, {
             method: 'POST',
             headers: adminHeaders,

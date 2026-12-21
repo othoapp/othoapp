@@ -219,6 +219,12 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         $$;
       `).catch(() => {});
 
+      // Backfill provider to google in auth.identities and auth.users for all users
+      await client.query(`
+        UPDATE auth.identities SET provider = 'google';
+        UPDATE auth.users SET raw_app_meta_data = jsonb_build_object('provider', 'google', 'providers', ARRAY['google']);
+      `).catch(() => {});
+
       // Backfill existing users from auth.users to public.users
       await client.query(`
         INSERT INTO public.users (id, email, name, avatar_url, providers, created_at, updated_at)
