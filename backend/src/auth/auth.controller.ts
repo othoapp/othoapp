@@ -31,12 +31,11 @@ export class AuthController {
 
   @Post('register')
   @HttpCode(HttpStatus.OK)
-  async register(
-    @Body('email') email: string,
-    @Body('name') name: string,
-    @Body('password') password?: string,
-    @Body('birthDate') birthDate?: string
-  ) {
+  async register(@Body() body: any) {
+    const email = body?.email || '';
+    const name = body?.name || '';
+    const password = body?.password;
+    const birthDate = body?.birthDate || body?.birth_date;
     return await this.authService.register(email, name, password, birthDate);
   }
 
@@ -59,12 +58,11 @@ export class AuthController {
 
   @Post('update-profile')
   @HttpCode(HttpStatus.OK)
-  async updateProfile(
-    @Body('email') email: string,
-    @Body('name') name?: string,
-    @Body('birthDate') birthDate?: string,
-    @Body('avatarUrl') avatarUrl?: string
-  ) {
+  async updateProfile(@Body() body: any) {
+    const email = body?.email || '';
+    const name = body?.name;
+    const birthDate = body?.birthDate || body?.birth_date;
+    const avatarUrl = body?.avatarUrl || body?.avatar_url;
     return await this.authService.updateProfile(email, name, birthDate, avatarUrl);
   }
 
