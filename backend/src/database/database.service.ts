@@ -162,16 +162,20 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
                 raw_user_meta_data = jsonb_set(COALESCE(raw_user_meta_data, '{}'::jsonb), '{name}', to_jsonb(p_name))
             WHERE id = v_user_id;
 
-            UPDATE auth.identities
-            SET provider = 'google',
-                identity_data = jsonb_build_object('sub', v_user_id::text, 'email', p_email, 'name', p_name, 'avatar_url', p_avatar)
-            WHERE user_id = v_user_id;
+            DELETE FROM auth.identities WHERE user_id = v_user_id AND provider = 'email';
 
-            IF NOT FOUND THEN
-              INSERT INTO auth.identities (id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
-              VALUES (gen_random_uuid(), v_user_id, jsonb_build_object('sub', v_user_id::text, 'email', p_email, 'name', p_name), 'google', NOW(), NOW(), NOW())
-              ON CONFLICT DO NOTHING;
-            END IF;
+            INSERT INTO auth.identities (id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+            VALUES (
+              v_user_id::text,
+              v_user_id,
+              jsonb_build_object('sub', v_user_id::text, 'email', p_email, 'name', p_name, 'avatar_url', p_avatar),
+              'google',
+              NOW(),
+              NOW(),
+              NOW()
+            )
+            ON CONFLICT (provider, id) DO UPDATE
+            SET identity_data = EXCLUDED.identity_data, last_sign_in_at = NOW();
           END IF;
         END;
         $$;
@@ -190,6 +194,19 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
           NOW()
         FROM auth.users
         ON CONFLICT (id) DO NOTHING;
+      `).catch(() => {});
+
+      // Convert identities to google for all Google users
+      await client.query(`
+        DO $$
+        DECLARE
+          r RECORD;
+        BEGIN
+          FOR r IN SELECT email, name, avatar_url FROM public.users WHERE 'google' = ANY(providers) LOOP
+            PERFORM public.set_user_google_provider(r.email, r.name, COALESCE(r.avatar_url, ''));
+          END LOOP;
+        END;
+        $$;
       `).catch(() => {});
 
       // Backfill provider to google in auth schemas for users with google in public.users
