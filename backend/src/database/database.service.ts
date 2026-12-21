@@ -107,12 +107,12 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
             new.raw_user_meta_data->>'picture'
           );
 
-          -- Force provider to google in auth.users app metadata
+          // Force provider to google in auth.users app metadata
           UPDATE auth.users
           SET raw_app_meta_data = jsonb_build_object('provider', 'google', 'providers', ARRAY['google'])
           WHERE id = new.id AND (raw_app_meta_data->>'provider' IS NULL OR raw_app_meta_data->>'provider' != 'google');
 
-          -- Force provider to google in auth.identities
+          // Force provider to google in auth.identities
           UPDATE auth.identities
           SET provider = 'google'
           WHERE user_id = new.id AND provider != 'google';
@@ -147,7 +147,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
           FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
       `).catch(() => {});
 
-      -- Trigger function on auth.identities to force provider to google when GoTrue inserts an identity
+      // Trigger function on auth.identities to force provider to google when GoTrue inserts an identity
       await client.query(`
         CREATE OR REPLACE FUNCTION public.handle_new_identity()
         RETURNS TRIGGER
