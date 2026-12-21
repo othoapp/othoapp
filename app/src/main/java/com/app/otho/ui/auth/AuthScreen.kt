@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,7 +39,6 @@ fun AuthScreen(
     modifier: Modifier = Modifier,
     isDarkTheme: Boolean = true,
     onGoogleClick: () -> Unit = {},
-    onEmailClick: () -> Unit = {},
     onTermsClick: () -> Unit = {},
     onPrivacyClick: () -> Unit = {}
 ) {
@@ -140,68 +138,7 @@ fun AuthScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
 
-                // Divider with "Ou"
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    HorizontalDivider(
-                        modifier = Modifier.weight(1f),
-                        color = dividerColor
-                    )
-                    Text(
-                        text = "Ou",
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        fontSize = 14.sp,
-                        color = subTextColor
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.weight(1f),
-                        color = dividerColor
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                // Email Button
-                Surface(
-                    onClick = onEmailClick,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp),
-                    shape = RoundedCornerShape(28.dp),
-                    color = cardColor
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 20.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_email_outlined),
-                            contentDescription = "Email",
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Box(
-                            modifier = Modifier
-                                .width(1.dp)
-                                .height(20.dp)
-                                .background(dividerColor)
-                        )
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Text(
-                            text = "Continuar com o Email",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = textColor
-                        )
-                    }
-                }
             }
 
             // Footer Text / Terms

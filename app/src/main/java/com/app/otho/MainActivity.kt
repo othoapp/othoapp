@@ -463,9 +463,6 @@ class MainActivity : ComponentActivity() {
                                         }
                                     )
                                 }
-                            },
-                            onEmailClick = {
-                                currentScreen = AppScreen.AUTH_ENTER_EMAIL
                             }
                         )
                     }
