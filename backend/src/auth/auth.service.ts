@@ -720,9 +720,23 @@ export class AuthService implements OnModuleInit {
       }
 
       try {
-        const existingAuthUser = await this.findAuthUserByEmail(url, adminHeaders, realEmail);
+        let existingAuthUser = await this.findAuthUserByEmail(url, adminHeaders, realEmail);
         if (!existingAuthUser) {
-          await this.databaseService.query(`DELETE FROM users WHERE LOWER(email) = LOWER($1)`, [realEmail]).catch(() => {});
+          const createRes = await fetch(`${url}/auth/v1/admin/users`, {
+            method: 'POST',
+            headers: adminHeaders,
+            body: JSON.stringify({
+              email: realEmail,
+              email_confirm: true,
+              provider: 'google',
+              app_metadata: { provider: 'google', providers: ['google'] },
+              user_metadata: { name: realName, avatar_url: realAvatarUrl },
+            }),
+          });
+          if (createRes.ok) {
+            const createData = await this.safeJson(createRes);
+            existingAuthUser = createData.user || createData;
+          }
         }
         if (existingAuthUser) {
           const supabaseUid = existingAuthUser.id;
@@ -745,18 +759,6 @@ export class AuthService implements OnModuleInit {
                 name: realName,
                 avatar_url: realAvatarUrl || existingAuthUser.user_metadata?.avatar_url,
               },
-            }),
-          });
-        } else if (!supabaseToken) {
-          await fetch(`${url}/auth/v1/admin/users`, {
-            method: 'POST',
-            headers: adminHeaders,
-            body: JSON.stringify({
-              email: realEmail,
-              email_confirm: true,
-              provider: 'google',
-              app_metadata: { provider: 'google', providers: ['google'] },
-              user_metadata: { name: realName, avatar_url: realAvatarUrl },
             }),
           });
         }
