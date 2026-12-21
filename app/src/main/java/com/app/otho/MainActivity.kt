@@ -470,9 +470,9 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     AppScreen.AUTH_ENTER_EMAIL -> {
-                        var isCheckingEmail by remember { mutableStateOf(false) }
+                        var isSendingOtp by remember { mutableStateOf(false) }
                         EnterEmailScreen(
-                            isLoading = isCheckingEmail,
+                            isLoading = isSendingOtp,
                             onBackClick = { currentScreen = AppScreen.AUTH_WELCOME },
                             onContinueClick = { email ->
                                 clearSession(this@MainActivity)
@@ -481,36 +481,15 @@ class MainActivity : ComponentActivity() {
                                 currentBirthDate = ""
                                 currentAvatarUrl = ""
                                 currentUserToken = ""
-                                isCheckingEmail = true
+                                isSendingOtp = true
                                 coroutineScope.launch {
-                                    try {
-                                        val exists = AuthApiClient.checkEmail(email)
-                                        withContext(Dispatchers.Main) {
-                                            isCheckingEmail = false
-                                            if (exists) {
-                                                // App sem senha: se o e-mail já existe, faz login direto (passwordless)
-                                                val res = AuthApiClient.loginUser(email, null)
-                                                if (res.success && res.user != null) {
-                                                    currentUserName = res.user.name ?: email.substringBefore("@")
-                                                    currentBirthDate = res.user.birth_date ?: ""
-                                                    currentAvatarUrl = res.user.avatar_url ?: ""
-                                                    currentUserToken = res.token ?: ""
-                                                    saveSession(this@MainActivity, email, currentUserName, currentBirthDate, currentAvatarUrl)
-                                                    startNewChatSession()
-                                                    currentScreen = AppScreen.HOME
-                                                } else {
-                                                    currentScreen = AppScreen.AUTH_CREATE_ACCOUNT
-                                                }
-                                            } else {
-                                                // Se não existe, vai para o cadastro
-                                                currentScreen = AppScreen.AUTH_CREATE_ACCOUNT
-                                            }
+                                    val otpRes = AuthApiClient.sendOtp(email)
+                                    withContext(Dispatchers.Main) {
+                                        isSendingOtp = false
+                                        if (!otpRes.message.isNullOrBlank()) {
+                                            Toast.makeText(this@MainActivity, otpRes.message, Toast.LENGTH_SHORT).show()
                                         }
-                                    } catch (e: Exception) {
-                                        withContext(Dispatchers.Main) {
-                                            isCheckingEmail = false
-                                            currentScreen = AppScreen.AUTH_CREATE_ACCOUNT
-                                        }
+                                        currentScreen = AppScreen.AUTH_CONFIRM_EMAIL
                                     }
                                 }
                             }
