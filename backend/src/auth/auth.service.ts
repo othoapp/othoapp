@@ -676,18 +676,59 @@ export class AuthService implements OnModuleInit {
         realName = realEmail.split('@')[0];
       }
 
-      const adminKey = serviceKey || key;
-      const headers: Record<string, string> = {
+      const adminHeaders: Record<string, string> = {
         'apikey': key,
-        'Authorization': `Bearer ${adminKey}`,
+        'Authorization': `Bearer ${serviceKey || key}`,
         'Content-Type': 'application/json',
         'Prefer': 'return=representation',
       };
 
       try {
-        await this.updateSupabaseAuthProvider(realEmail, 'google', realName, realAvatarUrl);
+        const existingAuthUser = await this.findAuthUserByEmail(url, adminHeaders, realEmail);
+        if (existingAuthUser) {
+          const supabaseUid = existingAuthUser.id;
+          const currentProviders: string[] = existingAuthUser.app_metadata?.providers || [existingAuthUser.app_metadata?.provider || 'email'];
+          if (!currentProviders.includes('google')) {
+            currentProviders.push('google');
+          }
+          await fetch(`${url}/auth/v1/admin/users/${supabaseUid}`, {
+            method: 'PUT',
+            headers: adminHeaders,
+            body: JSON.stringify({
+              email_confirm: true,
+              app_metadata: {
+                ...existingAuthUser.app_metadata,
+                provider: 'google',
+                providers: currentProviders,
+              },
+              user_metadata: {
+                ...existingAuthUser.user_metadata,
+                name: realName,
+                avatar_url: realAvatarUrl || existingAuthUser.user_metadata?.avatar_url,
+              },
+            }),
+          });
+          this.logger.log(`Supabase Auth Google user updated for ${realEmail}`);
+        } else {
+          const createRes = await fetch(`${url}/auth/v1/admin/users`, {
+            method: 'POST',
+            headers: adminHeaders,
+            body: JSON.stringify({
+              email: realEmail,
+              email_confirm: true,
+              app_metadata: { provider: 'google', providers: ['google'] },
+              user_metadata: { name: realName, avatar_url: realAvatarUrl },
+            }),
+          });
+          if (createRes.ok) {
+            this.logger.log(`Supabase Auth Google user created successfully for ${realEmail}`);
+          } else {
+            const errTxt = await createRes.text();
+            this.logger.error(`Failed to create Google user in Supabase Auth: ${createRes.status} - ${errTxt}`);
+          }
+        }
       } catch (err: any) {
-        this.logger.warn(`Aviso ao atualizar providers do Google no Auth: ${err.message}`);
+        this.logger.error(`Error registering Google user in Supabase Auth: ${err.message}`);
       }
 
       const userRes = await this.databaseService.query(`SELECT * FROM users WHERE LOWER(email) = LOWER($1)`, [realEmail]);
