@@ -544,8 +544,12 @@ class MainActivity : ComponentActivity() {
                                             currentAvatarUrl = res.user.avatar_url ?: ""
                                             currentUserToken = res.token ?: ""
                                             saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
-                                            startNewChatSession()
-                                            currentScreen = AppScreen.HOME
+                                            if (res.needsProfileCompletion == true || currentBirthDate.isBlank()) {
+                                                currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
+                                            } else {
+                                                startNewChatSession()
+                                                currentScreen = AppScreen.HOME
+                                            }
                                         } else {
                                             withContext(Dispatchers.Main) {
                                                 Toast.makeText(this@MainActivity, res.message ?: "E-mail ou senha incorretos.", Toast.LENGTH_SHORT).show()

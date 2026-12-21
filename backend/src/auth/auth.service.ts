@@ -636,7 +636,8 @@ export class AuthService implements OnModuleInit {
         user = updateRes.rows[0] || user;
       }
 
-      return { success: true, user, token: authData.access_token };
+      const needsProfileCompletion = !user?.birth_date || String(user.birth_date).trim() === '' || String(user.birth_date).trim() === 'null';
+      return { success: true, user, token: authData.access_token, needsProfileCompletion };
     } catch (error: any) {
       this.logger.error('Erro no login Supabase:', error);
       return { success: false, message: error.message };
