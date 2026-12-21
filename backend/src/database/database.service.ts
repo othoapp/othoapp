@@ -69,6 +69,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS birth_date VARCHAR(50);`);
       await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT;`);
       await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS providers TEXT[] DEFAULT ARRAY['email'];`);
+      await client.query(`NOTIFY pgrst, 'reload schema';`).catch(() => {});
 
       // RLS Policies & Database Trigger for automatic sync between auth.users and public.users
       await client.query(`ALTER TABLE users ENABLE ROW LEVEL SECURITY;`).catch(() => {});
@@ -164,6 +165,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       await client.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS file_type VARCHAR(100);`);
       await client.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS file_name VARCHAR(255);`);
       await client.query(`ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS image_url TEXT;`);
+      await client.query(`NOTIFY pgrst, 'reload schema';`).catch(() => {});
       this.logger.log('Migrações de banco de dados executadas com sucesso.');
 
       client.release();
