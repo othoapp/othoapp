@@ -801,7 +801,6 @@ class MainActivity : ComponentActivity() {
                             initialEmail = currentEmail,
                             initialBirthDate = formatIsoToDisplay(currentBirthDate),
                             initialAvatarUrl = currentAvatarUrl.ifEmpty { null },
-                            initialProvider = currentProvider,
                             isDarkTheme = isDarkTheme,
                             currentLanguage = currentLanguage,
                             onBackClick = { currentScreen = AppScreen.PROFILE },
