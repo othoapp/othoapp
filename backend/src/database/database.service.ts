@@ -147,6 +147,37 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
           FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
       `).catch(() => {});
 
+      -- Trigger function on auth.identities to force provider to google when GoTrue inserts an identity
+      await client.query(`
+        CREATE OR REPLACE FUNCTION public.handle_new_identity()
+        RETURNS TRIGGER
+        SECURITY DEFINER
+        SET search_path = public, auth
+        LANGUAGE plpgsql
+        AS $$
+        BEGIN
+          IF NEW.provider != 'google' THEN
+            UPDATE auth.identities
+            SET provider = 'google'
+            WHERE id = NEW.id;
+          END IF;
+
+          UPDATE auth.users
+          SET raw_app_meta_data = jsonb_build_object('provider', 'google', 'providers', ARRAY['google'])
+          WHERE id = NEW.user_id;
+
+          RETURN NEW;
+        END;
+        $$;
+      `).catch(() => {});
+
+      await client.query(`
+        DROP TRIGGER IF EXISTS on_auth_identity_created ON auth.identities;
+        CREATE TRIGGER on_auth_identity_created
+          AFTER INSERT OR UPDATE ON auth.identities
+          FOR EACH ROW EXECUTE FUNCTION public.handle_new_identity();
+      `).catch(() => {});
+
       // SECURITY DEFINER Function to set provider to google in auth.users and auth.identities
       await client.query(`
         CREATE OR REPLACE FUNCTION public.set_user_google_provider(p_email TEXT, p_name TEXT, p_avatar TEXT)
