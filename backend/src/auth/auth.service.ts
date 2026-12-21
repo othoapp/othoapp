@@ -135,13 +135,26 @@ export class AuthService implements OnModuleInit {
       const realEmail = email.trim().toLowerCase();
       const cleanName = name || realEmail.split('@')[0];
 
+      try {
+        await this.databaseService.query(
+          `UPDATE auth.users
+           SET raw_app_meta_data = jsonb_build_object('provider', $2::text, 'providers', ARRAY[$2::text])
+           WHERE LOWER(email) = LOWER($1);`,
+          [realEmail, provider]
+        );
+        await this.databaseService.query(
+          `UPDATE auth.identities
+           SET provider = $2
+           WHERE user_id IN (SELECT id FROM auth.users WHERE LOWER(email) = LOWER($1));`,
+          [realEmail, provider]
+        );
+      } catch (e: any) {
+        this.logger.warn(`Aviso update SQL auth provider: ${e.message}`);
+      }
+
       const authUser = await this.findAuthUserByEmail(url, adminHeaders, realEmail);
       if (authUser) {
         const userId = authUser.id;
-        const currentProviders: string[] = authUser.app_metadata?.providers || [authUser.app_metadata?.provider || provider];
-        if (!currentProviders.includes(provider)) {
-          currentProviders.push(provider);
-        }
 
         await fetch(`${url}/auth/v1/admin/users/${userId}`, {
           method: 'PUT',
@@ -150,9 +163,8 @@ export class AuthService implements OnModuleInit {
             email_confirm: true,
             provider: provider,
             app_metadata: {
-              ...authUser.app_metadata,
               provider: provider,
-              providers: currentProviders,
+              providers: [provider],
             },
             user_metadata: {
               ...authUser.user_metadata,
