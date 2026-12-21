@@ -459,12 +459,16 @@ class MainActivity : ComponentActivity() {
                                                         currentBirthDate = res.user.birth_date ?: ""
                                                         currentAvatarUrl = res.user.avatar_url ?: ""
                                                     }
+                                                    val dbDob = res.user?.birth_date
+                                                    val hasValidBirthDate = !dbDob.isNullOrBlank() && !dbDob.equals("null", ignoreCase = true)
+
                                                     saveSession(this@MainActivity, email, currentUserName, currentBirthDate, currentAvatarUrl)
-                                                    if (res.needsProfileCompletion == true || res.user?.birth_date.isNullOrBlank()) {
-                                                        currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
-                                                    } else {
+
+                                                    if (hasValidBirthDate) {
                                                         startNewChatSession()
                                                         currentScreen = AppScreen.HOME
+                                                    } else {
+                                                        currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
                                                     }
                                                 } else {
                                                     Toast.makeText(this@MainActivity, res.message ?: "Erro na autenticação Google.", Toast.LENGTH_SHORT).show()
