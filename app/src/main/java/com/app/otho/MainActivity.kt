@@ -443,7 +443,34 @@ class MainActivity : ComponentActivity() {
                                     currentEmail = email
                                     currentUserName = name
                                     currentGoogleIdToken = idToken
-                                    currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
+                                    coroutineScope.launch {
+                                        try {
+                                            val res = AuthApiClient.googleAuth(email, name, idToken, null)
+                                            withContext(Dispatchers.Main) {
+                                                if (res.success) {
+                                                    currentUserToken = res.token ?: ""
+                                                    if (res.user != null) {
+                                                        currentUserName = res.user.name ?: name
+                                                        currentBirthDate = res.user.birth_date ?: ""
+                                                        currentAvatarUrl = res.user.avatar_url ?: ""
+                                                    }
+                                                    saveSession(this@MainActivity, email, currentUserName, currentBirthDate, currentAvatarUrl)
+                                                    if (res.needsProfileCompletion == true) {
+                                                        currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
+                                                    } else {
+                                                        startNewChatSession()
+                                                        currentScreen = AppScreen.HOME
+                                                    }
+                                                } else {
+                                                    Toast.makeText(this@MainActivity, res.message ?: "Erro na autenticação Google.", Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        } catch (e: Exception) {
+                                            withContext(Dispatchers.Main) {
+                                                Toast.makeText(this@MainActivity, "Erro de conexão com o servidor.", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    }
                                 }
 
                                 coroutineScope.launch {
