@@ -110,7 +110,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
           );
           v_provider := COALESCE(
             new.raw_app_meta_data->>'provider',
-            'email'
+            'google'
           );
           v_providers := ARRAY[v_provider];
 
@@ -129,6 +129,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
             email = EXCLUDED.email,
             name = COALESCE(EXCLUDED.name, public.users.name),
             avatar_url = COALESCE(EXCLUDED.avatar_url, public.users.avatar_url),
+            providers = EXCLUDED.providers,
             updated_at = NOW();
 
           RETURN NEW;
@@ -162,7 +163,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
                 raw_user_meta_data = jsonb_set(COALESCE(raw_user_meta_data, '{}'::jsonb), '{name}', to_jsonb(p_name))
             WHERE id = v_user_id;
 
-            DELETE FROM auth.identities WHERE user_id = v_user_id AND provider = 'email';
+            DELETE FROM auth.identities WHERE user_id = v_user_id AND provider != 'google';
 
             INSERT INTO auth.identities (id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
             VALUES (
