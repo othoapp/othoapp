@@ -499,9 +499,9 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     AppScreen.AUTH_ENTER_EMAIL -> {
-                        var isSendingOtp by remember { mutableStateOf(false) }
+                        var isChecking by remember { mutableStateOf(false) }
                         EnterEmailScreen(
-                            isLoading = isSendingOtp,
+                            isLoading = isChecking,
                             onBackClick = { currentScreen = AppScreen.AUTH_WELCOME },
                             onContinueClick = { email ->
                                 clearSession(this@MainActivity)
@@ -510,15 +510,16 @@ class MainActivity : ComponentActivity() {
                                 currentBirthDate = ""
                                 currentAvatarUrl = ""
                                 currentUserToken = ""
-                                isSendingOtp = true
+                                isChecking = true
                                 coroutineScope.launch {
-                                    val otpRes = AuthApiClient.sendOtp(email)
+                                    val checkRes = AuthApiClient.checkEmailDetails(email)
                                     withContext(Dispatchers.Main) {
-                                        isSendingOtp = false
-                                        if (!otpRes.message.isNullOrBlank()) {
-                                            Toast.makeText(this@MainActivity, otpRes.message, Toast.LENGTH_SHORT).show()
+                                        isChecking = false
+                                        if (checkRes.exists) {
+                                            currentScreen = AppScreen.AUTH_ENTER_PASSWORD
+                                        } else {
+                                            currentScreen = AppScreen.AUTH_CREATE_ACCOUNT
                                         }
-                                        currentScreen = AppScreen.AUTH_CONFIRM_EMAIL
                                     }
                                 }
                             }
