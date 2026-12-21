@@ -135,7 +135,39 @@ export class AuthService implements OnModuleInit {
 
       const realEmail = email.trim().toLowerCase();
       const cleanName = name || realEmail.split('@')[0];
+      const providerJson = JSON.stringify(provider);
+      const providersJson = JSON.stringify([provider]);
+      const nameJson = JSON.stringify(cleanName);
 
+      // 1. Direct SQL update on Supabase Postgres auth.users schema
+      await this.databaseService.query(
+        `UPDATE auth.users
+         SET raw_app_meta_data = jsonb_set(
+               jsonb_set(COALESCE(raw_app_meta_data, '{}'::jsonb), '{provider}', $2::jsonb),
+               '{providers}', $3::jsonb
+             ),
+             raw_user_meta_data = jsonb_set(
+               COALESCE(raw_user_meta_data, '{}'::jsonb),
+               '{name}', $4::jsonb
+             )
+         WHERE LOWER(email) = LOWER($1);`,
+        [realEmail, providerJson, providersJson, nameJson]
+      ).catch(() => {});
+
+      // 2. Direct SQL upsert on Supabase Postgres auth.identities schema
+      const userRes = await this.databaseService.query(`SELECT id FROM auth.users WHERE LOWER(email) = LOWER($1)`, [realEmail]);
+      if (userRes.rows.length > 0) {
+        const userId = userRes.rows[0].id;
+        const identityData = JSON.stringify({ sub: userId, email: realEmail, name: cleanName, avatar_url: avatarUrl || null });
+        await this.databaseService.query(
+          `INSERT INTO auth.identities (id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+           VALUES (gen_random_uuid(), $1, $2::jsonb, $3, NOW(), NOW(), NOW())
+           ON CONFLICT (provider, user_id) DO UPDATE SET identity_data = $2::jsonb, last_sign_in_at = NOW();`,
+          [userId, identityData, provider]
+        ).catch(() => {});
+      }
+
+      // 3. Admin REST API fallback to ensure Supabase Auth sync
       const authUser = await this.findAuthUserByEmail(url, adminHeaders, realEmail);
       if (authUser) {
         const userId = authUser.id;
@@ -161,19 +193,7 @@ export class AuthService implements OnModuleInit {
               avatar_url: avatarUrl || authUser.user_metadata?.avatar_url,
             },
           }),
-        });
-      } else {
-        await fetch(`${url}/auth/v1/admin/users`, {
-          method: 'POST',
-          headers: adminHeaders,
-          body: JSON.stringify({
-            email: realEmail,
-            email_confirm: true,
-            provider: provider,
-            app_metadata: { provider: provider, providers: [provider] },
-            user_metadata: { name: cleanName, avatar_url: avatarUrl || null },
-          }),
-        });
+        }).catch(() => {});
       }
     } catch (err: any) {
       this.logger.warn(`Aviso ao atualizar auth.users provider para ${email}: ${err.message}`);
