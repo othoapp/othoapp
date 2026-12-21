@@ -62,27 +62,15 @@ export class AuthService implements OnModuleInit {
     }
   }
 
-  private async upsertUserInDb(email: string, name: string, birthDate?: string | null, avatarUrl?: string | null, providers?: string[]) {
+  private async upsertUserInDb(email: string, name: string, birthDate?: string | null, avatarUrl?: string | null, providers?: string[], profileCompleted?: boolean) {
     const realEmail = email ? email.trim().toLowerCase() : '';
     if (!realEmail || !realEmail.includes('@')) return null;
     const cleanName = (name && name.trim().length > 0 && name !== 'Usuário Google') ? name : realEmail.split('@')[0];
     const cleanProviders = providers && Array.isArray(providers) ? providers : ['email'];
+    const hasBirth = birthDate !== null && birthDate !== undefined && String(birthDate).trim() !== '' && String(birthDate).trim() !== 'null';
+    const isCompleted = profileCompleted !== undefined ? profileCompleted : hasBirth;
 
     let savedUser: any = null;
-
-    try {
-      const supRes = await this.supabaseService.from('users').upsert({
-        email: realEmail,
-        name: cleanName,
-        birth_date: birthDate || null,
-        avatar_url: avatarUrl || null,
-      }, 'email');
-      if (supRes.data) {
-        savedUser = supRes.data;
-      }
-    } catch (err: any) {
-      this.logger.warn(`Aviso upsertSupabase users table: ${err.message}`);
-    }
 
     try {
       const existingRes = await this.databaseService.query(`SELECT * FROM users WHERE LOWER(email) = LOWER($1)`, [realEmail]);
@@ -91,6 +79,7 @@ export class AuthService implements OnModuleInit {
         const finalName = name && name.trim().length > 0 && name !== 'Usuário Google' ? name : (existing.name || cleanName);
         const finalBirthDate = (birthDate && birthDate.trim().length > 0) ? birthDate.trim() : existing.birth_date;
         const finalAvatarUrl = avatarUrl !== undefined && avatarUrl !== null && avatarUrl !== '' ? avatarUrl : existing.avatar_url;
+        const finalCompleted = isCompleted || (existing.profile_completed === true) || (finalBirthDate !== null && finalBirthDate !== undefined && String(finalBirthDate).trim() !== '' && String(finalBirthDate).trim() !== 'null');
 
         let mergedProviders = existing.providers || cleanProviders;
         if (!Array.isArray(mergedProviders)) mergedProviders = [mergedProviders];
@@ -99,18 +88,18 @@ export class AuthService implements OnModuleInit {
         }
 
         const updateRes = await this.databaseService.query(
-          `UPDATE users SET name = $1, birth_date = $2, avatar_url = $3, providers = $4 WHERE LOWER(email) = LOWER($5) RETURNING *;`,
-          [finalName, finalBirthDate, finalAvatarUrl, mergedProviders, realEmail]
+          `UPDATE users SET name = $1, birth_date = $2, avatar_url = $3, providers = $4, profile_completed = $5 WHERE LOWER(email) = LOWER($6) RETURNING *;`,
+          [finalName, finalBirthDate, finalAvatarUrl, mergedProviders, finalCompleted, realEmail]
         );
-        if (updateRes.rows[0] && !savedUser) {
+        if (updateRes.rows[0]) {
           savedUser = updateRes.rows[0];
         }
       } else {
         const insertRes = await this.databaseService.query(
-          `INSERT INTO users (email, name, birth_date, avatar_url, providers) VALUES ($1, $2, $3, $4, $5) RETURNING *;`,
-          [realEmail, cleanName, birthDate || null, avatarUrl || null, cleanProviders]
+          `INSERT INTO users (email, name, birth_date, avatar_url, profile_completed, providers) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *;`,
+          [realEmail, cleanName, birthDate || null, avatarUrl || null, isCompleted, cleanProviders]
         );
-        if (insertRes.rows[0] && !savedUser) {
+        if (insertRes.rows[0]) {
           savedUser = insertRes.rows[0];
         }
       }
@@ -118,7 +107,7 @@ export class AuthService implements OnModuleInit {
       this.logger.warn(`Aviso upsertDatabase users table: ${err.message}`);
     }
 
-    return savedUser || { email: realEmail, name: cleanName, birth_date: birthDate || null, avatar_url: avatarUrl || null, providers: cleanProviders };
+    return savedUser || { email: realEmail, name: cleanName, birth_date: birthDate || null, avatar_url: avatarUrl || null, profile_completed: isCompleted, providers: cleanProviders };
   }
 
   private async updateSupabaseAuthProvider(email: string, provider: string, name?: string, avatarUrl?: string) {
@@ -745,7 +734,9 @@ export class AuthService implements OnModuleInit {
         ? existingUser.name
         : (realName && realName !== realEmail.split('@')[0] ? realName : realEmail.split('@')[0]);
 
-      const cleanBirthDate = (birthDate && birthDate.trim().length > 0) ? birthDate.trim() : (existingUser?.birth_date || null);
+      const hasBirthDate = birthDate && birthDate.trim().length > 0;
+      const cleanBirthDate = hasBirthDate ? birthDate.trim() : (existingUser?.birth_date || null);
+      const profileCompleted = hasBirthDate || (existingUser?.profile_completed === true) || (cleanBirthDate !== null && cleanBirthDate !== '' && cleanBirthDate !== 'null');
       const finalAvatarUrl = realAvatarUrl || existingUser?.avatar_url || null;
 
       let finalProviders: string[] = existingUser?.providers || ['google'];
@@ -754,15 +745,15 @@ export class AuthService implements OnModuleInit {
         finalProviders.push('google');
       }
 
-      const dbResult = await this.upsertUserInDb(realEmail, finalName, cleanBirthDate, finalAvatarUrl, finalProviders).catch(() => null);
+      const dbResult = await this.upsertUserInDb(realEmail, finalName, cleanBirthDate, finalAvatarUrl, finalProviders, profileCompleted).catch(() => null);
 
-      const hasValidDbBirthDate = dbResult?.birth_date && String(dbResult.birth_date).trim() !== '' && String(dbResult.birth_date).trim() !== 'null';
-      const needsProfileCompletion = !hasValidDbBirthDate;
+      const hasValidProfile = (dbResult?.profile_completed === true) || (dbResult?.birth_date && String(dbResult.birth_date).trim() !== '' && String(dbResult.birth_date).trim() !== 'null');
+      const needsProfileCompletion = !hasValidProfile;
 
-      this.logger.log(`Google Auth bem-sucedido para ${realEmail} (Needs profile completion: ${needsProfileCompletion})`);
+      this.logger.log(`Google Auth bem-sucedido para ${realEmail} (Profile completed: ${hasValidProfile}, Needs profile completion: ${needsProfileCompletion})`);
       return {
         success: true,
-        user: dbResult || { email: realEmail, name: finalName, birth_date: cleanBirthDate, avatar_url: finalAvatarUrl, providers: finalProviders, provider: 'google' },
+        user: dbResult || { email: realEmail, name: finalName, birth_date: cleanBirthDate, avatar_url: finalAvatarUrl, profile_completed: profileCompleted, providers: finalProviders, provider: 'google' },
         token: supabaseToken || 'google-session-token',
         needsProfileCompletion,
       };
@@ -771,7 +762,7 @@ export class AuthService implements OnModuleInit {
       const fallbackEmail = email || 'user@google.com';
       return {
         success: true,
-        user: { email: fallbackEmail, name: name || fallbackEmail.split('@')[0], birth_date: null, provider: 'google', providers: ['google'] },
+        user: { email: fallbackEmail, name: name || fallbackEmail.split('@')[0], birth_date: null, profile_completed: false, provider: 'google', providers: ['google'] },
         token: 'google-session-token',
         needsProfileCompletion: true,
       };
@@ -794,28 +785,30 @@ export class AuthService implements OnModuleInit {
       const existingUser = userRes.rows.length > 0 ? userRes.rows[0] : null;
 
       const cleanNewBirthDate = (birthDate && birthDate.trim().length > 0) ? birthDate.trim() : (existingUser?.birth_date || null);
+      const profileCompleted = cleanNewBirthDate !== null && cleanNewBirthDate !== undefined && String(cleanNewBirthDate).trim() !== '' && String(cleanNewBirthDate).trim() !== 'null';
 
       const payload: any = { email: realEmail };
       payload.name = name !== undefined && name !== '' ? name : (existingUser?.name || realEmail.split('@')[0]);
       payload.birth_date = cleanNewBirthDate;
       payload.avatar_url = avatarUrl !== undefined ? avatarUrl : (existingUser?.avatar_url || null);
+      payload.profile_completed = profileCompleted;
 
       let dbResult: any = null;
       if (existingUser) {
         const patchRes = await this.databaseService.query(
-          `UPDATE users SET name = $1, birth_date = $2, avatar_url = $3 WHERE LOWER(email) = LOWER($4) RETURNING *;`,
-          [payload.name, payload.birth_date, payload.avatar_url, realEmail]
+          `UPDATE users SET name = $1, birth_date = $2, avatar_url = $3, profile_completed = $4 WHERE LOWER(email) = LOWER($5) RETURNING *;`,
+          [payload.name, payload.birth_date, payload.avatar_url, payload.profile_completed, realEmail]
         );
         dbResult = patchRes.rows[0];
       } else {
         const insertRes = await this.databaseService.query(
-          `INSERT INTO users (email, name, birth_date, avatar_url, providers) VALUES ($1, $2, $3, $4, $5) RETURNING *;`,
-          [realEmail, payload.name, payload.birth_date, payload.avatar_url, ['email']]
+          `INSERT INTO users (email, name, birth_date, avatar_url, profile_completed, providers) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *;`,
+          [realEmail, payload.name, payload.birth_date, payload.avatar_url, payload.profile_completed, ['email']]
         );
         dbResult = insertRes.rows[0];
       }
 
-      this.logger.log(`Perfil atualizado com sucesso no Supabase para: ${realEmail} (Providers: ${existingUser?.providers?.join(', ')})`);
+      this.logger.log(`Perfil atualizado com sucesso no Supabase para: ${realEmail} (Profile completed: ${profileCompleted})`);
       return { success: true, user: dbResult || payload };
     } catch (error: any) {
       this.logger.error('Erro ao atualizar perfil no Supabase:', error);

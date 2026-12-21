@@ -61,6 +61,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
           name VARCHAR(255) NOT NULL,
           avatar_url TEXT,
           birth_date VARCHAR(50),
+          profile_completed BOOLEAN DEFAULT FALSE,
           providers TEXT[] DEFAULT ARRAY['email'],
           created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
           updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
@@ -68,6 +69,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       `);
       await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS birth_date VARCHAR(50);`);
       await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT;`);
+      await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_completed BOOLEAN DEFAULT FALSE;`);
       await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS providers TEXT[] DEFAULT ARRAY['email'];`);
       await client.query(`NOTIFY pgrst, 'reload schema';`).catch(() => {});
 
