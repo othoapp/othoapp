@@ -209,7 +209,10 @@ export class AuthService implements OnModuleInit {
       let exists = false;
 
       try {
-        const res = await this.databaseService.query(`SELECT email FROM users WHERE LOWER(email) = LOWER($1) AND name IS NOT NULL AND name != ''`, [realEmail]);
+        const res = await this.databaseService.query(
+          `SELECT email FROM users WHERE LOWER(email) = LOWER($1) AND name IS NOT NULL AND name != '' AND name != 'Usuário Google'`,
+          [realEmail]
+        );
         if (res.rows.length > 0) exists = true;
       } catch {}
 
