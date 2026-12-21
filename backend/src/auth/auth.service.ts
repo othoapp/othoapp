@@ -68,6 +68,23 @@ export class AuthService implements OnModuleInit {
     const cleanName = (name && name.trim().length > 0 && name !== 'Usuário Google') ? name : realEmail.split('@')[0];
     const cleanProviders = providers && Array.isArray(providers) ? providers : ['email'];
 
+    let savedUser: any = null;
+
+    try {
+      const supRes = await this.supabaseService.from('users').upsert({
+        email: realEmail,
+        name: cleanName,
+        birth_date: birthDate || null,
+        avatar_url: avatarUrl || null,
+        providers: cleanProviders,
+      }, 'email');
+      if (supRes.data) {
+        savedUser = supRes.data;
+      }
+    } catch (err: any) {
+      this.logger.warn(`Aviso upsertSupabase users table: ${err.message}`);
+    }
+
     try {
       const existingRes = await this.databaseService.query(`SELECT * FROM users WHERE LOWER(email) = LOWER($1)`, [realEmail]);
       if (existingRes.rows.length > 0) {
@@ -86,18 +103,23 @@ export class AuthService implements OnModuleInit {
           `UPDATE users SET name = $1, birth_date = $2, avatar_url = $3, providers = $4 WHERE LOWER(email) = LOWER($5) RETURNING *;`,
           [finalName, finalBirthDate, finalAvatarUrl, mergedProviders, realEmail]
         );
-        return updateRes.rows[0];
+        if (updateRes.rows[0] && !savedUser) {
+          savedUser = updateRes.rows[0];
+        }
       } else {
         const insertRes = await this.databaseService.query(
           `INSERT INTO users (email, name, birth_date, avatar_url, providers) VALUES ($1, $2, $3, $4, $5) RETURNING *;`,
           [realEmail, cleanName, birthDate || null, avatarUrl || null, cleanProviders]
         );
-        return insertRes.rows[0];
+        if (insertRes.rows[0] && !savedUser) {
+          savedUser = insertRes.rows[0];
+        }
       }
     } catch (err: any) {
-      this.logger.error(`Erro no upsertUserInDb para ${realEmail}: ${err.message}`);
-      return null;
+      this.logger.warn(`Aviso upsertDatabase users table: ${err.message}`);
     }
+
+    return savedUser || { email: realEmail, name: cleanName, birth_date: birthDate || null, avatar_url: avatarUrl || null, providers: cleanProviders };
   }
 
   private async updateSupabaseAuthProvider(email: string, provider: string, name?: string, avatarUrl?: string) {
@@ -179,9 +201,46 @@ export class AuthService implements OnModuleInit {
 
   async checkEmail(email: string) {
     try {
-      const realEmail = email.trim().toLowerCase();
-      const res = await this.databaseService.query(`SELECT email FROM users WHERE email = $1`, [realEmail]);
-      const exists = res.rows.length > 0;
+      const realEmail = email ? email.trim().toLowerCase() : '';
+      if (!realEmail || !realEmail.includes('@')) {
+        return { exists: false };
+      }
+
+      let exists = false;
+
+      try {
+        const res = await this.databaseService.query(`SELECT email FROM users WHERE LOWER(email) = LOWER($1)`, [realEmail]);
+        if (res.rows.length > 0) exists = true;
+      } catch {}
+
+      if (!exists) {
+        try {
+          const supRes = await this.supabaseService.from('users').select('email');
+          if (supRes.data && Array.isArray(supRes.data)) {
+            const found = supRes.data.find((u: any) => u.email?.toLowerCase() === realEmail);
+            if (found) exists = true;
+          }
+        } catch {}
+      }
+
+      if (!exists) {
+        const url = this.supabaseService.getUrl();
+        const key = this.supabaseService.getKey();
+        const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
+        const adminHeaders: Record<string, string> = { 'apikey': key, 'Authorization': `Bearer ${serviceKey || key}` };
+        const authUser = await this.findAuthUserByEmail(url, adminHeaders, realEmail);
+        if (authUser) {
+          exists = true;
+          await this.upsertUserInDb(
+            realEmail,
+            authUser.user_metadata?.name || realEmail.split('@')[0],
+            authUser.user_metadata?.birth_date,
+            authUser.user_metadata?.picture || authUser.user_metadata?.avatar_url,
+            authUser.app_metadata?.providers || ['email']
+          );
+        }
+      }
+
       return { exists };
     } catch (error: any) {
       return { exists: false };
