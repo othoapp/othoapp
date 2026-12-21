@@ -707,23 +707,6 @@ export class AuthService implements OnModuleInit {
         } catch (_: any) {}
       }
 
-      try {
-        let existingAuthUser = await this.findAuthUserByEmail(url, adminHeaders, realEmail);
-        if (!existingAuthUser) {
-          await fetch(`${url}/auth/v1/admin/users`, {
-            method: 'POST',
-            headers: adminHeaders,
-            body: JSON.stringify({
-              email: realEmail,
-              email_confirm: true,
-              provider: 'google',
-              app_metadata: { provider: 'google', providers: ['google'] },
-              user_metadata: { name: realName, avatar_url: realAvatarUrl },
-            }),
-          }).catch(() => {});
-        }
-      } catch (_: any) {}
-
       let existingUser: any = null;
       try {
         const userRes = await this.databaseService.query(`SELECT * FROM users WHERE LOWER(email) = LOWER($1)`, [realEmail]);
