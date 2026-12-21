@@ -727,7 +727,7 @@ export class AuthService implements OnModuleInit {
         const existingAuthUser = await this.findAuthUserByEmail(url, adminHeaders, realEmail);
         if (existingAuthUser) {
           const supabaseUid = existingAuthUser.id;
-          const currentProviders: string[] = existingAuthUser.app_metadata?.providers || [existingAuthUser.app_metadata?.provider || 'email'];
+          const currentProviders: string[] = existingAuthUser.app_metadata?.providers || [existingAuthUser.app_metadata?.provider || 'google'];
           if (!currentProviders.includes('google')) {
             currentProviders.push('google');
           }
@@ -736,6 +736,7 @@ export class AuthService implements OnModuleInit {
             headers: adminHeaders,
             body: JSON.stringify({
               email_confirm: true,
+              provider: 'google',
               app_metadata: {
                 ...existingAuthUser.app_metadata,
                 provider: 'google',
@@ -748,25 +749,21 @@ export class AuthService implements OnModuleInit {
               },
             }),
           });
-          this.logger.log(`Supabase Auth Google user updated for ${realEmail}`);
         } else {
-          const createRes = await fetch(`${url}/auth/v1/admin/users`, {
+          await fetch(`${url}/auth/v1/admin/users`, {
             method: 'POST',
             headers: adminHeaders,
             body: JSON.stringify({
               email: realEmail,
               email_confirm: true,
+              provider: 'google',
               app_metadata: { provider: 'google', providers: ['google'] },
               user_metadata: { name: realName, avatar_url: realAvatarUrl },
             }),
           });
-          if (createRes.ok) {
-            this.logger.log(`Supabase Auth Google user created successfully for ${realEmail}`);
-          } else {
-            const errTxt = await createRes.text();
-            this.logger.error(`Failed to create Google user in Supabase Auth: ${createRes.status} - ${errTxt}`);
-          }
         }
+
+        await this.updateSupabaseAuthProvider(realEmail, 'google', realName, realAvatarUrl);
       } catch (err: any) {
         this.logger.error(`Error registering Google user in Supabase Auth: ${err.message}`);
       }
@@ -774,22 +771,11 @@ export class AuthService implements OnModuleInit {
       const userRes = await this.databaseService.query(`SELECT * FROM users WHERE LOWER(email) = LOWER($1)`, [realEmail]);
       const existingUser = userRes.rows.length > 0 ? userRes.rows[0] : null;
 
-      if (!existingUser && (!birthDate || birthDate.trim().length === 0)) {
-        this.logger.log(`Google Auth inicial para ${realEmail}: Cadastro pendente, aguardando preenchimento do perfil...`);
-        return {
-          success: true,
-          user: null,
-          token: 'google-session-token',
-          needsProfileCompletion: true,
-        };
-      }
-
       const finalName = (existingUser?.name && existingUser.name !== realEmail.split('@')[0])
         ? existingUser.name
         : (realName && realName !== realEmail.split('@')[0] ? realName : realEmail.split('@')[0]);
 
       const cleanBirthDate = (birthDate && birthDate.trim().length > 0) ? birthDate.trim() : (existingUser?.birth_date || null);
-      const finalBirthDate = cleanBirthDate;
       const finalAvatarUrl = realAvatarUrl || existingUser?.avatar_url || null;
 
       let finalProviders: string[] = existingUser?.providers || ['google'];
@@ -798,7 +784,7 @@ export class AuthService implements OnModuleInit {
         finalProviders.push('google');
       }
 
-      const dbResult = await this.upsertUserInDb(realEmail, finalName, finalBirthDate, finalAvatarUrl, finalProviders);
+      const dbResult = await this.upsertUserInDb(realEmail, finalName, cleanBirthDate, finalAvatarUrl, finalProviders);
 
       const needsProfileCompletion = !dbResult?.birth_date || dbResult.birth_date.trim() === '';
       this.logger.log(`Google Auth bem-sucedido para ${realEmail} (Needs profile completion: ${needsProfileCompletion})`);
