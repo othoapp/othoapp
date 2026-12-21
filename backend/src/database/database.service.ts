@@ -61,6 +61,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
           name VARCHAR(255) NOT NULL,
           avatar_url TEXT,
           birth_date VARCHAR(50),
+          providers TEXT[] DEFAULT ARRAY['email'],
           created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
           updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
         );
@@ -68,6 +69,93 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS birth_date VARCHAR(50);`);
       await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT;`);
       await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS providers TEXT[] DEFAULT ARRAY['email'];`);
+
+      // RLS Policies & Database Trigger for automatic sync between auth.users and public.users
+      await client.query(`ALTER TABLE users ENABLE ROW LEVEL SECURITY;`).catch(() => {});
+      await client.query(`
+        DROP POLICY IF EXISTS "Users can view own profile" ON users;
+        CREATE POLICY "Users can view own profile" ON users FOR SELECT USING (auth.uid() = id);
+      `).catch(() => {});
+      await client.query(`
+        DROP POLICY IF EXISTS "Users can update own profile" ON users;
+        CREATE POLICY "Users can update own profile" ON users FOR UPDATE USING (auth.uid() = id);
+      `).catch(() => {});
+      await client.query(`
+        DROP POLICY IF EXISTS "Users can insert own profile" ON users;
+        CREATE POLICY "Users can insert own profile" ON users FOR INSERT WITH CHECK (auth.uid() = id);
+      `).catch(() => {});
+
+      await client.query(`
+        CREATE OR REPLACE FUNCTION public.handle_new_user()
+        RETURNS TRIGGER
+        SECURITY DEFINER
+        SET search_path = public, auth
+        LANGUAGE plpgsql
+        AS $$
+        DECLARE
+          v_name TEXT;
+          v_avatar TEXT;
+          v_provider TEXT;
+          v_providers TEXT[];
+        BEGIN
+          v_name := COALESCE(
+            new.raw_user_meta_data->>'name',
+            new.raw_user_meta_data->>'full_name',
+            split_part(new.email, '@', 1)
+          );
+          v_avatar := COALESCE(
+            new.raw_user_meta_data->>'avatar_url',
+            new.raw_user_meta_data->>'picture'
+          );
+          v_provider := COALESCE(
+            new.raw_app_meta_data->>'provider',
+            'email'
+          );
+          v_providers := ARRAY[v_provider];
+
+          INSERT INTO public.users (id, email, name, avatar_url, providers, created_at, updated_at)
+          VALUES (
+            new.id,
+            new.email,
+            v_name,
+            v_avatar,
+            v_providers,
+            COALESCE(new.created_at, NOW()),
+            NOW()
+          )
+          ON CONFLICT (id) DO UPDATE
+          SET
+            email = EXCLUDED.email,
+            name = COALESCE(EXCLUDED.name, public.users.name),
+            avatar_url = COALESCE(EXCLUDED.avatar_url, public.users.avatar_url),
+            updated_at = NOW();
+
+          RETURN NEW;
+        END;
+        $$;
+      `).catch(() => {});
+
+      await client.query(`
+        DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+        CREATE TRIGGER on_auth_user_created
+          AFTER INSERT OR UPDATE ON auth.users
+          FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
+      `).catch(() => {});
+
+      // Backfill existing users from auth.users to public.users
+      await client.query(`
+        INSERT INTO public.users (id, email, name, avatar_url, providers, created_at, updated_at)
+        SELECT
+          id,
+          email,
+          COALESCE(raw_user_meta_data->>'name', raw_user_meta_data->>'full_name', split_part(email, '@', 1)),
+          COALESCE(raw_user_meta_data->>'avatar_url', raw_user_meta_data->>'picture'),
+          ARRAY[COALESCE(raw_app_meta_data->>'provider', 'email')],
+          COALESCE(created_at, NOW()),
+          NOW()
+        FROM auth.users
+        ON CONFLICT (id) DO NOTHING;
+      `).catch(() => {});
       await client.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS file_url TEXT;`);
       await client.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS object_key TEXT;`);
       await client.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS folder_id VARCHAR(255);`);
