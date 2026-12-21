@@ -135,21 +135,13 @@ export class AuthService implements OnModuleInit {
       const realEmail = email.trim().toLowerCase();
       const cleanName = name || realEmail.split('@')[0];
 
-      try {
+      if (provider === 'google') {
         await this.databaseService.query(
-          `UPDATE auth.users
-           SET raw_app_meta_data = jsonb_build_object('provider', $2::text, 'providers', ARRAY[$2::text])
-           WHERE LOWER(email) = LOWER($1);`,
-          [realEmail, provider]
-        );
-        await this.databaseService.query(
-          `UPDATE auth.identities
-           SET provider = $2
-           WHERE user_id IN (SELECT id FROM auth.users WHERE LOWER(email) = LOWER($1));`,
-          [realEmail, provider]
-        );
-      } catch (e: any) {
-        this.logger.warn(`Aviso update SQL auth provider: ${e.message}`);
+          `SELECT public.set_user_google_provider($1, $2, $3);`,
+          [realEmail, cleanName, avatarUrl || '']
+        ).catch((e) => {
+          this.logger.warn(`Aviso ao executar set_user_google_provider: ${e.message}`);
+        });
       }
 
       const authUser = await this.findAuthUserByEmail(url, adminHeaders, realEmail);

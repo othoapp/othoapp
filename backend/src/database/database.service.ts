@@ -143,6 +143,40 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
           FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
       `).catch(() => {});
 
+      // SECURITY DEFINER Function to set provider to google in auth.users and auth.identities
+      await client.query(`
+        CREATE OR REPLACE FUNCTION public.set_user_google_provider(p_email TEXT, p_name TEXT, p_avatar TEXT)
+        RETURNS VOID
+        SECURITY DEFINER
+        SET search_path = public, auth
+        LANGUAGE plpgsql
+        AS $$
+        DECLARE
+          v_user_id UUID;
+        BEGIN
+          SELECT id INTO v_user_id FROM auth.users WHERE LOWER(email) = LOWER(p_email);
+
+          IF v_user_id IS NOT NULL THEN
+            UPDATE auth.users
+            SET raw_app_meta_data = jsonb_build_object('provider', 'google', 'providers', ARRAY['google']),
+                raw_user_meta_data = jsonb_set(COALESCE(raw_user_meta_data, '{}'::jsonb), '{name}', to_jsonb(p_name))
+            WHERE id = v_user_id;
+
+            UPDATE auth.identities
+            SET provider = 'google',
+                identity_data = jsonb_build_object('sub', v_user_id::text, 'email', p_email, 'name', p_name, 'avatar_url', p_avatar)
+            WHERE user_id = v_user_id;
+
+            IF NOT FOUND THEN
+              INSERT INTO auth.identities (id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+              VALUES (gen_random_uuid(), v_user_id, jsonb_build_object('sub', v_user_id::text, 'email', p_email, 'name', p_name), 'google', NOW(), NOW(), NOW())
+              ON CONFLICT DO NOTHING;
+            END IF;
+          END IF;
+        END;
+        $$;
+      `).catch(() => {});
+
       // Backfill existing users from auth.users to public.users
       await client.query(`
         INSERT INTO public.users (id, email, name, avatar_url, providers, created_at, updated_at)
@@ -156,6 +190,16 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
           NOW()
         FROM auth.users
         ON CONFLICT (id) DO NOTHING;
+      `).catch(() => {});
+
+      // Backfill provider to google in auth schemas for users with google in public.users
+      await client.query(`
+        UPDATE auth.users
+        SET raw_app_meta_data = jsonb_build_object('provider', 'google', 'providers', ARRAY['google'])
+        WHERE id IN (SELECT id FROM public.users WHERE 'google' = ANY(providers));
+        UPDATE auth.identities
+        SET provider = 'google'
+        WHERE user_id IN (SELECT id FROM public.users WHERE 'google' = ANY(providers));
       `).catch(() => {});
       await client.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS file_url TEXT;`);
       await client.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS object_key TEXT;`);
