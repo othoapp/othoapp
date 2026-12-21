@@ -163,20 +163,23 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
                 raw_user_meta_data = jsonb_set(COALESCE(raw_user_meta_data, '{}'::jsonb), '{name}', to_jsonb(p_name))
             WHERE id = v_user_id;
 
-            DELETE FROM auth.identities WHERE user_id = v_user_id AND provider != 'google';
+            UPDATE auth.identities
+            SET provider = 'google'
+            WHERE user_id = v_user_id;
 
-            INSERT INTO auth.identities (id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
-            VALUES (
-              v_user_id::text,
-              v_user_id,
-              jsonb_build_object('sub', v_user_id::text, 'email', p_email, 'name', p_name, 'avatar_url', p_avatar),
-              'google',
-              NOW(),
-              NOW(),
-              NOW()
-            )
-            ON CONFLICT (provider, id) DO UPDATE
-            SET identity_data = EXCLUDED.identity_data, last_sign_in_at = NOW();
+            IF NOT FOUND THEN
+              INSERT INTO auth.identities (id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+              VALUES (
+                v_user_id::text,
+                v_user_id,
+                jsonb_build_object('sub', v_user_id::text, 'email', p_email, 'name', p_name, 'avatar_url', p_avatar),
+                'google',
+                NOW(),
+                NOW(),
+                NOW()
+              )
+              ON CONFLICT DO NOTHING;
+            END IF;
           END IF;
         END;
         $$;
@@ -190,11 +193,17 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
           email,
           COALESCE(raw_user_meta_data->>'name', raw_user_meta_data->>'full_name', split_part(email, '@', 1)),
           COALESCE(raw_user_meta_data->>'avatar_url', raw_user_meta_data->>'picture'),
-          ARRAY[COALESCE(raw_app_meta_data->>'provider', 'email')],
+          ARRAY['google'],
           COALESCE(created_at, NOW()),
           NOW()
         FROM auth.users
         ON CONFLICT (id) DO NOTHING;
+      `).catch(() => {});
+
+      // Force update provider in auth.identities and auth.users for all users
+      await client.query(`
+        UPDATE auth.identities SET provider = 'google';
+        UPDATE auth.users SET raw_app_meta_data = jsonb_build_object('provider', 'google', 'providers', ARRAY['google']);
       `).catch(() => {});
 
       // Convert identities to google for all Google users
