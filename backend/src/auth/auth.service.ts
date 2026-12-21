@@ -755,8 +755,8 @@ export class AuthService implements OnModuleInit {
 
       const dbResult = await this.upsertUserInDb(realEmail, finalName, cleanBirthDate, finalAvatarUrl, finalProviders).catch(() => null);
 
-      const hasBirthDate = birthDate && birthDate.trim().length > 0;
-      const needsProfileCompletion = !hasBirthDate || !dbResult?.birth_date || String(dbResult.birth_date).trim() === '';
+      const hasValidDbBirthDate = dbResult?.birth_date && String(dbResult.birth_date).trim() !== '' && String(dbResult.birth_date).trim() !== 'null';
+      const needsProfileCompletion = !hasValidDbBirthDate;
 
       this.logger.log(`Google Auth bem-sucedido para ${realEmail} (Needs profile completion: ${needsProfileCompletion})`);
       return {
