@@ -209,36 +209,18 @@ export class AuthService implements OnModuleInit {
       let exists = false;
 
       try {
-        const res = await this.databaseService.query(`SELECT email FROM users WHERE LOWER(email) = LOWER($1)`, [realEmail]);
+        const res = await this.databaseService.query(`SELECT email FROM users WHERE LOWER(email) = LOWER($1) AND name IS NOT NULL AND name != ''`, [realEmail]);
         if (res.rows.length > 0) exists = true;
       } catch {}
 
       if (!exists) {
         try {
-          const supRes = await this.supabaseService.from('users').select('email');
+          const supRes = await this.supabaseService.from('users').select('email, name');
           if (supRes.data && Array.isArray(supRes.data)) {
-            const found = supRes.data.find((u: any) => u.email?.toLowerCase() === realEmail);
+            const found = supRes.data.find((u: any) => u.email?.toLowerCase() === realEmail && u.name && u.name.trim() !== '' && u.name !== 'Usuário Google');
             if (found) exists = true;
           }
         } catch {}
-      }
-
-      if (!exists) {
-        const url = this.supabaseService.getUrl();
-        const key = this.supabaseService.getKey();
-        const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
-        const adminHeaders: Record<string, string> = { 'apikey': key, 'Authorization': `Bearer ${serviceKey || key}` };
-        const authUser = await this.findAuthUserByEmail(url, adminHeaders, realEmail);
-        if (authUser) {
-          exists = true;
-          await this.upsertUserInDb(
-            realEmail,
-            authUser.user_metadata?.name || realEmail.split('@')[0],
-            authUser.user_metadata?.birth_date,
-            authUser.user_metadata?.picture || authUser.user_metadata?.avatar_url,
-            authUser.app_metadata?.providers || ['email']
-          );
-        }
       }
 
       return { exists };

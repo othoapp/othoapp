@@ -475,7 +475,12 @@ class MainActivity : ComponentActivity() {
                             isLoading = isCheckingEmail,
                             onBackClick = { currentScreen = AppScreen.AUTH_WELCOME },
                             onContinueClick = { email ->
+                                clearSession(this@MainActivity)
                                 currentEmail = email
+                                currentUserName = ""
+                                currentBirthDate = ""
+                                currentAvatarUrl = ""
+                                currentUserToken = ""
                                 isCheckingEmail = true
                                 coroutineScope.launch {
                                     try {
