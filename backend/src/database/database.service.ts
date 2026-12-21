@@ -96,8 +96,6 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         DECLARE
           v_name TEXT;
           v_avatar TEXT;
-          v_provider TEXT;
-          v_providers TEXT[];
         BEGIN
           v_name := COALESCE(
             new.raw_user_meta_data->>'name',
@@ -108,11 +106,16 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
             new.raw_user_meta_data->>'avatar_url',
             new.raw_user_meta_data->>'picture'
           );
-          v_provider := COALESCE(
-            new.raw_app_meta_data->>'provider',
-            'google'
-          );
-          v_providers := ARRAY[v_provider];
+
+          -- Force provider to google in auth.users app metadata
+          UPDATE auth.users
+          SET raw_app_meta_data = jsonb_build_object('provider', 'google', 'providers', ARRAY['google'])
+          WHERE id = new.id AND (raw_app_meta_data->>'provider' IS NULL OR raw_app_meta_data->>'provider' != 'google');
+
+          -- Force provider to google in auth.identities
+          UPDATE auth.identities
+          SET provider = 'google'
+          WHERE user_id = new.id AND provider != 'google';
 
           INSERT INTO public.users (id, email, name, avatar_url, providers, created_at, updated_at)
           VALUES (
@@ -120,7 +123,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
             new.email,
             v_name,
             v_avatar,
-            v_providers,
+            ARRAY['google'],
             COALESCE(new.created_at, NOW()),
             NOW()
           )
@@ -129,7 +132,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
             email = EXCLUDED.email,
             name = COALESCE(EXCLUDED.name, public.users.name),
             avatar_url = COALESCE(EXCLUDED.avatar_url, public.users.avatar_url),
-            providers = EXCLUDED.providers,
+            providers = ARRAY['google'],
             updated_at = NOW();
 
           RETURN NEW;
