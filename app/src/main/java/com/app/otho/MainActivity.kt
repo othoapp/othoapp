@@ -141,6 +141,7 @@ class MainActivity : ComponentActivity() {
             var currentUserName by remember { mutableStateOf("") }
             var currentBirthDate by remember { mutableStateOf("") }
             var currentAvatarUrl by remember { mutableStateOf("") }
+            var currentProvider by remember { mutableStateOf("E-mail") }
             var currentGoogleIdToken by remember { mutableStateOf("") }
             var currentUserToken by remember { mutableStateOf("") }
             val coroutineScope = rememberCoroutineScope()
@@ -189,6 +190,10 @@ class MainActivity : ComponentActivity() {
                                             currentUserName = profileRes.user.name ?: currentEmail.substringBefore("@")
                                             currentBirthDate = profileRes.user.birth_date ?: ""
                                             currentAvatarUrl = profileRes.user.avatar_url ?: ""
+                                            val p = profileRes.user.provider?.lowercase() ?: ""
+                                            if (p.isNotBlank()) {
+                                                currentProvider = if (p.contains("google")) "Google" else "E-mail"
+                                            }
                                             saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
                                             currentScreen = AppScreen.HOME
                                         } else {
@@ -796,6 +801,7 @@ class MainActivity : ComponentActivity() {
                             initialEmail = currentEmail,
                             initialBirthDate = formatIsoToDisplay(currentBirthDate),
                             initialAvatarUrl = currentAvatarUrl.ifEmpty { null },
+                            initialProvider = currentProvider,
                             isDarkTheme = isDarkTheme,
                             currentLanguage = currentLanguage,
                             onBackClick = { currentScreen = AppScreen.PROFILE },

@@ -38,6 +38,7 @@ fun EditProfileScreen(
     initialEmail: String = "klebson@email.com",
     initialBirthDate: String = "",
     initialAvatarUrl: String? = null,
+    initialProvider: String = "E-mail",
     isDarkTheme: Boolean = true,
     currentLanguage: String = "pt",
     onBackClick: () -> Unit = {},
@@ -172,6 +173,18 @@ fun EditProfileScreen(
                 iconRes = R.drawable.ic_calendar,
                 label = strings.birthDate,
                 value = birthDate,
+                enabled = false,
+                isDarkTheme = isDarkTheme,
+                onValueChange = {}
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Input Field 4: Provedor (Read-only)
+            EditProfileField(
+                iconRes = R.drawable.ic_globe,
+                label = "Provedor",
+                value = initialProvider,
                 enabled = false,
                 isDarkTheme = isDarkTheme,
                 onValueChange = {}

@@ -869,16 +869,75 @@ export class AuthService implements OnModuleInit {
     }
   }
 
+  private resolveAuthProvider(authUser: any): { provider: string; providers: string[] } {
+    const appMetadata = authUser?.app_metadata || authUser?.raw_app_meta_data || {};
+    const primaryProvider = appMetadata.provider;
+    const providersList = appMetadata.providers || (primaryProvider ? [primaryProvider] : ['email']);
+
+    let resolvedProvider = 'email';
+    if (primaryProvider && typeof primaryProvider === 'string') {
+      const p = primaryProvider.trim().toLowerCase();
+      if (p === 'google') resolvedProvider = 'google';
+      else if (p === 'email' || p === 'password') resolvedProvider = 'email';
+      else resolvedProvider = p;
+    } else if (Array.isArray(providersList)) {
+      const lowerList = providersList.map(p => String(p).trim().toLowerCase());
+      if (lowerList.includes('google')) resolvedProvider = 'google';
+      else if (lowerList.includes('email') || lowerList.includes('password')) resolvedProvider = 'email';
+      else if (lowerList.length > 0) resolvedProvider = lowerList[0];
+    }
+
+    const cleanProviders = Array.isArray(providersList) ? providersList.map(p => String(p)) : [resolvedProvider];
+    return {
+      provider: resolvedProvider === 'google' ? 'google' : 'email',
+      providers: cleanProviders,
+    };
+  }
+
   async getProfile(email: string) {
     try {
       const realEmail = email ? email.trim().toLowerCase() : '';
       if (!realEmail || !realEmail.includes('@')) {
         return { success: false, message: 'E-mail inválido.' };
       }
+
+      const url = this.supabaseService.getUrl();
+      const key = this.supabaseService.getKey();
+      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || key;
+      const adminHeaders: Record<string, string> = {
+        'apikey': key,
+        'Authorization': `Bearer ${serviceKey || key}`,
+      };
+
+      const authUser = await this.findAuthUserByEmail(url, adminHeaders, realEmail);
+      const authInfo = this.resolveAuthProvider(authUser);
+
       const res = await this.databaseService.query(`SELECT * FROM users WHERE LOWER(email) = LOWER($1)`, [realEmail]);
       if (res.rows.length > 0) {
-        return { success: true, user: res.rows[0] };
+        const user = res.rows[0];
+        return {
+          success: true,
+          user: {
+            ...user,
+            provider: authInfo.provider,
+            providers: authInfo.providers,
+          }
+        };
       }
+
+      if (authUser) {
+        return {
+          success: true,
+          user: {
+            email: realEmail,
+            name: authUser.user_metadata?.name || realEmail.split('@')[0],
+            avatar_url: authUser.user_metadata?.avatar_url || null,
+            provider: authInfo.provider,
+            providers: authInfo.providers,
+          }
+        };
+      }
+
       return { success: false, message: 'Usuário não encontrado.' };
     } catch (error: any) {
       return { success: false, message: error.message };
