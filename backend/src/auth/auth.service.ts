@@ -62,7 +62,7 @@ export class AuthService implements OnModuleInit {
     }
   }
 
-  private async upsertUserInDb(email: string, name: string, birthDate?: string | null, avatarUrl?: string | null, providers?: string[], profileCompleted?: boolean) {
+  private async upsertUserInDb(email: string, name: string, birthDate?: string | null, avatarUrl?: string | null, providers?: string[], profileCompleted?: boolean, id?: string | null) {
     const realEmail = email ? email.trim().toLowerCase() : '';
     if (!realEmail || !realEmail.includes('@')) return null;
     const cleanName = (name && name.trim().length > 0 && name !== 'Usuário Google') ? name : realEmail.split('@')[0];
@@ -71,6 +71,26 @@ export class AuthService implements OnModuleInit {
     const isCompleted = profileCompleted !== undefined ? profileCompleted : hasBirth;
 
     let savedUser: any = null;
+
+    try {
+      const payload: any = {
+        email: realEmail,
+        name: cleanName,
+        birth_date: birthDate || null,
+        avatar_url: avatarUrl || null,
+        profile_completed: isCompleted,
+        providers: cleanProviders,
+      };
+      if (id && id.length > 10) {
+        payload.id = id;
+      }
+      const supRes = await this.supabaseService.from('users').upsert(payload, 'email');
+      if (supRes.data) {
+        savedUser = supRes.data;
+      }
+    } catch (err: any) {
+      this.logger.warn(`Aviso upsertSupabase users table: ${err.message}`);
+    }
 
     try {
       const existingRes = await this.databaseService.query(`SELECT * FROM users WHERE LOWER(email) = LOWER($1)`, [realEmail]);
@@ -88,7 +108,7 @@ export class AuthService implements OnModuleInit {
         }
 
         const updateRes = await this.databaseService.query(
-          `UPDATE users SET name = $1, birth_date = $2, avatar_url = $3, providers = $4, profile_completed = $5 WHERE LOWER(email) = LOWER($6) RETURNING *;`,
+          `UPDATE users SET name = $1, birth_date = $2, avatar_url = $3, providers = $4, profile_completed = $5, updated_at = NOW() WHERE LOWER(email) = LOWER($6) RETURNING *;`,
           [finalName, finalBirthDate, finalAvatarUrl, mergedProviders, finalCompleted, realEmail]
         );
         if (updateRes.rows[0]) {
@@ -96,8 +116,16 @@ export class AuthService implements OnModuleInit {
         }
       } else {
         const insertRes = await this.databaseService.query(
-          `INSERT INTO users (email, name, birth_date, avatar_url, profile_completed, providers) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *;`,
-          [realEmail, cleanName, birthDate || null, avatarUrl || null, isCompleted, cleanProviders]
+          `INSERT INTO users (id, email, name, birth_date, avatar_url, profile_completed, providers, created_at, updated_at)
+           VALUES (COALESCE($1::uuid, gen_random_uuid()), $2, $3, $4, $5, $6, $7, NOW(), NOW())
+           ON CONFLICT (email) DO UPDATE
+           SET name = EXCLUDED.name,
+               birth_date = COALESCE(EXCLUDED.birth_date, users.birth_date),
+               avatar_url = COALESCE(EXCLUDED.avatar_url, users.avatar_url),
+               profile_completed = EXCLUDED.profile_completed,
+               updated_at = NOW()
+           RETURNING *;`,
+          [id || null, realEmail, cleanName, birthDate || null, avatarUrl || null, isCompleted, cleanProviders]
         );
         if (insertRes.rows[0]) {
           savedUser = insertRes.rows[0];
@@ -107,7 +135,7 @@ export class AuthService implements OnModuleInit {
       this.logger.warn(`Aviso upsertDatabase users table: ${err.message}`);
     }
 
-    return savedUser || { email: realEmail, name: cleanName, birth_date: birthDate || null, avatar_url: avatarUrl || null, profile_completed: isCompleted, providers: cleanProviders };
+    return savedUser || { id, email: realEmail, name: cleanName, birth_date: birthDate || null, avatar_url: avatarUrl || null, profile_completed: isCompleted, providers: cleanProviders };
   }
 
   private async updateSupabaseAuthProvider(email: string, provider: string, name?: string, avatarUrl?: string) {
@@ -707,6 +735,7 @@ export class AuthService implements OnModuleInit {
         } catch (_: any) {}
       }
 
+      let userId: string | null = null;
       try {
         let existingAuthUser = await this.findAuthUserByEmail(url, adminHeaders, realEmail);
         if (!existingAuthUser) {
@@ -721,7 +750,10 @@ export class AuthService implements OnModuleInit {
               user_metadata: { name: realName, avatar_url: realAvatarUrl },
             }),
           });
-          if (!adminRes.ok) {
+          if (adminRes.ok) {
+            const createData = await this.safeJson(adminRes);
+            existingAuthUser = createData.user || createData;
+          } else {
             await fetch(`${url}/auth/v1/signup`, {
               method: 'POST',
               headers: {
@@ -737,7 +769,7 @@ export class AuthService implements OnModuleInit {
             }).catch(() => {});
           }
         }
-
+        userId = existingAuthUser?.id || null;
         await this.updateSupabaseAuthProvider(realEmail, 'google', realName, realAvatarUrl);
       } catch (err: any) {
         this.logger.warn(`Aviso ao criar usuário no Supabase Auth: ${err.message}`);
@@ -764,7 +796,7 @@ export class AuthService implements OnModuleInit {
         finalProviders.push('google');
       }
 
-      const dbResult = await this.upsertUserInDb(realEmail, finalName, cleanBirthDate, finalAvatarUrl, finalProviders, profileCompleted).catch(() => null);
+      const dbResult = await this.upsertUserInDb(realEmail, finalName, cleanBirthDate, finalAvatarUrl, finalProviders, profileCompleted, userId).catch(() => null);
 
       const hasValidProfile = (dbResult?.profile_completed === true) || (dbResult?.birth_date && String(dbResult.birth_date).trim() !== '' && String(dbResult.birth_date).trim() !== 'null');
       const needsProfileCompletion = !hasValidProfile;
