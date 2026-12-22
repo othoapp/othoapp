@@ -92,35 +92,22 @@ export class AuthService implements OnModuleInit {
 
     // 1. FONTE PRINCIPAL DE VERDADE: Gravação no Supabase REST API (projeto do Supabase configurado no Otho)
     try {
-      const payload: any = {
+      const corePayload: any = {
         email: realEmail,
         name: cleanName,
         birth_date: cleanBirthDate,
         avatar_url: cleanAvatarUrl,
-        profile_completed: isCompleted,
-        providers: cleanProviders,
         updated_at: new Date().toISOString(),
       };
 
       if (id && id.length > 10) {
-        payload.id = id;
+        corePayload.id = id;
       }
 
-      const supRes = await this.supabaseService.from('users').upsert(payload, 'email');
+      const supRes = await this.supabaseService.from('users').upsert(corePayload, 'email');
       if (supRes.data && !supRes.error) {
         savedUser = supRes.data;
         this.logger.log(`[SUPABASE REST SUCCESS] Perfil gravado no Supabase public.users para ${realEmail} com ID ${savedUser.id}`);
-      } else if (supRes.error && supRes.error.message?.includes('PGRST204')) {
-        this.logger.warn(`[SUPABASE REST AVISO] PGRST204 detectado para profile_completed. Tentando upsert sem profile_completed.`);
-        const fallbackPayload = { ...payload };
-        delete fallbackPayload.profile_completed;
-        const retryRes = await this.supabaseService.from('users').upsert(fallbackPayload, 'email');
-        if (retryRes.data && !retryRes.error) {
-          savedUser = retryRes.data;
-          this.logger.log(`[SUPABASE REST SUCCESS FALLBACK] Perfil gravado sem profile_completed para ${realEmail}`);
-        } else {
-          this.logger.error(`[SUPABASE REST ERROR] Falha no retry sem profile_completed: ${retryRes.error?.message || retryRes.error}`);
-        }
       } else if (supRes.error) {
         this.logger.error(`[SUPABASE REST ERROR] Falha no upsert em public.users: ${supRes.error.message || supRes.error}`);
       }
