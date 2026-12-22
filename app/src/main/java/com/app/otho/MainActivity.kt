@@ -450,33 +450,74 @@ class MainActivity : ComponentActivity() {
                                     currentGoogleIdToken = idToken
                                     coroutineScope.launch {
                                         try {
-                                            val res = AuthApiClient.googleAuth(email, name, idToken, null)
+                                            val checkRes = AuthApiClient.checkEmailDetails(email)
                                             withContext(Dispatchers.Main) {
-                                                if (res.success) {
-                                                    currentUserToken = res.token ?: ""
-                                                    if (res.user != null) {
-                                                        currentUserName = res.user.name ?: name
-                                                        currentBirthDate = res.user.birth_date ?: ""
-                                                        currentAvatarUrl = res.user.avatar_url ?: ""
-                                                    }
-                                                    val dbDob = res.user?.birth_date
-                                                    val hasValidBirthDate = !dbDob.isNullOrBlank() && !dbDob.equals("null", ignoreCase = true)
-
-                                                    saveSession(this@MainActivity, email, currentUserName, currentBirthDate, currentAvatarUrl)
-
-                                                    if (hasValidBirthDate) {
-                                                        startNewChatSession()
-                                                        currentScreen = AppScreen.HOME
-                                                    } else {
-                                                        currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
-                                                    }
+                                                if (!checkRes.exists) {
+                                                    // Email NOT registered in Supabase -> NEW USER -> Complete Profile!
+                                                    currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
                                                 } else {
-                                                    Toast.makeText(this@MainActivity, res.message ?: "Erro na autenticação Google.", Toast.LENGTH_SHORT).show()
+                                                    // Email IS registered -> EXISTING USER -> Perform Google Auth & Go Home
+                                                    coroutineScope.launch {
+                                                        try {
+                                                            val res = AuthApiClient.googleAuth(email, name, idToken, null)
+                                                            withContext(Dispatchers.Main) {
+                                                                if (res.success) {
+                                                                    currentUserToken = res.token ?: ""
+                                                                    if (res.user != null) {
+                                                                        currentUserName = res.user.name ?: name
+                                                                        currentBirthDate = res.user.birth_date ?: ""
+                                                                        currentAvatarUrl = res.user.avatar_url ?: ""
+                                                                    }
+                                                                    saveSession(this@MainActivity, email, currentUserName, currentBirthDate, currentAvatarUrl)
+                                                                    val dbDob = res.user?.birth_date
+                                                                    val hasValidBirthDate = !dbDob.isNullOrBlank() && !dbDob.equals("null", ignoreCase = true)
+                                                                    if (hasValidBirthDate) {
+                                                                        startNewChatSession()
+                                                                        currentScreen = AppScreen.HOME
+                                                                    } else {
+                                                                        currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
+                                                                    }
+                                                                } else {
+                                                                    Toast.makeText(this@MainActivity, res.message ?: "Erro na autenticação Google.", Toast.LENGTH_SHORT).show()
+                                                                }
+                                                            }
+                                                        } catch (e: Exception) {
+                                                            withContext(Dispatchers.Main) {
+                                                                Toast.makeText(this@MainActivity, "Erro de conexão com o servidor.", Toast.LENGTH_SHORT).show()
+                                                            }
+                                                        }
+                                                    }
                                                 }
                                             }
                                         } catch (e: Exception) {
-                                            withContext(Dispatchers.Main) {
-                                                Toast.makeText(this@MainActivity, "Erro de conexão com o servidor.", Toast.LENGTH_SHORT).show()
+                                            // Fallback on network error during check: proceed with Google Auth check
+                                            coroutineScope.launch {
+                                                try {
+                                                    val res = AuthApiClient.googleAuth(email, name, idToken, null)
+                                                    withContext(Dispatchers.Main) {
+                                                        if (res.success) {
+                                                            currentUserToken = res.token ?: ""
+                                                            if (res.user != null) {
+                                                                currentUserName = res.user.name ?: name
+                                                                currentBirthDate = res.user.birth_date ?: ""
+                                                                currentAvatarUrl = res.user.avatar_url ?: ""
+                                                            }
+                                                            saveSession(this@MainActivity, email, currentUserName, currentBirthDate, currentAvatarUrl)
+                                                            if (currentBirthDate.isNotBlank()) {
+                                                                startNewChatSession()
+                                                                currentScreen = AppScreen.HOME
+                                                            } else {
+                                                                currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
+                                                            }
+                                                        } else {
+                                                            Toast.makeText(this@MainActivity, res.message ?: "Erro na autenticação Google.", Toast.LENGTH_SHORT).show()
+                                                        }
+                                                    }
+                                                } catch (_: Exception) {
+                                                    withContext(Dispatchers.Main) {
+                                                        Toast.makeText(this@MainActivity, "Erro de conexão.", Toast.LENGTH_SHORT).show()
+                                                    }
+                                                }
                                             }
                                         }
                                     }
