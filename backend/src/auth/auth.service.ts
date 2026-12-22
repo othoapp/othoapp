@@ -97,7 +97,6 @@ export class AuthService implements OnModuleInit {
         name: cleanName,
         birth_date: cleanBirthDate,
         avatar_url: cleanAvatarUrl,
-        updated_at: new Date().toISOString(),
       };
 
       if (id && id.length > 10) {
