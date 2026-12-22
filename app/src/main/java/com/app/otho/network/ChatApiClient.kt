@@ -168,6 +168,10 @@ data class AuthResponse(
 
 data class CheckEmailResponse(
     val exists: Boolean,
+    val hasAuth: Boolean? = null,
+    val hasProfile: Boolean? = null,
+    val profileCompleted: Boolean? = null,
+    val status: String? = null,
     val user: AuthUser? = null
 )
 

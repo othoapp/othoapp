@@ -136,12 +136,17 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val prefs = getSharedPreferences("otho_session", android.content.Context.MODE_PRIVATE)
-            var currentEmail by remember { mutableStateOf("") }
-            var currentScreen by remember { mutableStateOf(AppScreen.AUTH_WELCOME) }
-            var currentUserName by remember { mutableStateOf("") }
-            var currentBirthDate by remember { mutableStateOf("") }
-            var currentAvatarUrl by remember { mutableStateOf("") }
-            var currentProvider by remember { mutableStateOf("E-mail") }
+            val savedEmail = remember { prefs.getString("email", "") ?: "" }
+            val savedName = remember { prefs.getString("name", "") ?: "" }
+            val savedBirthDate = remember { prefs.getString("birth_date", "") ?: "" }
+            val savedAvatarUrl = remember { prefs.getString("avatar_url", "") ?: "" }
+
+            var currentEmail by remember { mutableStateOf(savedEmail) }
+            var currentScreen by remember { mutableStateOf(if (savedEmail.isNotBlank() && savedBirthDate.isNotBlank()) AppScreen.HOME else AppScreen.AUTH_WELCOME) }
+            var currentUserName by remember { mutableStateOf(savedName) }
+            var currentBirthDate by remember { mutableStateOf(savedBirthDate) }
+            var currentAvatarUrl by remember { mutableStateOf(savedAvatarUrl) }
+            var currentProvider by remember { mutableStateOf("Google") }
             var currentGoogleIdToken by remember { mutableStateOf("") }
             var currentUserToken by remember { mutableStateOf("") }
             val coroutineScope = rememberCoroutineScope()
@@ -152,13 +157,38 @@ class MainActivity : ComponentActivity() {
             var currentLanguage by remember { mutableStateOf(savedLanguage) }
             var userSubscription by remember { mutableStateOf<SubscriptionDto?>(null) }
 
-            androidx.compose.runtime.LaunchedEffect(currentScreen) {
-                if (currentScreen == AppScreen.AUTH_WELCOME) {
-                    clearSession(this@MainActivity)
-                    currentEmail = ""
-                    currentUserName = ""
-                    currentBirthDate = ""
-                    currentAvatarUrl = ""
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                if (savedEmail.isNotBlank()) {
+                    try {
+                        val checkRes = AuthApiClient.checkEmailDetails(savedEmail)
+                        if (checkRes.exists && checkRes.user != null && !checkRes.user.birth_date.isNullOrBlank()) {
+                            currentEmail = savedEmail
+                            currentUserName = checkRes.user.name ?: savedName
+                            currentBirthDate = checkRes.user.birth_date ?: savedBirthDate
+                            currentAvatarUrl = checkRes.user.avatar_url ?: savedAvatarUrl
+                            saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
+                            currentScreen = AppScreen.HOME
+                        } else if (checkRes.hasAuth == true || checkRes.user != null) {
+                            currentEmail = savedEmail
+                            currentUserName = checkRes.user?.name ?: savedName
+                            currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
+                        } else {
+                            clearSession(this@MainActivity)
+                            currentEmail = ""
+                            currentUserName = ""
+                            currentBirthDate = ""
+                            currentAvatarUrl = ""
+                            currentScreen = AppScreen.AUTH_WELCOME
+                        }
+                    } catch (_: Exception) {
+                        if (savedBirthDate.isNotBlank()) {
+                            currentEmail = savedEmail
+                            currentUserName = savedName
+                            currentBirthDate = savedBirthDate
+                            currentAvatarUrl = savedAvatarUrl
+                            currentScreen = AppScreen.HOME
+                        }
+                    }
                 }
             }
 
@@ -450,74 +480,35 @@ class MainActivity : ComponentActivity() {
                                     currentGoogleIdToken = idToken
                                     coroutineScope.launch {
                                         try {
-                                            val checkRes = AuthApiClient.checkEmailDetails(email)
+                                            val res = AuthApiClient.googleAuth(email, name, idToken, null)
                                             withContext(Dispatchers.Main) {
-                                                if (!checkRes.exists) {
-                                                    // Email NOT registered in Supabase -> NEW USER -> Complete Profile!
-                                                    currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
-                                                } else {
-                                                    // Email IS registered -> EXISTING USER -> Perform Google Auth & Go Home
-                                                    coroutineScope.launch {
-                                                        try {
-                                                            val res = AuthApiClient.googleAuth(email, name, idToken, null)
-                                                            withContext(Dispatchers.Main) {
-                                                                if (res.success) {
-                                                                    currentUserToken = res.token ?: ""
-                                                                    if (res.user != null) {
-                                                                        currentUserName = res.user.name ?: name
-                                                                        currentBirthDate = res.user.birth_date ?: ""
-                                                                        currentAvatarUrl = res.user.avatar_url ?: ""
-                                                                    }
-                                                                    saveSession(this@MainActivity, email, currentUserName, currentBirthDate, currentAvatarUrl)
-                                                                    val dbDob = res.user?.birth_date
-                                                                    val hasValidBirthDate = !dbDob.isNullOrBlank() && !dbDob.equals("null", ignoreCase = true)
-                                                                    if (hasValidBirthDate) {
-                                                                        startNewChatSession()
-                                                                        currentScreen = AppScreen.HOME
-                                                                    } else {
-                                                                        currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
-                                                                    }
-                                                                } else {
-                                                                    Toast.makeText(this@MainActivity, res.message ?: "Erro na autenticação Google.", Toast.LENGTH_SHORT).show()
-                                                                }
-                                                            }
-                                                        } catch (e: Exception) {
-                                                            withContext(Dispatchers.Main) {
-                                                                Toast.makeText(this@MainActivity, "Erro de conexão com o servidor.", Toast.LENGTH_SHORT).show()
-                                                            }
-                                                        }
+                                                if (res.success) {
+                                                    currentUserToken = res.token ?: ""
+                                                    if (res.user != null) {
+                                                        currentUserName = if (!res.user.name.isNullOrBlank()) res.user.name else name
+                                                        currentBirthDate = res.user.birth_date ?: ""
+                                                        currentAvatarUrl = res.user.avatar_url ?: ""
                                                     }
+                                                    saveSession(this@MainActivity, email, currentUserName, currentBirthDate, currentAvatarUrl)
+                                                    
+                                                    val dbDob = res.user?.birth_date
+                                                    val isProfileComplete = res.needsProfileCompletion == false &&
+                                                            !dbDob.isNullOrBlank() &&
+                                                            !dbDob.equals("null", ignoreCase = true)
+
+                                                    if (isProfileComplete) {
+                                                        startNewChatSession()
+                                                        currentScreen = AppScreen.HOME
+                                                    } else {
+                                                        currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
+                                                    }
+                                                } else {
+                                                    Toast.makeText(this@MainActivity, res.message ?: "Erro na autenticação Google.", Toast.LENGTH_SHORT).show()
                                                 }
                                             }
                                         } catch (e: Exception) {
-                                            // Fallback on network error during check: proceed with Google Auth check
-                                            coroutineScope.launch {
-                                                try {
-                                                    val res = AuthApiClient.googleAuth(email, name, idToken, null)
-                                                    withContext(Dispatchers.Main) {
-                                                        if (res.success) {
-                                                            currentUserToken = res.token ?: ""
-                                                            if (res.user != null) {
-                                                                currentUserName = res.user.name ?: name
-                                                                currentBirthDate = res.user.birth_date ?: ""
-                                                                currentAvatarUrl = res.user.avatar_url ?: ""
-                                                            }
-                                                            saveSession(this@MainActivity, email, currentUserName, currentBirthDate, currentAvatarUrl)
-                                                            if (currentBirthDate.isNotBlank()) {
-                                                                startNewChatSession()
-                                                                currentScreen = AppScreen.HOME
-                                                            } else {
-                                                                currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
-                                                            }
-                                                        } else {
-                                                            Toast.makeText(this@MainActivity, res.message ?: "Erro na autenticação Google.", Toast.LENGTH_SHORT).show()
-                                                        }
-                                                    }
-                                                } catch (_: Exception) {
-                                                    withContext(Dispatchers.Main) {
-                                                        Toast.makeText(this@MainActivity, "Erro de conexão.", Toast.LENGTH_SHORT).show()
-                                                    }
-                                                }
+                                            withContext(Dispatchers.Main) {
+                                                Toast.makeText(this@MainActivity, "Erro de conexão com o servidor.", Toast.LENGTH_SHORT).show()
                                             }
                                         }
                                     }
@@ -648,27 +639,25 @@ class MainActivity : ComponentActivity() {
                             onContinueClick = { name, birthDate ->
                                 coroutineScope.launch {
                                     try {
-                                        val res = if (currentGoogleIdToken.isNotBlank()) {
-                                            AuthApiClient.googleAuth(currentEmail, name, currentGoogleIdToken, birthDate)
-                                        } else {
-                                            AuthApiClient.registerUser(currentEmail, name, null, birthDate)
-                                        }
-                                        if (res.success) {
-                                            currentUserName = res.user?.name ?: name
-                                            currentBirthDate = res.user?.birth_date ?: birthDate
-                                            currentAvatarUrl = res.user?.avatar_url ?: ""
-                                            currentUserToken = res.token ?: ""
-                                            saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
-                                            startNewChatSession()
-                                            currentScreen = AppScreen.HOME
-                                        } else {
-                                            withContext(Dispatchers.Main) {
-                                                Toast.makeText(this@MainActivity, res.message ?: "Erro ao completar perfil.", Toast.LENGTH_SHORT).show()
+                                        val res = AuthApiClient.updateProfile(currentEmail, name, birthDate, currentAvatarUrl)
+                                        withContext(Dispatchers.Main) {
+                                            if (res.success && res.user != null) {
+                                                currentUserName = res.user.name ?: name
+                                                currentBirthDate = res.user.birth_date ?: birthDate
+                                                currentAvatarUrl = res.user.avatar_url ?: currentAvatarUrl
+                                                if (!res.token.isNullOrBlank()) {
+                                                    currentUserToken = res.token
+                                                }
+                                                saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
+                                                startNewChatSession()
+                                                currentScreen = AppScreen.HOME
+                                            } else {
+                                                Toast.makeText(this@MainActivity, res.message ?: "Erro ao salvar perfil no Supabase.", Toast.LENGTH_LONG).show()
                                             }
                                         }
                                     } catch (e: Exception) {
                                         withContext(Dispatchers.Main) {
-                                            Toast.makeText(this@MainActivity, "Erro de conexão.", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(this@MainActivity, "Erro de conexão ao salvar perfil.", Toast.LENGTH_LONG).show()
                                         }
                                     }
                                 }

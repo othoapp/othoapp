@@ -77,137 +77,175 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       await client.query(`GRANT ALL ON TABLE public.library_files TO anon, authenticated, service_role, postgres;`).catch(() => {});
       await client.query(`GRANT ALL ON TABLE public.user_subscriptions TO anon, authenticated, service_role, postgres;`).catch(() => {});
       await client.query(`GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated, service_role, postgres;`).catch(() => {});
-      await client.query(`NOTIFY pgrst, 'reload schema';`).catch(() => {});
 
-      // Disable RLS so backend server-side API (NestJS) can freely manage public.users table
-      await client.query(`ALTER TABLE users DISABLE ROW LEVEL SECURITY;`).catch(() => {});
-      await client.query(`DROP POLICY IF EXISTS "Users can view own profile" ON users;`).catch(() => {});
-      await client.query(`DROP POLICY IF EXISTS "Users can update own profile" ON users;`).catch(() => {});
-      await client.query(`DROP POLICY IF EXISTS "Users can insert own profile" ON users;`).catch(() => {});
-      await client.query(`DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;`).catch(() => {});
-      await client.query(`DROP FUNCTION IF EXISTS public.handle_new_user();`).catch(() => {});
-
-      // Trigger function on auth.identities to force provider to google when GoTrue inserts an identity
+      // Configure Row Level Security (RLS) on public.users
+      await client.query(`ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;`).catch(() => {});
       await client.query(`
-        CREATE OR REPLACE FUNCTION public.handle_new_identity()
+        DROP POLICY IF EXISTS "Users can view own profile" ON public.users;
+        CREATE POLICY "Users can view own profile" ON public.users
+          FOR SELECT
+          USING (
+            (auth.uid() = id) OR (auth.role() = 'service_role')
+          );
+      `).catch(() => {});
+      await client.query(`
+        DROP POLICY IF EXISTS "Users can insert own profile" ON public.users;
+        CREATE POLICY "Users can insert own profile" ON public.users
+          FOR INSERT
+          WITH CHECK (
+            (auth.uid() = id) OR (auth.role() = 'service_role')
+          );
+      `).catch(() => {});
+      await client.query(`
+        DROP POLICY IF EXISTS "Users can update own profile" ON public.users;
+        CREATE POLICY "Users can update own profile" ON public.users
+          FOR UPDATE
+          USING (
+            (auth.uid() = id) OR (auth.role() = 'service_role')
+          )
+          WITH CHECK (
+            (auth.uid() = id) OR (auth.role() = 'service_role')
+          );
+      `).catch(() => {});
+
+      // Trigger function to automatically create profile in public.users upon account creation in auth.users
+      await client.query(`
+        CREATE OR REPLACE FUNCTION public.handle_new_user()
         RETURNS TRIGGER
         SECURITY DEFINER
         SET search_path = public, auth
         LANGUAGE plpgsql
         AS $$
+        DECLARE
+          v_name TEXT;
+          v_avatar_url TEXT;
+          v_provider TEXT;
+          v_providers TEXT[];
         BEGIN
-          IF NEW.provider != 'google' THEN
-            UPDATE auth.identities
-            SET provider = 'google'
-            WHERE id = NEW.id;
-          END IF;
+          v_name := COALESCE(
+            NEW.raw_user_metadata->>'full_name',
+            NEW.raw_user_metadata->>'name',
+            NEW.raw_user_metadata->>'given_name',
+            split_part(NEW.email, '@', 1)
+          );
 
-          UPDATE auth.users
-          SET raw_app_meta_data = jsonb_build_object('provider', 'google', 'providers', ARRAY['google'])
-          WHERE id = NEW.user_id;
+          v_avatar_url := COALESCE(
+            NEW.raw_user_metadata->>'avatar_url',
+            NEW.raw_user_metadata->>'picture'
+          );
+
+          v_provider := COALESCE(
+            NEW.raw_app_meta_data->>'provider',
+            NEW.app_metadata->>'provider',
+            'google'
+          );
+
+          v_providers := ARRAY[v_provider];
+
+          INSERT INTO public.users (
+            id,
+            email,
+            name,
+            avatar_url,
+            birth_date,
+            profile_completed,
+            providers,
+            created_at,
+            updated_at
+          )
+          VALUES (
+            NEW.id,
+            LOWER(NEW.email),
+            v_name,
+            v_avatar_url,
+            NULL,
+            FALSE,
+            v_providers,
+            COALESCE(NEW.created_at, NOW()),
+            NOW()
+          )
+          ON CONFLICT (email) DO UPDATE
+          SET
+            id = EXCLUDED.id,
+            name = CASE
+              WHEN public.users.name IS NULL OR public.users.name = '' OR public.users.name = split_part(EXCLUDED.email, '@', 1)
+              THEN EXCLUDED.name
+              ELSE public.users.name
+            END,
+            avatar_url = COALESCE(public.users.avatar_url, EXCLUDED.avatar_url),
+            providers = CASE
+              WHEN NOT (EXCLUDED.providers[1] = ANY(public.users.providers))
+              THEN array_append(public.users.providers, EXCLUDED.providers[1])
+              ELSE public.users.providers
+            END,
+            updated_at = NOW();
 
           RETURN NEW;
         END;
         $$;
       `).catch(() => {});
 
+      // Attach trigger to auth.users after insert
       await client.query(`
-        DROP TRIGGER IF EXISTS on_auth_identity_created ON auth.identities;
-        CREATE TRIGGER on_auth_identity_created
-          AFTER INSERT OR UPDATE ON auth.identities
-          FOR EACH ROW EXECUTE FUNCTION public.handle_new_identity();
+        DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+        CREATE TRIGGER on_auth_user_created
+          AFTER INSERT ON auth.users
+          FOR EACH ROW
+          EXECUTE FUNCTION public.handle_new_user();
       `).catch(() => {});
 
-      // SECURITY DEFINER Function to set provider to google in auth.users and auth.identities
+      // Function set_user_google_provider
       await client.query(`
-        CREATE OR REPLACE FUNCTION public.set_user_google_provider(p_email TEXT, p_name TEXT, p_avatar TEXT)
+        CREATE OR REPLACE FUNCTION public.set_user_google_provider(
+          p_email TEXT,
+          p_name TEXT,
+          p_avatar_url TEXT
+        )
         RETURNS VOID
-        SECURITY DEFINER
-        SET search_path = public, auth
         LANGUAGE plpgsql
+        SECURITY DEFINER
         AS $$
-        DECLARE
-          v_user_id UUID;
         BEGIN
-          SELECT id INTO v_user_id FROM auth.users WHERE LOWER(email) = LOWER(p_email);
-
-          IF v_user_id IS NOT NULL THEN
-            UPDATE auth.users
-            SET raw_app_meta_data = jsonb_build_object('provider', 'google', 'providers', ARRAY['google']),
-                raw_user_meta_data = jsonb_set(COALESCE(raw_user_meta_data, '{}'::jsonb), '{name}', to_jsonb(p_name))
-            WHERE id = v_user_id;
-
-            UPDATE auth.identities
-            SET provider = 'google'
-            WHERE user_id = v_user_id;
-
-            IF NOT FOUND THEN
-              INSERT INTO auth.identities (id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
-              VALUES (
-                v_user_id::text,
-                v_user_id,
-                jsonb_build_object('sub', v_user_id::text, 'email', p_email, 'name', p_name, 'avatar_url', p_avatar),
-                'google',
-                NOW(),
-                NOW(),
-                NOW()
-              )
-              ON CONFLICT DO NOTHING;
-            END IF;
-          END IF;
+          UPDATE public.users
+          SET
+            name = CASE WHEN (name IS NULL OR name = '' OR name = split_part(p_email, '@', 1)) THEN COALESCE(p_name, name) ELSE name END,
+            avatar_url = COALESCE(p_avatar_url, avatar_url),
+            providers = CASE
+              WHEN NOT ('google' = ANY(providers)) THEN array_append(providers, 'google')
+              ELSE providers
+            END,
+            updated_at = NOW()
+          WHERE LOWER(email) = LOWER(p_email);
         END;
         $$;
       `).catch(() => {});
 
-      // Backfill provider to google in auth.identities and auth.users for all users
+      // Backfill existing auth.users into public.users without profile
       await client.query(`
-        UPDATE auth.identities SET provider = 'google';
-        UPDATE auth.users SET raw_app_meta_data = jsonb_build_object('provider', 'google', 'providers', ARRAY['google']);
-      `).catch(() => {});
-
-      // Backfill existing users from auth.users to public.users
-      await client.query(`
-        INSERT INTO public.users (id, email, name, avatar_url, providers, created_at, updated_at)
+        INSERT INTO public.users (id, email, name, avatar_url, birth_date, profile_completed, providers, created_at, updated_at)
         SELECT
-          id,
-          email,
-          COALESCE(raw_user_meta_data->>'name', raw_user_meta_data->>'full_name', split_part(email, '@', 1)),
-          COALESCE(raw_user_meta_data->>'avatar_url', raw_user_meta_data->>'picture'),
-          ARRAY['google'],
-          COALESCE(created_at, NOW()),
+          u.id,
+          LOWER(u.email),
+          COALESCE(u.raw_user_metadata->>'full_name', u.raw_user_metadata->>'name', split_part(u.email, '@', 1)),
+          COALESCE(u.raw_user_metadata->>'avatar_url', u.raw_user_metadata->>'picture'),
+          NULL,
+          FALSE,
+          ARRAY[COALESCE(u.raw_app_meta_data->>'provider', u.app_metadata->>'provider', 'google')],
+          COALESCE(u.created_at, NOW()),
           NOW()
-        FROM auth.users
-        ON CONFLICT (id) DO NOTHING;
+        FROM auth.users u
+        ON CONFLICT (email) DO UPDATE
+        SET
+          id = EXCLUDED.id,
+          name = CASE
+            WHEN public.users.name IS NULL OR public.users.name = '' OR public.users.name = split_part(public.users.email, '@', 1)
+            THEN EXCLUDED.name
+            ELSE public.users.name
+          END,
+          avatar_url = COALESCE(public.users.avatar_url, EXCLUDED.avatar_url),
+          updated_at = NOW();
       `).catch(() => {});
 
-      // Force update provider in auth.identities and auth.users for all users
-      await client.query(`
-        UPDATE auth.identities SET provider = 'google';
-        UPDATE auth.users SET raw_app_meta_data = jsonb_build_object('provider', 'google', 'providers', ARRAY['google']);
-      `).catch(() => {});
-
-      // Convert identities to google for all Google users
-      await client.query(`
-        DO $$
-        DECLARE
-          r RECORD;
-        BEGIN
-          FOR r IN SELECT email, name, avatar_url FROM public.users WHERE 'google' = ANY(providers) LOOP
-            PERFORM public.set_user_google_provider(r.email, r.name, COALESCE(r.avatar_url, ''));
-          END LOOP;
-        END;
-        $$;
-      `).catch(() => {});
-
-      // Backfill provider to google in auth schemas for users with google in public.users
-      await client.query(`
-        UPDATE auth.users
-        SET raw_app_meta_data = jsonb_build_object('provider', 'google', 'providers', ARRAY['google'])
-        WHERE id IN (SELECT id FROM public.users WHERE 'google' = ANY(providers));
-        UPDATE auth.identities
-        SET provider = 'google'
-        WHERE user_id IN (SELECT id FROM public.users WHERE 'google' = ANY(providers));
-      `).catch(() => {});
       await client.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS file_url TEXT;`);
       await client.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS object_key TEXT;`);
       await client.query(`ALTER TABLE library_files ADD COLUMN IF NOT EXISTS folder_id VARCHAR(255);`);
