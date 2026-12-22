@@ -70,7 +70,28 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS birth_date VARCHAR(50);`);
       await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT;`);
       await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_completed BOOLEAN DEFAULT FALSE;`);
-      await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS providers TEXT[] DEFAULT ARRAY['email'];`);
+      await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS providers TEXT[] DEFAULT ARRAY['google'];`);
+
+      // Migração de ID inteiro/serial para UUID se necessário
+      await client.query(`
+        DO $$
+        BEGIN
+          IF EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'users' AND column_name = 'id' AND data_type IN ('integer', 'bigint', 'smallint', 'numeric')
+          ) THEN
+            ALTER TABLE public.users ADD COLUMN IF NOT EXISTS uuid_id UUID DEFAULT gen_random_uuid();
+            UPDATE public.users pu SET uuid_id = gen_random_uuid() WHERE uuid_id IS NULL;
+            ALTER TABLE public.users DROP CONSTRAINT IF EXISTS users_pkey CASCADE;
+            ALTER TABLE public.users DROP COLUMN id;
+            ALTER TABLE public.users RENAME COLUMN uuid_id TO id;
+            ALTER TABLE public.users ADD PRIMARY KEY (id);
+          END IF;
+        EXCEPTION WHEN others THEN
+          -- ignora se já for uuid
+        END $$;
+      `);
+      await client.query(`NOTIFY pgrst, 'reload schema';`).catch(() => {});
 
       // Grant permissions to anon, authenticated, service_role and postgres roles
       await client.query(`GRANT ALL ON TABLE public.users TO anon, authenticated, service_role, postgres;`).catch(() => {});
