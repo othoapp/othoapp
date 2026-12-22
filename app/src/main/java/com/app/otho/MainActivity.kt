@@ -149,6 +149,7 @@ class MainActivity : ComponentActivity() {
             var currentProvider by remember { mutableStateOf("Google") }
             var currentGoogleIdToken by remember { mutableStateOf("") }
             var currentUserToken by remember { mutableStateOf("") }
+            var currentUserId by remember { mutableStateOf("") }
             val coroutineScope = rememberCoroutineScope()
 
             val savedDarkTheme = remember { prefs.getBoolean("is_dark_theme", false) }
@@ -486,6 +487,7 @@ class MainActivity : ComponentActivity() {
                                                 isGoogleLoading = false
                                                 if (res.success && res.user != null) {
                                                     currentUserToken = res.token ?: ""
+                                                    currentUserId = res.user.id ?: ""
                                                     currentUserName = if (!res.user.name.isNullOrBlank()) res.user.name else name
                                                     currentAvatarUrl = res.user.avatar_url ?: ""
 
@@ -660,7 +662,7 @@ class MainActivity : ComponentActivity() {
                                             name = name,
                                             birthDate = birthDate,
                                             avatarUrl = currentAvatarUrl,
-                                            userId = currentUserToken.takeIf { it.length > 10 }
+                                            userId = currentUserId.takeIf { !it.isNullOrBlank() } ?: currentUserToken.takeIf { it.length > 10 }
                                         )
                                         withContext(Dispatchers.Main) {
                                             if (res.success && res.user != null && !res.user.birth_date.isNullOrBlank()) {

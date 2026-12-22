@@ -951,7 +951,7 @@ export class AuthService implements OnModuleInit {
         'Authorization': `Bearer ${serviceKey || key}`,
       };
 
-      let realUserId = userId && userId.length > 10 ? userId : null;
+      let realUserId = (userId && userId.length > 10 && !userId.includes('.')) ? userId : null;
       let authUser: any = null;
 
       if (!realUserId) {
