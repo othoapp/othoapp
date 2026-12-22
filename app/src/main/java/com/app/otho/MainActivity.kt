@@ -458,15 +458,18 @@ class MainActivity : ComponentActivity() {
                 OthoTheme(darkTheme = isDarkTheme) {
                     when (currentScreen) {
                     AppScreen.AUTH_WELCOME -> {
+                        var isGoogleLoading by remember { mutableStateOf(false) }
                         AuthScreen(
                             isDarkTheme = isDarkTheme,
                             onGoogleClick = {
+                                if (isGoogleLoading) return@AuthScreen
+                                isGoogleLoading = true
                                 val processGoogleResult: (String, String, String) -> Unit = { email, name, idToken ->
                                     // Limpa completamente qualquer sessão e estado da conta anterior
                                     clearSession(this@MainActivity)
                                     currentEmail = email
                                     currentUserName = name
-                                    currentBirthDate = "" // Garante que não herda data de nascimento
+                                    currentBirthDate = ""
                                     currentAvatarUrl = ""
                                     currentGoogleIdToken = idToken
                                     currentUserToken = ""
@@ -475,6 +478,7 @@ class MainActivity : ComponentActivity() {
                                         try {
                                             val res = AuthApiClient.googleAuth(email, name, idToken, null)
                                             withContext(Dispatchers.Main) {
+                                                isGoogleLoading = false
                                                 if (res.success && res.user != null) {
                                                     currentUserToken = res.token ?: ""
                                                     currentUserName = if (!res.user.name.isNullOrBlank()) res.user.name else name
@@ -482,6 +486,7 @@ class MainActivity : ComponentActivity() {
 
                                                     val dbDob = res.user.birth_date
                                                     val isProfileComplete = res.needsProfileCompletion == false &&
+                                                            res.user.profile_completed == true &&
                                                             !dbDob.isNullOrBlank() &&
                                                             !dbDob.equals("null", ignoreCase = true)
 
@@ -506,6 +511,7 @@ class MainActivity : ComponentActivity() {
                                             }
                                         } catch (e: Exception) {
                                             withContext(Dispatchers.Main) {
+                                                isGoogleLoading = false
                                                 clearSession(this@MainActivity)
                                                 currentEmail = ""
                                                 currentUserName = ""
@@ -522,12 +528,14 @@ class MainActivity : ComponentActivity() {
                                         context = this@MainActivity,
                                         onSuccess = processGoogleResult,
                                         onError = { errorMsg ->
+                                            isGoogleLoading = false
                                             Toast.makeText(this@MainActivity, errorMsg, Toast.LENGTH_LONG).show()
                                         },
                                         onFallbackLegacy = {
                                             launchLegacyGoogleSignIn(
                                                 onSuccess = processGoogleResult,
                                                 onError = { errorMsg ->
+                                                    isGoogleLoading = false
                                                     Toast.makeText(this@MainActivity, errorMsg, Toast.LENGTH_LONG).show()
                                                 }
                                             )
