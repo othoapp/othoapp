@@ -1,10 +1,19 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 
 @Injectable()
-export class SupabaseService {
+export class SupabaseService implements OnModuleInit {
   private readonly logger = new Logger(SupabaseService.name);
   private readonly url = process.env.SUPABASE_URL || 'https://apevvfyjnkqyhaxhajun.supabase.co';
+  private readonly serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
   private readonly key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || process.env.SUPABASE_ANON_KEY || 'sb_publishable_GQXO_AmimwOvDoriJ07JBA__KeJT9vq';
+
+  onModuleInit() {
+    if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
+      this.logger.warn('[SUPABASE AVISO] SUPABASE_SERVICE_ROLE_KEY não está configurada no ambiente do Render. As operações administrativas na tabela public.users podem ser bloqueadas pelo RLS.');
+    } else {
+      this.logger.log('[SUPABASE OK] SUPABASE_SERVICE_ROLE_KEY configurada com privilégios administrativos no backend.');
+    }
+  }
 
   getUrl() {
     return this.url;
@@ -14,11 +23,15 @@ export class SupabaseService {
     return this.key;
   }
 
+  getServiceRoleKey() {
+    return this.serviceRoleKey || this.key;
+  }
+
   from(table: string, userToken?: string) {
-    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || this.key;
-    const bearerToken = userToken || serviceRoleKey;
+    const adminKey = this.getServiceRoleKey();
+    const bearerToken = userToken || adminKey;
     const headers: Record<string, string> = {
-      'apikey': serviceRoleKey,
+      'apikey': adminKey,
       'Authorization': `Bearer ${bearerToken}`,
     };
 
@@ -84,6 +97,7 @@ export class SupabaseService {
           const text = await res.text();
           this.logger.log(`Supabase REST UPSERT [${table}] HTTP Status: ${status}, Response: ${text.substring(0, 300)}`);
           if (!res.ok) {
+            this.logger.error(`Supabase UPSERT erro HTTP ${status}: ${text}`);
             throw new Error(`HTTP ${status}: ${text}`);
           }
           const json = text ? JSON.parse(text) : null;
