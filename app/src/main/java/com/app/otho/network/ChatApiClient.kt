@@ -125,7 +125,8 @@ data class UpdateProfileRequest(
     val email: String,
     val name: String? = null,
     @com.google.gson.annotations.SerializedName("birthDate", alternate = ["birth_date"]) val birthDate: String? = null,
-    @com.google.gson.annotations.SerializedName("avatarUrl", alternate = ["avatar_url"]) val avatarUrl: String? = null
+    @com.google.gson.annotations.SerializedName("avatarUrl", alternate = ["avatar_url"]) val avatarUrl: String? = null,
+    @com.google.gson.annotations.SerializedName("userId", alternate = ["user_id", "id"]) val userId: String? = null
 )
 
 data class UpdateChatRequest(
@@ -734,10 +735,10 @@ object AuthApiClient {
         }
     }
 
-    suspend fun updateProfile(email: String, name: String? = null, birthDate: String? = null, avatarUrl: String? = null): AuthResponse {
+    suspend fun updateProfile(email: String, name: String? = null, birthDate: String? = null, avatarUrl: String? = null, userId: String? = null): AuthResponse {
         return withContext(Dispatchers.IO) {
             try {
-                RetrofitClient.apiService.updateProfile(UpdateProfileRequest(email, name, birthDate, avatarUrl))
+                RetrofitClient.apiService.updateProfile(UpdateProfileRequest(email, name, birthDate, avatarUrl, userId))
             } catch (e: HttpException) {
                 val msg = parseHttpErrorMessage(e, "Erro ao atualizar perfil (HTTP ${e.code()}).")
                 Log.e("AuthApiClient", "HTTP error updating profile: HTTP ${e.code()} - $msg")

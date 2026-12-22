@@ -84,12 +84,40 @@ export class AuthService implements OnModuleInit {
     const cleanBirthDate = hasBirth ? String(birthDate).trim() : null;
     const cleanAvatarUrl = avatarUrl && String(avatarUrl).trim() !== '' ? String(avatarUrl).trim() : null;
 
-    // profileCompleted deve ser estritamente determinado pelo chamador ou por ter birth_date válido
     const isCompleted = profileCompleted !== undefined ? profileCompleted : hasBirth;
+
+    this.logger.log(`[UPSERT INICIADO] Email: ${realEmail}, ID: ${id}, Name: ${cleanName}, BirthDate: ${cleanBirthDate}, Completed: ${isCompleted}`);
 
     let savedUser: any = null;
 
-    // 1. Tentar upsert / update direto via PostgreSQL Pool
+    // 1. FONTE PRINCIPAL DE VERDADE: Gravação no Supabase REST API (projeto do Supabase configurado no Otho)
+    try {
+      const payload: any = {
+        email: realEmail,
+        name: cleanName,
+        birth_date: cleanBirthDate,
+        avatar_url: cleanAvatarUrl,
+        profile_completed: isCompleted,
+        providers: cleanProviders,
+        updated_at: new Date().toISOString(),
+      };
+
+      if (id && id.length > 10) {
+        payload.id = id;
+      }
+
+      const supRes = await this.supabaseService.from('users').upsert(payload, 'email');
+      if (supRes.data && !supRes.error) {
+        savedUser = supRes.data;
+        this.logger.log(`[SUPABASE REST SUCCESS] Perfil gravado no Supabase public.users para ${realEmail} com ID ${savedUser.id}`);
+      } else if (supRes.error) {
+        this.logger.error(`[SUPABASE REST ERROR] Falha no upsert em public.users: ${supRes.error.message || supRes.error}`);
+      }
+    } catch (err: any) {
+      this.logger.error(`[SUPABASE REST EXCEPTION] Erro ao gravar no Supabase REST: ${err.message}`);
+    }
+
+    // 2. SINCRONIZAÇÃO SECUNDÁRIA: DatabaseService (Pool PostgreSQL local se configurado)
     try {
       const existingRes = await this.databaseService.query(
         `SELECT * FROM public.users WHERE LOWER(email) = LOWER($1)`,
@@ -101,13 +129,8 @@ export class AuthService implements OnModuleInit {
         const finalName = (name && name.trim().length > 0 && name !== 'Usuário Google') ? name.trim() : (existing.name || cleanName);
         const finalBirthDate = cleanBirthDate !== null ? cleanBirthDate : existing.birth_date;
         const finalAvatarUrl = cleanAvatarUrl !== null ? cleanAvatarUrl : existing.avatar_url;
-
-        // Se profileCompleted foi passado explicitamente (ex: false no googleAuth para novos), respeita o valor passado
-        const finalCompleted = profileCompleted !== undefined
-          ? profileCompleted
-          : (existing.profile_completed === true && finalBirthDate !== null && finalBirthDate !== '' && finalBirthDate !== 'null');
-
-        const finalId = (id && id.length > 10) ? id : existing.id;
+        const finalCompleted = isCompleted !== undefined ? isCompleted : (existing.profile_completed === true && finalBirthDate !== null);
+        const finalId = (id && id.length > 10) ? id : (savedUser?.id || existing.id);
 
         let mergedProviders: string[] = existing.providers || cleanProviders;
         if (!Array.isArray(mergedProviders)) mergedProviders = [mergedProviders];
@@ -128,7 +151,7 @@ export class AuthService implements OnModuleInit {
            RETURNING *;`,
           [finalId || null, finalName, finalBirthDate, finalAvatarUrl, mergedProviders, finalCompleted, realEmail]
         );
-        if (updateRes.rows && updateRes.rows[0]) {
+        if (!savedUser && updateRes.rows && updateRes.rows[0]) {
           savedUser = updateRes.rows[0];
         }
       } else {
@@ -144,43 +167,34 @@ export class AuthService implements OnModuleInit {
                providers = EXCLUDED.providers,
                updated_at = NOW()
            RETURNING *;`,
-          [id || null, realEmail, cleanName, cleanBirthDate, cleanAvatarUrl, isCompleted, cleanProviders]
+          [id || savedUser?.id || null, realEmail, cleanName, cleanBirthDate, cleanAvatarUrl, isCompleted, cleanProviders]
         );
-        if (insertRes.rows && insertRes.rows[0]) {
+        if (!savedUser && insertRes.rows && insertRes.rows[0]) {
           savedUser = insertRes.rows[0];
         }
       }
     } catch (err: any) {
-      this.logger.warn(`Aviso no DatabaseService query (upsertUserInDb): ${err.message}`);
+      this.logger.warn(`Aviso no DatabaseService query (sincronização PostgreSQL): ${err.message}`);
     }
 
-    // 2. Fallback / Sincronização via Supabase REST API
-    if (!savedUser) {
+    // 3. CONFIRMAÇÃO DA LEITURA DO REGISTRO APÓS A GRAVAÇÃO
+    if (savedUser) {
       try {
-        const payload: any = {
-          email: realEmail,
-          name: cleanName,
-          birth_date: cleanBirthDate,
-          avatar_url: cleanAvatarUrl,
-          profile_completed: isCompleted,
-          providers: cleanProviders,
-        };
-        if (id && id.length > 10) {
-          payload.id = id;
+        const readBack = await this.supabaseService.from('users').select('*');
+        if (readBack.data && Array.isArray(readBack.data)) {
+          const confirmedRow = readBack.data.find((u: any) => u.email?.toLowerCase().trim() === realEmail || u.id === savedUser.id);
+          if (confirmedRow) {
+            this.logger.log(`[CONFIRMAÇÃO DE LEITURA OK] Registro confirmado no Supabase: ID=${confirmedRow.id}, Email=${confirmedRow.email}, BirthDate=${confirmedRow.birth_date}, Completed=${confirmedRow.profile_completed}`);
+            savedUser = confirmedRow;
+          }
         }
-        const supRes = await this.supabaseService.from('users').upsert(payload, 'email');
-        if (supRes.data && !supRes.error) {
-          savedUser = supRes.data;
-        } else if (supRes.error) {
-          this.logger.error(`Erro Supabase REST upsert em public.users: ${supRes.error.message || supRes.error}`);
-        }
-      } catch (err: any) {
-        this.logger.error(`Erro no Supabase REST upsert: ${err.message}`);
+      } catch (e: any) {
+        this.logger.warn(`Aviso na leitura de confirmação Supabase REST: ${e.message}`);
       }
     }
 
     if (!savedUser) {
-      this.logger.error(`FALHA DE PERSISTÊNCIA: Não foi possível salvar o usuário ${realEmail} na tabela public.users.`);
+      this.logger.error(`FALHA DE PERSISTÊNCIA: Não foi possível salvar o usuário ${realEmail} na tabela public.users do Supabase.`);
       return null;
     }
 
@@ -305,20 +319,20 @@ export class AuthService implements OnModuleInit {
       // 2. Consultar dados na tabela public.users
       let userRow: any = null;
       try {
-        const dbRes = await this.databaseService.query(
-          `SELECT * FROM public.users WHERE LOWER(email) = LOWER($1)`,
-          [realEmail]
-        );
-        if (dbRes.rows.length > 0) {
-          userRow = dbRes.rows[0];
+        const supRes = await this.supabaseService.from('users').select('*');
+        if (supRes.data && Array.isArray(supRes.data)) {
+          userRow = supRes.data.find((u: any) => u.email?.toLowerCase().trim() === realEmail) || null;
         }
       } catch (_) {}
 
       if (!userRow) {
         try {
-          const supRes = await this.supabaseService.from('users').select('*');
-          if (supRes.data && Array.isArray(supRes.data)) {
-            userRow = supRes.data.find((u: any) => u.email?.toLowerCase().trim() === realEmail) || null;
+          const dbRes = await this.databaseService.query(
+            `SELECT * FROM public.users WHERE LOWER(email) = LOWER($1)`,
+            [realEmail]
+          );
+          if (dbRes.rows.length > 0) {
+            userRow = dbRes.rows[0];
           }
         } catch (_) {}
       }
@@ -840,14 +854,13 @@ export class AuthService implements OnModuleInit {
 
       await this.updateSupabaseAuthProvider(realEmail, 'google', realName, realAvatarUrl);
 
-      // 2. Obter registro na tabela public.users se existir
+      // 2. Obter registro na tabela public.users se existir no Supabase REST
       let existingUser: any = null;
       try {
-        const userRes = await this.databaseService.query(
-          `SELECT * FROM public.users WHERE LOWER(email) = LOWER($1)`,
-          [realEmail]
-        );
-        existingUser = userRes.rows.length > 0 ? userRes.rows[0] : null;
+        const supSel = await this.supabaseService.from('users').select('*');
+        if (supSel.data && Array.isArray(supSel.data)) {
+          existingUser = supSel.data.find((u: any) => u.email?.toLowerCase().trim() === realEmail || u.id === userId) || null;
+        }
       } catch (_) {}
 
       const finalName = (existingUser?.name && existingUser.name !== realEmail.split('@')[0])
@@ -856,15 +869,11 @@ export class AuthService implements OnModuleInit {
 
       const hasBirthInput = birthDate !== null && birthDate !== undefined && birthDate.trim().length > 0;
 
-      // Se for o primeiro acesso da conta ou não houver birthDate no banco nem na entrada, cleanBirthDate é NULL
       const cleanBirthDate = hasBirthInput
         ? birthDate.trim()
         : (isFirstAuthAccess ? null : (existingUser?.birth_date || null));
 
-      // Determina rigorosamente se o perfil está completo: DEVE ter birth_date válido e profile_completed TRUE
       const hasValidBirthDate = cleanBirthDate !== null && cleanBirthDate !== undefined && cleanBirthDate !== '' && cleanBirthDate !== 'null';
-
-      // Se for novo usuário ou não tiver birth_date válido, o perfil é OBRIGATORIAMENTE incompleto (FALSE)
       const isProfileCompleted = hasValidBirthDate && (hasBirthInput || (existingUser?.profile_completed === true));
 
       const finalAvatarUrl = realAvatarUrl || existingUser?.avatar_url || null;
@@ -875,7 +884,7 @@ export class AuthService implements OnModuleInit {
         finalProviders.push('google');
       }
 
-      // 3. Persistir na tabela public.users especificando isProfileCompleted
+      // 3. Persistir na tabela public.users
       const dbResult = await this.upsertUserInDb(
         realEmail,
         finalName,
@@ -914,11 +923,13 @@ export class AuthService implements OnModuleInit {
     }
   }
 
-  async updateProfile(email: string, name?: string, birthDate?: string, avatarUrl?: string) {
+  async updateProfile(email: string, name?: string, birthDate?: string, avatarUrl?: string, userId?: string) {
     try {
       const realEmail = email ? email.trim().toLowerCase() : '';
+      this.logger.log(`[UPDATE-PROFILE RECEBIDO] Email: ${realEmail}, Name: ${name}, BirthDate: ${birthDate}, UserId: ${userId}`);
+
       if (!realEmail || !realEmail.includes('@')) {
-        return { success: false, message: 'E-mail inválido.' };
+        return { success: false, message: 'E-mail inválido para atualização de perfil.' };
       }
 
       const cleanName = name && name.trim().length > 0 ? name.trim() : '';
@@ -940,21 +951,33 @@ export class AuthService implements OnModuleInit {
         'Authorization': `Bearer ${serviceKey || key}`,
       };
 
-      const authUser = await this.findAuthUserByEmail(url, adminHeaders, realEmail);
-      const userId = authUser?.id || null;
+      let realUserId = userId && userId.length > 10 ? userId : null;
+      let authUser: any = null;
+
+      if (!realUserId) {
+        authUser = await this.findAuthUserByEmail(url, adminHeaders, realEmail);
+        realUserId = authUser?.id || null;
+        this.logger.log(`[AUTH USER LOOKUP] Busca por email ${realEmail} encontrou Auth User ID: ${realUserId}`);
+      } else {
+        this.logger.log(`[AUTH USER SUPPLIED] UUID fornecido diretamente: ${realUserId}`);
+      }
+
+      if (!realUserId) {
+        this.logger.error(`[UPDATE-PROFILE ERRO] Não foi possível identificar o UUID do Supabase Auth para ${realEmail}`);
+        return { success: false, message: 'Usuário não encontrado no Supabase Authentication.' };
+      }
 
       let existingUser: any = null;
       try {
-        const dbRes = await this.databaseService.query(
-          `SELECT * FROM public.users WHERE LOWER(email) = LOWER($1)`,
-          [realEmail]
-        );
-        existingUser = dbRes.rows.length > 0 ? dbRes.rows[0] : null;
+        const supSel = await this.supabaseService.from('users').select('*');
+        if (supSel.data && Array.isArray(supSel.data)) {
+          existingUser = supSel.data.find((u: any) => u.email?.toLowerCase().trim() === realEmail || u.id === realUserId) || null;
+        }
       } catch (_) {}
 
       const providers = existingUser?.providers || ['google'];
 
-      // Upsert na tabela public.users definindo profile_completed = TRUE
+      // Upsert na tabela public.users do Supabase com profile_completed = TRUE
       const dbResult = await this.upsertUserInDb(
         realEmail,
         cleanName,
@@ -962,21 +985,22 @@ export class AuthService implements OnModuleInit {
         avatarUrl || existingUser?.avatar_url || null,
         providers,
         true, // profileCompleted = true
-        userId
+        realUserId
       );
 
       if (!dbResult) {
+        this.logger.error(`[UPDATE-PROFILE FALHA] upsertUserInDb retornou null para ${realEmail}`);
         return {
           success: false,
-          message: 'Erro ao salvar as informações do perfil na tabela public.users do Supabase.',
+          message: 'Erro ao salvar as informações do perfil na tabela public.users do Supabase. Tente novamente.',
         };
       }
 
-      this.logger.log(`Perfil atualizado com sucesso no Supabase para ${realEmail} (Profile completed: true)`);
+      this.logger.log(`[UPDATE-PROFILE SUCESSO] Perfil atualizado com sucesso no Supabase public.users para ${realEmail} (ID: ${dbResult.id}, BirthDate: ${dbResult.birth_date}, ProfileCompleted: ${dbResult.profile_completed})`);
       return { success: true, user: dbResult };
     } catch (error: any) {
-      this.logger.error('Erro ao atualizar perfil no Supabase:', error);
-      return { success: false, message: 'Erro ao atualizar perfil. Tente novamente.' };
+      this.logger.error(`[UPDATE-PROFILE EXCEÇÃO] Erro ao atualizar perfil no Supabase para ${email}: ${error.message}`, error.stack);
+      return { success: false, message: `Erro interno ao atualizar perfil: ${error.message}` };
     }
   }
 
@@ -1046,6 +1070,23 @@ export class AuthService implements OnModuleInit {
 
       const authUser = await this.findAuthUserByEmail(url, adminHeaders, realEmail);
       const authInfo = this.resolveAuthProvider(authUser);
+
+      try {
+        const supRes = await this.supabaseService.from('users').select('*');
+        if (supRes.data && Array.isArray(supRes.data)) {
+          const user = supRes.data.find((u: any) => u.email?.toLowerCase().trim() === realEmail);
+          if (user) {
+            return {
+              success: true,
+              user: {
+                ...user,
+                provider: authInfo.provider,
+                providers: authInfo.providers,
+              }
+            };
+          }
+        }
+      } catch (_) {}
 
       const res = await this.databaseService.query(`SELECT * FROM public.users WHERE LOWER(email) = LOWER($1)`, [realEmail]);
       if (res.rows.length > 0) {

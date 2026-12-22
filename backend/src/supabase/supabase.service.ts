@@ -14,43 +14,38 @@ export class SupabaseService {
     return this.key;
   }
 
-  private async safeJson(res: Response): Promise<any> {
-    try {
-      const text = await res.text();
-      if (!text || typeof text !== 'string' || text.trim().length === 0) {
-        return null;
-      }
-      return JSON.parse(text.trim());
-    } catch (e: any) {
-      this.logger.warn(`Aviso ao converter JSON (supabase.service): ${e.message}`);
-      return null;
-    }
-  }
-
   from(table: string, userToken?: string) {
-    const bearerToken = userToken || process.env.SUPABASE_SERVICE_ROLE_KEY || this.key;
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || this.key;
+    const bearerToken = userToken || serviceRoleKey;
     const headers: Record<string, string> = {
-      'apikey': this.key,
+      'apikey': serviceRoleKey,
       'Authorization': `Bearer ${bearerToken}`,
     };
 
     return {
       select: async (query = '*') => {
         try {
-          const res = await fetch(`${this.url}/rest/v1/${table}?select=${query}`, {
-            headers,
-          });
-          if (!res.ok) throw new Error(await res.text());
-          const json = await this.safeJson(res);
+          const endpoint = `${this.url}/rest/v1/${table}?select=${encodeURIComponent(query)}`;
+          const res = await fetch(endpoint, { headers });
+          const status = res.status;
+          const text = await res.text();
+          this.logger.log(`Supabase REST SELECT [${table}] HTTP Status: ${status}`);
+          if (!res.ok) {
+            this.logger.error(`Supabase SELECT erro HTTP ${status}: ${text}`);
+            throw new Error(`HTTP ${status}: ${text}`);
+          }
+          const json = text ? JSON.parse(text) : null;
           return { data: json, error: null };
         } catch (err: any) {
-          this.logger.error(`Supabase select error on ${table}: ${err.message}`);
+          this.logger.error(`Supabase select error em ${table}: ${err.message}`);
           return { data: null, error: err };
         }
       },
       insert: async (data: any) => {
         try {
-          const res = await fetch(`${this.url}/rest/v1/${table}`, {
+          const endpoint = `${this.url}/rest/v1/${table}`;
+          this.logger.log(`Supabase REST INSERT [${table}] Endpoint: ${endpoint}`);
+          const res = await fetch(endpoint, {
             method: 'POST',
             headers: {
               ...headers,
@@ -59,20 +54,24 @@ export class SupabaseService {
             },
             body: JSON.stringify(data),
           });
+          const status = res.status;
+          const text = await res.text();
+          this.logger.log(`Supabase REST INSERT [${table}] HTTP Status: ${status}, Response: ${text.substring(0, 300)}`);
           if (!res.ok) {
-            const errText = await res.text();
-            throw new Error(errText);
+            throw new Error(`HTTP ${status}: ${text}`);
           }
-          const json = await this.safeJson(res);
+          const json = text ? JSON.parse(text) : null;
           return { data: Array.isArray(json) ? json[0] : json, error: null };
         } catch (err: any) {
-          this.logger.error(`Supabase insert error on ${table}: ${err.message}`);
+          this.logger.error(`Supabase insert error em ${table}: ${err.message}`);
           return { data: null, error: err };
         }
       },
       upsert: async (data: any, onConflictCol = 'email') => {
         try {
-          const res = await fetch(`${this.url}/rest/v1/${table}?on_conflict=${onConflictCol}`, {
+          const endpoint = `${this.url}/rest/v1/${table}?on_conflict=${onConflictCol}`;
+          this.logger.log(`Supabase REST UPSERT [${table}] Endpoint: ${endpoint}, OnConflict: ${onConflictCol}`);
+          const res = await fetch(endpoint, {
             method: 'POST',
             headers: {
               ...headers,
@@ -81,14 +80,16 @@ export class SupabaseService {
             },
             body: JSON.stringify(data),
           });
+          const status = res.status;
+          const text = await res.text();
+          this.logger.log(`Supabase REST UPSERT [${table}] HTTP Status: ${status}, Response: ${text.substring(0, 300)}`);
           if (!res.ok) {
-            const errText = await res.text();
-            throw new Error(errText);
+            throw new Error(`HTTP ${status}: ${text}`);
           }
-          const json = await this.safeJson(res);
+          const json = text ? JSON.parse(text) : null;
           return { data: Array.isArray(json) ? json[0] : json, error: null };
         } catch (err: any) {
-          this.logger.error(`Supabase upsert error on ${table}: ${err.message}`);
+          this.logger.error(`Supabase upsert error em ${table}: ${err.message}`);
           return { data: null, error: err };
         }
       }

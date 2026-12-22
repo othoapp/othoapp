@@ -59,11 +59,13 @@ export class AuthController {
   @Post('update-profile')
   @HttpCode(HttpStatus.OK)
   async updateProfile(@Body() body: any) {
+    this.logger.log(`POST /auth/update-profile chamado com body: ${JSON.stringify(body)}`);
     const email = body?.email || '';
     const name = body?.name;
     const birthDate = body?.birthDate || body?.birth_date;
     const avatarUrl = body?.avatarUrl || body?.avatar_url;
-    return await this.authService.updateProfile(email, name, birthDate, avatarUrl);
+    const userId = body?.userId || body?.user_id || body?.id;
+    return await this.authService.updateProfile(email, name, birthDate, avatarUrl, userId);
   }
 
   @Get('profile/:email')

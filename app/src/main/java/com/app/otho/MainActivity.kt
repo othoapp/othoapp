@@ -642,25 +642,32 @@ class MainActivity : ComponentActivity() {
                             onContinueClick = { name, birthDate ->
                                 coroutineScope.launch {
                                     try {
-                                        val res = AuthApiClient.updateProfile(currentEmail, name, birthDate, currentAvatarUrl)
+                                        val res = AuthApiClient.updateProfile(
+                                            email = currentEmail,
+                                            name = name,
+                                            birthDate = birthDate,
+                                            avatarUrl = currentAvatarUrl,
+                                            userId = currentUserToken.takeIf { it.length > 10 }
+                                        )
                                         withContext(Dispatchers.Main) {
-                                            if (res.success && res.user != null) {
+                                            if (res.success && res.user != null && !res.user.birth_date.isNullOrBlank()) {
                                                 currentUserName = res.user.name ?: name
-                                                currentBirthDate = res.user.birth_date ?: birthDate
+                                                currentBirthDate = res.user.birth_date
                                                 currentAvatarUrl = res.user.avatar_url ?: currentAvatarUrl
                                                 if (!res.token.isNullOrBlank()) {
                                                     currentUserToken = res.token
                                                 }
+                                                // Somente após confirmação de salvamento no Supabase
                                                 saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
                                                 startNewChatSession()
                                                 currentScreen = AppScreen.HOME
                                             } else {
-                                                Toast.makeText(this@MainActivity, res.message ?: "Erro ao salvar perfil no Supabase.", Toast.LENGTH_LONG).show()
+                                                Toast.makeText(this@MainActivity, res.message ?: "Erro ao salvar perfil no Supabase. Tente novamente.", Toast.LENGTH_LONG).show()
                                             }
                                         }
                                     } catch (e: Exception) {
                                         withContext(Dispatchers.Main) {
-                                            Toast.makeText(this@MainActivity, "Erro de conexão ao salvar perfil.", Toast.LENGTH_LONG).show()
+                                            Toast.makeText(this@MainActivity, "Erro de conexão ao salvar perfil. Tente novamente.", Toast.LENGTH_LONG).show()
                                         }
                                     }
                                 }
