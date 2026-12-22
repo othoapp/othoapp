@@ -761,14 +761,14 @@ class MainActivity : ComponentActivity() {
                             },
                             onChatDeleted = onChatDeleted,
                             onSendMessage = { message, payload, fileName, fileType, mimeType, fileSize ->
-                                val isImageMime = mimeType?.startsWith("image/") == true
-                                val imageBase64Str = if (isImageMime || (payload is String && fileName == null)) payload as? String else null
-                                val docBase64Str = if (!isImageMime && payload is String && fileName != null) payload else null
+                                val isImageMime = mimeType?.startsWith("image/") == true || fileType == "IMAGE" || (fileName == null && payload is String && (payload.length > 100 || payload.startsWith("data:image")))
+                                val imageBase64Str = if (isImageMime && payload is String) payload else null
+                                val docBase64Str = if (!isImageMime && payload is String) payload else null
                                 val imageBase64ListParam = if (payload is List<*>) payload.filterIsInstance<String>() else null
 
                                 ChatApiClient.sendChatMessage(
                                     userMessage = message,
-                                    imageBase64 = imageBase64Str ?: docBase64Str,
+                                    imageBase64 = imageBase64Str,
                                     imageBase64List = imageBase64ListParam,
                                     chatId = activeChatId,
                                     userEmail = currentEmail,
@@ -777,7 +777,8 @@ class MainActivity : ComponentActivity() {
                                     fileName = fileName,
                                     fileType = fileType,
                                     mimeType = mimeType,
-                                    fileSize = fileSize
+                                    fileSize = fileSize,
+                                    fileBase64 = docBase64Str
                                 )
                             }
                         )

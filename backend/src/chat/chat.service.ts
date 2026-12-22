@@ -58,7 +58,7 @@ export class ChatService {
     return `${hash.substring(0,8)}-${hash.substring(8,12)}-${hash.substring(12,16)}-${hash.substring(16,20)}-${hash.substring(20,32)}`;
   }
 
-  private async extractTextFromDocument(base64Data: string, fileName?: string): Promise<string | null> {
+  private async extractTextFromDocument(base64Data: string, fileName?: string, mimeType?: string): Promise<string | null> {
     if (!base64Data) return null;
     try {
       const rawB64 = base64Data.includes(',') ? base64Data.split(',')[1] : base64Data;
@@ -67,19 +67,22 @@ export class ChatService {
       if (buffer.length === 0) return null;
 
       const lowerName = (fileName || '').toLowerCase();
+      const lowerMime = (mimeType || '').toLowerCase();
 
-      // TXT / CSV / JSON
-      if (base64Data.startsWith('data:text/') || lowerName.endsWith('.txt') || lowerName.endsWith('.csv') || lowerName.endsWith('.json')) {
+      // TXT / CSV / JSON / Markdown
+      if (lowerMime.startsWith('text/') || lowerName.endsWith('.txt') || lowerName.endsWith('.csv') || lowerName.endsWith('.json') || lowerName.endsWith('.md')) {
         return buffer.toString('utf-8');
       }
 
       // PDF
-      if (base64Data.startsWith('data:application/pdf') || lowerName.endsWith('.pdf')) {
+      if (lowerMime.includes('pdf') || lowerName.endsWith('.pdf')) {
         try {
           const pdfParse = require('pdf-parse');
           const parsed = await pdfParse(buffer);
-          if (parsed && parsed.text && parsed.text.trim().length > 0) {
+          if (parsed && parsed.text && parsed.text.trim().length > 10) {
             return parsed.text.trim();
+          } else {
+            return `[Documento PDF digitalizado ou contendo imagens. O sistema tentou extrair o texto mas encontrou conteúdo escasso. Análise visual/OCR recomendada.]`;
           }
         } catch (pdfErr: any) {
           this.logger.error(`pdf-parse error: ${pdfErr.message}`);
@@ -87,7 +90,7 @@ export class ChatService {
       }
 
       // DOCX
-      if (lowerName.endsWith('.docx') || base64Data.includes('wordprocessingml')) {
+      if (lowerName.endsWith('.docx') || lowerMime.includes('wordprocessingml')) {
         try {
           const mammoth = require('mammoth');
           const result = await mammoth.extractRawText({ buffer });
@@ -100,20 +103,34 @@ export class ChatService {
       }
 
       // XLSX / XLS
-      if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls') || base64Data.includes('spreadsheetml')) {
+      if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls') || lowerMime.includes('spreadsheetml')) {
         try {
           const XLSX = require('xlsx');
           const workbook = XLSX.read(buffer, { type: 'buffer' });
           let sheetText = '';
           for (const sheetName of workbook.SheetNames) {
             const sheet = workbook.Sheets[sheetName];
-            sheetText += `--- Sheet: ${sheetName} ---\n` + XLSX.utils.sheet_to_txt(sheet) + '\n';
+            sheetText += `--- Planilha: ${sheetName} ---\n` + XLSX.utils.sheet_to_txt(sheet) + '\n';
           }
           if (sheetText.trim().length > 0) {
             return sheetText.trim();
           }
         } catch (xlsxErr: any) {
           this.logger.error(`xlsx error: ${xlsxErr.message}`);
+        }
+      }
+
+      // PPTX / PPT
+      if (lowerName.endsWith('.pptx') || lowerName.endsWith('.ppt') || lowerMime.includes('presentationml')) {
+        try {
+          const str = buffer.toString('utf-8');
+          const matches = str.match(/<a:t[^>]*>(.*?)<\/a:t>/g);
+          if (matches && matches.length > 0) {
+            const texts = matches.map(m => m.replace(/<[^>]+>/g, ''));
+            return `--- Conteúdo da Apresentação (PPTX) ---\n` + texts.join('\n');
+          }
+        } catch (pptxErr: any) {
+          this.logger.error(`pptx error: ${pptxErr.message}`);
         }
       }
 
@@ -141,7 +158,8 @@ export class ChatService {
     reqFileName?: string,
     reqFileType?: string,
     reqMimeType?: string,
-    reqFileSize?: string
+    reqFileSize?: string,
+    fileBase64?: string
   ): Promise<ChatResponseData> {
     const openRouterApiKey = (process.env.Open_Router || process.env.OPENROUTER_API_KEY || '').trim();
 
@@ -155,20 +173,31 @@ export class ChatService {
 
     const cleanMessage = (message || '').trim();
 
+    let extractedDocText: string | null = null;
+    let hasDocAttachment = false;
+
+    const documentPayload = fileBase64 || (reqFileName ? imageBase64 : null);
+    if (documentPayload && (reqFileName || reqMimeType || reqFileType)) {
+      hasDocAttachment = true;
+      extractedDocText = await this.extractTextFromDocument(documentPayload, reqFileName, reqMimeType);
+    }
+
     let imagesToProcess: string[] = [];
-    if (Array.isArray(imageBase64List)) {
-      imagesToProcess = imageBase64List.filter(Boolean);
-    } else if (typeof imageBase64List === 'string' && (imageBase64List as string).trim().length > 0) {
-      imagesToProcess = (imageBase64List as string).split(',').map(s => s.trim()).filter(Boolean);
-    } else if (imageBase64) {
-      if (imageBase64.includes(',') && imageBase64.length > 500) {
-        imagesToProcess = imageBase64.split(',').map(s => s.trim()).filter(Boolean);
-      } else {
-        imagesToProcess = [imageBase64];
+    if (!hasDocAttachment) {
+      if (Array.isArray(imageBase64List)) {
+        imagesToProcess = imageBase64List.filter(Boolean);
+      } else if (typeof imageBase64List === 'string' && (imageBase64List as string).trim().length > 0) {
+        imagesToProcess = (imageBase64List as string).split(',').map(s => s.trim()).filter(Boolean);
+      } else if (imageBase64 && !reqFileName) {
+        if (imageBase64.includes(',') && imageBase64.length > 500) {
+          imagesToProcess = imageBase64.split(',').map(s => s.trim()).filter(Boolean);
+        } else {
+          imagesToProcess = [imageBase64];
+        }
       }
     }
 
-    if (!cleanMessage && imagesToProcess.length === 0) {
+    if (!cleanMessage && imagesToProcess.length === 0 && !hasDocAttachment) {
       return {
         reply: 'Por favor, envie uma mensagem válida, arquivo ou imagem.',
         timestamp: new Date().toISOString(),
@@ -177,11 +206,9 @@ export class ChatService {
 
     const activeChatId = this.ensureUuid(chatId || crypto.randomUUID());
     const userId = this.emailToUuid(userEmail || 'usuario@email.com');
-    const chatTitle = cleanMessage.length > 28 ? cleanMessage.substring(0, 25) + '...' : (cleanMessage || 'Nova conversa');
+    const chatTitle = cleanMessage.length > 28 ? cleanMessage.substring(0, 25) + '...' : (cleanMessage || reqFileName || 'Nova conversa');
 
-    let extractedDocText: string | null = null;
     const uploadedImageUrls: string[] = [];
-    let hasDocAttachment = false;
 
     for (let i = 0; i < imagesToProcess.length; i++) {
       const imgB64 = imagesToProcess[i];
@@ -196,7 +223,7 @@ export class ChatService {
 
     const formattedImgUrl = hasDocAttachment
       ? null
-      : (uploadedImageUrls.length > 0 ? uploadedImageUrls.join(',') : (imageBase64 ? (imageBase64.startsWith('data:') ? imageBase64 : `data:image/jpeg;base64,${imageBase64}`) : null));
+      : (uploadedImageUrls.length > 0 ? uploadedImageUrls.join(',') : null);
 
     // 1. Garantir que a coluna image_url existe em chat_messages e salvar conversa e mensagem do usuário
     try {
@@ -212,7 +239,7 @@ export class ChatService {
       await this.databaseService.query(
         `INSERT INTO chat_messages (conversation_id, role, content, image_url)
          VALUES ($1, 'user', $2, $3)`,
-        [activeChatId, cleanMessage, formattedImgUrl]
+        [activeChatId, cleanMessage || `[Anexo: ${reqFileName || 'arquivo'}]`, formattedImgUrl]
       );
     } catch (dbErr: any) {
       this.logger.error(`Erro ao salvar mensagem do usuário no Neon: ${dbErr.message}`);
@@ -283,7 +310,12 @@ export class ChatService {
     if (extractedDocText && extractedDocText.trim().length > 0) {
       openRouterMessages.push({
         role: 'user',
-        content: `[CONTEÚDO DO DOCUMENTO ANEXADO PELO USUÁRIO PARA LEITURA E ANÁLISE DETALHADA]:\n\n--- INÍCIO DO DOCUMENTO ---\n${extractedDocText.substring(0, 15000)}\n--- FIM DO DOCUMENTO ---\n\nPergunta/Instrução do usuário: ${cleanMessage || 'Por favor, leia, analise e resuma este documento.'}`
+        content: `[CONTEÚDO DO DOCUMENTO ANEXADO PELO USUÁRIO (${reqFileName || 'documento'})]:\n\n--- INÍCIO DO DOCUMENTO ---\n${extractedDocText.substring(0, 15000)}\n--- FIM DO DOCUMENTO ---\n\nPergunta/Instrução do usuário: ${cleanMessage || 'Por favor, leia, analise e resuma este documento.'}`
+      });
+    } else if (hasDocAttachment && (!extractedDocText || extractedDocText.trim().length === 0)) {
+      openRouterMessages.push({
+        role: 'user',
+        content: `[AVISO: O usuário anexou o documento "${reqFileName || 'arquivo'}", mas o conteúdo não pôde ser extraído ou está vazio. Informe o usuário educadamente que o documento não pôde ser lido e peça para verificar o arquivo.]\n\nPergunta do usuário: ${cleanMessage}`
       });
     }
 
@@ -299,7 +331,7 @@ export class ChatService {
 
     // 4. Verificar pedido de imagem (recraft)
     const isImageRequest = this.isImageIntent(cleanMessage, imageBase64);
-    if (!responseData && isImageRequest && !imageBase64) {
+    if (!responseData && isImageRequest && !imageBase64 && imagesToProcess.length === 0) {
       try {
         responseData = await this.callOpenRouterImage(cleanMessage, openRouterApiKey);
       } catch (err: any) {}
@@ -307,10 +339,16 @@ export class ChatService {
 
     // 5. Chamada ao OpenRouter
     if (!responseData) {
-      const modelsToTry = [
-        'heygen/heygen-voice-1-turbo:free',
-        'nvidia/nemotron-3.5-super-vl:free'
-      ];
+      const modelsToTry = imagesToProcess.length > 0
+        ? [
+            'nvidia/nemotron-3.5-super-vl:free',
+            'google/gemini-2.0-flash-exp:free',
+            'openai/gpt-4o-mini'
+          ]
+        : [
+            'nvidia/nemotron-3.5-super-vl:free',
+            'heygen/heygen-voice-1-turbo:free'
+          ];
 
       for (const modelName of modelsToTry) {
         try {
