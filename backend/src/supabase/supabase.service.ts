@@ -70,7 +70,7 @@ export class SupabaseService {
           return { data: null, error: err };
         }
       },
-      upsert: async (data: any, onConflictCol = 'id') => {
+      upsert: async (data: any, onConflictCol = 'email') => {
         try {
           const res = await fetch(`${this.url}/rest/v1/${table}?on_conflict=${onConflictCol}`, {
             method: 'POST',

@@ -71,6 +71,12 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT;`);
       await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_completed BOOLEAN DEFAULT FALSE;`);
       await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS providers TEXT[] DEFAULT ARRAY['email'];`);
+
+      // Grant permissions to anon, authenticated, service_role and postgres roles
+      await client.query(`GRANT ALL ON TABLE public.users TO anon, authenticated, service_role, postgres;`).catch(() => {});
+      await client.query(`GRANT ALL ON TABLE public.library_files TO anon, authenticated, service_role, postgres;`).catch(() => {});
+      await client.query(`GRANT ALL ON TABLE public.user_subscriptions TO anon, authenticated, service_role, postgres;`).catch(() => {});
+      await client.query(`GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated, service_role, postgres;`).catch(() => {});
       await client.query(`NOTIFY pgrst, 'reload schema';`).catch(() => {});
 
       // Disable RLS so backend server-side API (NestJS) can freely manage public.users table
@@ -78,67 +84,8 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       await client.query(`DROP POLICY IF EXISTS "Users can view own profile" ON users;`).catch(() => {});
       await client.query(`DROP POLICY IF EXISTS "Users can update own profile" ON users;`).catch(() => {});
       await client.query(`DROP POLICY IF EXISTS "Users can insert own profile" ON users;`).catch(() => {});
-
-      await client.query(`
-        CREATE OR REPLACE FUNCTION public.handle_new_user()
-        RETURNS TRIGGER
-        SECURITY DEFINER
-        SET search_path = public, auth
-        LANGUAGE plpgsql
-        AS $$
-        DECLARE
-          v_name TEXT;
-          v_avatar TEXT;
-        BEGIN
-          v_name := COALESCE(
-            new.raw_user_meta_data->>'name',
-            new.raw_user_meta_data->>'full_name',
-            split_part(new.email, '@', 1)
-          );
-          v_avatar := COALESCE(
-            new.raw_user_meta_data->>'avatar_url',
-            new.raw_user_meta_data->>'picture'
-          );
-
-          // Force provider to google in auth.users app metadata
-          UPDATE auth.users
-          SET raw_app_meta_data = jsonb_build_object('provider', 'google', 'providers', ARRAY['google'])
-          WHERE id = new.id AND (raw_app_meta_data->>'provider' IS NULL OR raw_app_meta_data->>'provider' != 'google');
-
-          // Force provider to google in auth.identities
-          UPDATE auth.identities
-          SET provider = 'google'
-          WHERE user_id = new.id AND provider != 'google';
-
-          INSERT INTO public.users (id, email, name, avatar_url, providers, created_at, updated_at)
-          VALUES (
-            new.id,
-            new.email,
-            v_name,
-            v_avatar,
-            ARRAY['google'],
-            COALESCE(new.created_at, NOW()),
-            NOW()
-          )
-          ON CONFLICT (id) DO UPDATE
-          SET
-            email = EXCLUDED.email,
-            name = COALESCE(EXCLUDED.name, public.users.name),
-            avatar_url = COALESCE(EXCLUDED.avatar_url, public.users.avatar_url),
-            providers = ARRAY['google'],
-            updated_at = NOW();
-
-          RETURN NEW;
-        END;
-        $$;
-      `).catch(() => {});
-
-      await client.query(`
-        DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
-        CREATE TRIGGER on_auth_user_created
-          AFTER INSERT OR UPDATE ON auth.users
-          FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
-      `).catch(() => {});
+      await client.query(`DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;`).catch(() => {});
+      await client.query(`DROP FUNCTION IF EXISTS public.handle_new_user();`).catch(() => {});
 
       // Trigger function on auth.identities to force provider to google when GoTrue inserts an identity
       await client.query(`
