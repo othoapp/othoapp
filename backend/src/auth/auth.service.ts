@@ -81,9 +81,11 @@ export class AuthService implements OnModuleInit {
     const cleanProviders = providers && Array.isArray(providers) && providers.length > 0 ? providers : ['google'];
 
     const hasBirth = birthDate !== null && birthDate !== undefined && String(birthDate).trim() !== '' && String(birthDate).trim() !== 'null';
-    const isCompleted = profileCompleted !== undefined ? profileCompleted : hasBirth;
     const cleanBirthDate = hasBirth ? String(birthDate).trim() : null;
     const cleanAvatarUrl = avatarUrl && String(avatarUrl).trim() !== '' ? String(avatarUrl).trim() : null;
+
+    // profileCompleted deve ser estritamente determinado pelo chamador ou por ter birth_date válido
+    const isCompleted = profileCompleted !== undefined ? profileCompleted : hasBirth;
 
     let savedUser: any = null;
 
@@ -99,7 +101,12 @@ export class AuthService implements OnModuleInit {
         const finalName = (name && name.trim().length > 0 && name !== 'Usuário Google') ? name.trim() : (existing.name || cleanName);
         const finalBirthDate = cleanBirthDate !== null ? cleanBirthDate : existing.birth_date;
         const finalAvatarUrl = cleanAvatarUrl !== null ? cleanAvatarUrl : existing.avatar_url;
-        const finalCompleted = isCompleted || existing.profile_completed === true || (finalBirthDate !== null && finalBirthDate !== '' && finalBirthDate !== 'null');
+
+        // Se profileCompleted foi passado explicitamente (ex: false no googleAuth para novos), respeita o valor passado
+        const finalCompleted = profileCompleted !== undefined
+          ? profileCompleted
+          : (existing.profile_completed === true && finalBirthDate !== null && finalBirthDate !== '' && finalBirthDate !== 'null');
+
         const finalId = (id && id.length > 10) ? id : existing.id;
 
         let mergedProviders: string[] = existing.providers || cleanProviders;
@@ -781,6 +788,8 @@ export class AuthService implements OnModuleInit {
 
       // 1. Obter ou Criar conta em Supabase Authentication (auth.users)
       let authUser = await this.findAuthUserByEmail(url, adminHeaders, realEmail);
+      const isFirstAuthAccess = !authUser;
+
       if (!authUser) {
         const adminRes = await fetch(`${url}/auth/v1/admin/users`, {
           method: 'POST',
@@ -845,10 +854,19 @@ export class AuthService implements OnModuleInit {
         ? existingUser.name
         : (realName || realEmail.split('@')[0]);
 
-      const hasBirthInput = birthDate && birthDate.trim().length > 0;
-      const cleanBirthDate = hasBirthInput ? birthDate.trim() : (existingUser?.birth_date || null);
+      const hasBirthInput = birthDate !== null && birthDate !== undefined && birthDate.trim().length > 0;
 
-      const isProfileCompleted = cleanBirthDate !== null && cleanBirthDate !== undefined && cleanBirthDate !== '' && cleanBirthDate !== 'null' && (hasBirthInput || existingUser?.profile_completed === true);
+      // Se for o primeiro acesso da conta ou não houver birthDate no banco nem na entrada, cleanBirthDate é NULL
+      const cleanBirthDate = hasBirthInput
+        ? birthDate.trim()
+        : (isFirstAuthAccess ? null : (existingUser?.birth_date || null));
+
+      // Determina rigorosamente se o perfil está completo: DEVE ter birth_date válido e profile_completed TRUE
+      const hasValidBirthDate = cleanBirthDate !== null && cleanBirthDate !== undefined && cleanBirthDate !== '' && cleanBirthDate !== 'null';
+
+      // Se for novo usuário ou não tiver birth_date válido, o perfil é OBRIGATORIAMENTE incompleto (FALSE)
+      const isProfileCompleted = hasValidBirthDate && (hasBirthInput || (existingUser?.profile_completed === true));
+
       const finalAvatarUrl = realAvatarUrl || existingUser?.avatar_url || null;
 
       let finalProviders: string[] = existingUser?.providers || ['google'];
@@ -857,7 +875,7 @@ export class AuthService implements OnModuleInit {
         finalProviders.push('google');
       }
 
-      // 3. Persistir na tabela public.users
+      // 3. Persistir na tabela public.users especificando isProfileCompleted
       const dbResult = await this.upsertUserInDb(
         realEmail,
         finalName,
@@ -875,12 +893,11 @@ export class AuthService implements OnModuleInit {
         };
       }
 
-      const hasValidProfile = (dbResult.profile_completed === true) &&
-        (dbResult.birth_date && String(dbResult.birth_date).trim() !== '' && String(dbResult.birth_date).trim() !== 'null');
-
+      const isDbBirthValid = dbResult.birth_date && String(dbResult.birth_date).trim() !== '' && String(dbResult.birth_date).trim() !== 'null';
+      const hasValidProfile = (dbResult.profile_completed === true) && isDbBirthValid;
       const needsProfileCompletion = !hasValidProfile;
 
-      this.logger.log(`Google Auth bem-sucedido para ${realEmail} (ID: ${userId}, Completo: ${hasValidProfile}, Precisa completar: ${needsProfileCompletion})`);
+      this.logger.log(`Google Auth finalizado para ${realEmail} (ID: ${userId}, Novo: ${isFirstAuthAccess}, Completo: ${hasValidProfile}, Precisa completar: ${needsProfileCompletion})`);
 
       return {
         success: true,
@@ -937,7 +954,7 @@ export class AuthService implements OnModuleInit {
 
       const providers = existingUser?.providers || ['google'];
 
-      // Upsert na tabela public.users
+      // Upsert na tabela public.users definindo profile_completed = TRUE
       const dbResult = await this.upsertUserInDb(
         realEmail,
         cleanName,

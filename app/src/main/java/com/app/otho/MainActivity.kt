@@ -142,7 +142,7 @@ class MainActivity : ComponentActivity() {
             val savedAvatarUrl = remember { prefs.getString("avatar_url", "") ?: "" }
 
             var currentEmail by remember { mutableStateOf(savedEmail) }
-            var currentScreen by remember { mutableStateOf(if (savedEmail.isNotBlank() && savedBirthDate.isNotBlank()) AppScreen.HOME else AppScreen.AUTH_WELCOME) }
+            var currentScreen by remember { mutableStateOf(AppScreen.AUTH_WELCOME) }
             var currentUserName by remember { mutableStateOf(savedName) }
             var currentBirthDate by remember { mutableStateOf(savedBirthDate) }
             var currentAvatarUrl by remember { mutableStateOf(savedAvatarUrl) }
@@ -171,6 +171,7 @@ class MainActivity : ComponentActivity() {
                         } else if (checkRes.hasAuth == true || checkRes.user != null) {
                             currentEmail = savedEmail
                             currentUserName = checkRes.user?.name ?: savedName
+                            currentBirthDate = ""
                             currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
                         } else {
                             clearSession(this@MainActivity)
@@ -181,14 +182,10 @@ class MainActivity : ComponentActivity() {
                             currentScreen = AppScreen.AUTH_WELCOME
                         }
                     } catch (_: Exception) {
-                        if (savedBirthDate.isNotBlank()) {
-                            currentEmail = savedEmail
-                            currentUserName = savedName
-                            currentBirthDate = savedBirthDate
-                            currentAvatarUrl = savedAvatarUrl
-                            currentScreen = AppScreen.HOME
-                        }
+                        currentScreen = AppScreen.AUTH_WELCOME
                     }
+                } else {
+                    currentScreen = AppScreen.AUTH_WELCOME
                 }
             }
 
@@ -248,16 +245,6 @@ class MainActivity : ComponentActivity() {
                 if (currentEmail.isNotEmpty()) {
                     try {
                         userSubscription = ChatApiClient.getSubscription(currentEmail)
-                    } catch (_: Exception) {}
-
-                    try {
-                        val profileRes = AuthApiClient.getProfile(currentEmail)
-                        if (profileRes.success && profileRes.user != null) {
-                            currentUserName = profileRes.user.name.takeIf { !it.isNullOrBlank() } ?: currentUserName
-                            currentBirthDate = profileRes.user.birth_date.takeIf { !it.isNullOrBlank() } ?: currentBirthDate
-                            currentAvatarUrl = profileRes.user.avatar_url.takeIf { !it.isNullOrBlank() } ?: currentAvatarUrl
-                            saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
-                        }
                     } catch (_: Exception) {}
                 }
             }
@@ -475,40 +462,56 @@ class MainActivity : ComponentActivity() {
                             isDarkTheme = isDarkTheme,
                             onGoogleClick = {
                                 val processGoogleResult: (String, String, String) -> Unit = { email, name, idToken ->
+                                    // Limpa completamente qualquer sessão e estado da conta anterior
+                                    clearSession(this@MainActivity)
                                     currentEmail = email
                                     currentUserName = name
+                                    currentBirthDate = "" // Garante que não herda data de nascimento
+                                    currentAvatarUrl = ""
                                     currentGoogleIdToken = idToken
+                                    currentUserToken = ""
+
                                     coroutineScope.launch {
                                         try {
                                             val res = AuthApiClient.googleAuth(email, name, idToken, null)
                                             withContext(Dispatchers.Main) {
-                                                if (res.success) {
+                                                if (res.success && res.user != null) {
                                                     currentUserToken = res.token ?: ""
-                                                    if (res.user != null) {
-                                                        currentUserName = if (!res.user.name.isNullOrBlank()) res.user.name else name
-                                                        currentBirthDate = res.user.birth_date ?: ""
-                                                        currentAvatarUrl = res.user.avatar_url ?: ""
-                                                    }
-                                                    saveSession(this@MainActivity, email, currentUserName, currentBirthDate, currentAvatarUrl)
-                                                    
-                                                    val dbDob = res.user?.birth_date
+                                                    currentUserName = if (!res.user.name.isNullOrBlank()) res.user.name else name
+                                                    currentAvatarUrl = res.user.avatar_url ?: ""
+
+                                                    val dbDob = res.user.birth_date
                                                     val isProfileComplete = res.needsProfileCompletion == false &&
                                                             !dbDob.isNullOrBlank() &&
                                                             !dbDob.equals("null", ignoreCase = true)
 
                                                     if (isProfileComplete) {
+                                                        currentBirthDate = dbDob
+                                                        saveSession(this@MainActivity, email, currentUserName, currentBirthDate, currentAvatarUrl)
                                                         startNewChatSession()
                                                         currentScreen = AppScreen.HOME
                                                     } else {
+                                                        // Novo usuário ou perfil incompleto -> vai para AUTH_COMPLETE_PROFILE
+                                                        currentBirthDate = ""
                                                         currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
                                                     }
                                                 } else {
-                                                    Toast.makeText(this@MainActivity, res.message ?: "Erro na autenticação Google.", Toast.LENGTH_SHORT).show()
+                                                    clearSession(this@MainActivity)
+                                                    currentEmail = ""
+                                                    currentUserName = ""
+                                                    currentBirthDate = ""
+                                                    currentAvatarUrl = ""
+                                                    Toast.makeText(this@MainActivity, res.message ?: "Erro na autenticação com o Google.", Toast.LENGTH_LONG).show()
                                                 }
                                             }
                                         } catch (e: Exception) {
                                             withContext(Dispatchers.Main) {
-                                                Toast.makeText(this@MainActivity, "Erro de conexão com o servidor.", Toast.LENGTH_SHORT).show()
+                                                clearSession(this@MainActivity)
+                                                currentEmail = ""
+                                                currentUserName = ""
+                                                currentBirthDate = ""
+                                                currentAvatarUrl = ""
+                                                Toast.makeText(this@MainActivity, "Erro de conexão com o servidor. Tente novamente.", Toast.LENGTH_LONG).show()
                                             }
                                         }
                                     }
