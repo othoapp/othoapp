@@ -158,7 +158,7 @@ class MainActivity : ComponentActivity() {
             var userSubscription by remember { mutableStateOf<SubscriptionDto?>(null) }
 
             androidx.compose.runtime.LaunchedEffect(Unit) {
-                if (savedEmail.isNotBlank()) {
+                if (savedEmail.isNotBlank() && savedBirthDate.isNotBlank()) {
                     try {
                         val checkRes = AuthApiClient.checkEmailDetails(savedEmail)
                         if (checkRes.exists && checkRes.user != null && !checkRes.user.birth_date.isNullOrBlank()) {
@@ -168,11 +168,6 @@ class MainActivity : ComponentActivity() {
                             currentAvatarUrl = checkRes.user.avatar_url ?: savedAvatarUrl
                             saveSession(this@MainActivity, currentEmail, currentUserName, currentBirthDate, currentAvatarUrl)
                             currentScreen = AppScreen.HOME
-                        } else if (checkRes.hasAuth == true || checkRes.user != null) {
-                            currentEmail = savedEmail
-                            currentUserName = checkRes.user?.name ?: savedName
-                            currentBirthDate = ""
-                            currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
                         } else {
                             clearSession(this@MainActivity)
                             currentEmail = ""
@@ -182,9 +177,19 @@ class MainActivity : ComponentActivity() {
                             currentScreen = AppScreen.AUTH_WELCOME
                         }
                     } catch (_: Exception) {
+                        clearSession(this@MainActivity)
+                        currentEmail = ""
+                        currentUserName = ""
+                        currentBirthDate = ""
+                        currentAvatarUrl = ""
                         currentScreen = AppScreen.AUTH_WELCOME
                     }
                 } else {
+                    clearSession(this@MainActivity)
+                    currentEmail = ""
+                    currentUserName = ""
+                    currentBirthDate = ""
+                    currentAvatarUrl = ""
                     currentScreen = AppScreen.AUTH_WELCOME
                 }
             }
