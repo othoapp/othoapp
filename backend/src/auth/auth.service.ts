@@ -707,6 +707,42 @@ export class AuthService implements OnModuleInit {
         } catch (_: any) {}
       }
 
+      try {
+        let existingAuthUser = await this.findAuthUserByEmail(url, adminHeaders, realEmail);
+        if (!existingAuthUser) {
+          const adminRes = await fetch(`${url}/auth/v1/admin/users`, {
+            method: 'POST',
+            headers: adminHeaders,
+            body: JSON.stringify({
+              email: realEmail,
+              email_confirm: true,
+              provider: 'google',
+              app_metadata: { provider: 'google', providers: ['google'] },
+              user_metadata: { name: realName, avatar_url: realAvatarUrl },
+            }),
+          });
+          if (!adminRes.ok) {
+            await fetch(`${url}/auth/v1/signup`, {
+              method: 'POST',
+              headers: {
+                'apikey': key,
+                'Authorization': `Bearer ${key}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                email: realEmail,
+                password: 'GoogleOAuthUserSecret123!',
+                data: { name: realName, avatar_url: realAvatarUrl },
+              }),
+            }).catch(() => {});
+          }
+        }
+
+        await this.updateSupabaseAuthProvider(realEmail, 'google', realName, realAvatarUrl);
+      } catch (err: any) {
+        this.logger.warn(`Aviso ao criar usuário no Supabase Auth: ${err.message}`);
+      }
+
       let existingUser: any = null;
       try {
         const userRes = await this.databaseService.query(`SELECT * FROM users WHERE LOWER(email) = LOWER($1)`, [realEmail]);
