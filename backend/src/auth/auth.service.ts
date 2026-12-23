@@ -17,6 +17,17 @@ export class AuthService implements OnModuleInit {
     });
   }
 
+  // Validador estrito de Data de Nascimento (mínimo 8 dígitos numéricos ex: YYYY-MM-DD ou DD/MM/YYYY)
+  private isValidBirthDate(dob?: string | null): boolean {
+    if (!dob || typeof dob !== 'string') return false;
+    const clean = dob.trim().toLowerCase();
+    if (clean === '' || clean === 'null' || clean === 'undefined' || clean === 'none' || clean === 'false' || clean === '0000-00-00') {
+      return false;
+    }
+    const digits = clean.replace(/\D/g, '');
+    return digits.length >= 8;
+  }
+
   // Validação criptográfica do Google ID Token via Google TokenInfo API (Requisito 4)
   private async verifyGoogleIdToken(idToken: string): Promise<{
     valid: boolean;
@@ -173,13 +184,13 @@ export class AuthService implements OnModuleInit {
       cleanName = realEmail.split('@')[0];
     }
 
-    // Tratar e PRESERVAR Data de Nascimento: NUNCA substituir data válida existente por null
+    // Tratar e PRESERVAR Data de Nascimento com validador estrito
     const existingBirth = existingRecord?.birth_date;
-    const hasExistingBirth = existingBirth !== null && existingBirth !== undefined && String(existingBirth).trim() !== '' && String(existingBirth).trim() !== 'null';
-    const hasNewBirth = birthDate !== null && birthDate !== undefined && String(birthDate).trim() !== '' && String(birthDate).trim() !== 'null';
+    const hasExistingBirth = this.isValidBirthDate(existingBirth);
+    const hasNewBirth = this.isValidBirthDate(birthDate);
 
     const cleanBirthDate = hasNewBirth
-      ? String(birthDate).trim()
+      ? birthDate!.trim()
       : (hasExistingBirth ? String(existingBirth).trim() : null);
 
     const cleanAvatarUrl = (avatarUrl && String(avatarUrl).trim() !== '')
@@ -190,7 +201,7 @@ export class AuthService implements OnModuleInit {
     const newProviders = providers || ['google'];
     const mergedProviders = Array.from(new Set([...existingProviders, ...newProviders]));
 
-    const isProfileComplete = cleanBirthDate !== null && cleanBirthDate !== undefined && String(cleanBirthDate).trim() !== '' && String(cleanBirthDate).trim() !== 'null';
+    const isProfileComplete = this.isValidBirthDate(cleanBirthDate);
 
     let savedResult: any = null;
 
@@ -245,7 +256,6 @@ export class AuthService implements OnModuleInit {
           this.logger.log(`[UPSERT DB TENTATIVA 2 SUCESSO] INSERT criou novo registro. ID=${savedResult?.id}, Email=${savedResult?.email}`);
         } else if (insertRes.error) {
           this.logger.warn(`[UPSERT DB TENTATIVA 2 AVISO] INSERT erro: ${insertRes.error.message || JSON.stringify(insertRes.error)}`);
-          // Se houve conflito de inserção (ex: trigger criou o registro concorrentemente), retry PATCH por e-mail
           this.logger.log(`[UPSERT DB RETRY PATCH] Inserção conflitou. Executando retry PATCH para ${realEmail}...`);
           const retryUpdate = await this.supabaseService.from('users').updateEq('email', realEmail, updatePayload);
           if (retryUpdate.data && Array.isArray(retryUpdate.data) && retryUpdate.data.length > 0) {
@@ -324,7 +334,7 @@ export class AuthService implements OnModuleInit {
     }
 
     if (confirmedRow && confirmedRow.id) {
-      const isConfirmedBirthValid = confirmedRow.birth_date !== null && confirmedRow.birth_date !== undefined && String(confirmedRow.birth_date).trim() !== '' && String(confirmedRow.birth_date).trim() !== 'null';
+      const isConfirmedBirthValid = this.isValidBirthDate(confirmedRow.birth_date);
       const confirmedUser = {
         ...confirmedRow,
         profile_completed: isConfirmedBirthValid,
@@ -334,7 +344,6 @@ export class AuthService implements OnModuleInit {
       return confirmedUser;
     }
 
-    // FALLBACK DE SEGURANÇA: Se o usuário existe no Supabase Auth e a identidade foi confirmada, retorna o perfil válido para não travar a autenticação
     if (finalId && realEmail) {
       this.logger.warn(`[UPSERT DB FALLBACK] Confirmando perfil baseado na identidade Supabase Auth para ${realEmail} (UUID: ${finalId})`);
       return {
@@ -411,7 +420,6 @@ export class AuthService implements OnModuleInit {
   private async findAuthUserByEmail(url: string, headers: Record<string, string>, email: string) {
     const realEmail = email.trim().toLowerCase();
 
-    // 1. Consulta SQL direta na tabela auth.users se databaseService estiver disponível
     try {
       const sqlRes = await this.databaseService.query(
         `SELECT id, email, raw_user_meta_data, raw_app_meta_data FROM auth.users WHERE LOWER(email) = LOWER($1) LIMIT 1`,
@@ -428,7 +436,6 @@ export class AuthService implements OnModuleInit {
       }
     } catch (_) {}
 
-    // 2. REST API Supabase Admin Users
     let page = 1;
     while (page <= 50) {
       try {
@@ -470,11 +477,9 @@ export class AuthService implements OnModuleInit {
       const url = this.supabaseService.getUrl();
       const adminHeaders = this.supabaseService.getAdminHeaders();
 
-      // 1. Verificar se o usuário existe em Supabase Authentication (auth.users)
       const authUser = await this.findAuthUserByEmail(url, adminHeaders, realEmail);
       const hasAuth = !!authUser;
 
-      // 2. Consultar dados na tabela public.users via REST por email
       let userRow: any = null;
       try {
         const supRes = await this.supabaseService.from('users').selectEq('email', realEmail);
@@ -496,8 +501,7 @@ export class AuthService implements OnModuleInit {
       }
 
       const hasProfile = !!userRow;
-      const hasDob = userRow?.birth_date && String(userRow.birth_date).trim() !== '' && String(userRow.birth_date).trim() !== 'null';
-      const profileCompleted = !!hasDob;
+      const profileCompleted = this.isValidBirthDate(userRow?.birth_date);
 
       let status = 'NOT_FOUND';
       if (hasProfile && profileCompleted) {
@@ -651,12 +655,13 @@ export class AuthService implements OnModuleInit {
         dbUser = await this.upsertUserInDb(email, existingUser.name, existingUser.birth_date, existingUser.avatar_url, ['email'], undefined, authUser?.id);
       }
 
+      const hasValidDob = this.isValidBirthDate(dbUser?.birth_date);
       return {
         success: true,
         user: dbUser,
         token: accessToken,
         isNewUser: !existingUser,
-        needsProfileCompletion: !dbUser || !dbUser.birth_date,
+        needsProfileCompletion: !hasValidDob,
       };
     } catch (error: any) {
       this.logger.error('Erro na verificação de OTP:', error);
@@ -810,11 +815,12 @@ export class AuthService implements OnModuleInit {
         }
 
         this.logger.log(`Login bem-sucedido para: ${email}`);
+        const hasValidDob = this.isValidBirthDate(user?.birth_date);
         return {
           success: true,
           user,
           token: authUser?.id || 'session-token',
-          needsProfileCompletion: !user || !user.birth_date,
+          needsProfileCompletion: !hasValidDob,
         };
       }
 
@@ -850,7 +856,7 @@ export class AuthService implements OnModuleInit {
         return { success: false, message: 'Falha ao recuperar perfil do usuário após login.' };
       }
 
-      const needsProfileCompletion = !user?.birth_date || String(user.birth_date).trim() === '' || String(user.birth_date).trim() === 'null';
+      const needsProfileCompletion = !this.isValidBirthDate(user?.birth_date);
       return { success: true, user, token: authData.access_token || authUser?.id, needsProfileCompletion };
     } catch (error: any) {
       this.logger.error('Erro no login Supabase:', error);
@@ -975,25 +981,22 @@ export class AuthService implements OnModuleInit {
     }
 
     // 4. PRESERVAÇÃO DE DATA DE NASCIMENTO: Se já existe birth_date salvo em public.users, MANTÉM!
-    const userMeta = authUser.user_metadata || {};
-    const metaBirth = userMeta.birth_date || userMeta.birthDate || null;
-    const existingBirth = existingProfile?.birth_date || metaBirth;
-    const hasValidExistingBirth = existingBirth !== null && existingBirth !== undefined && String(existingBirth).trim() !== '' && String(existingBirth).trim() !== 'null';
-
-    const hasBirthInput = birthDate !== null && birthDate !== undefined && String(birthDate).trim() !== '' && String(birthDate).trim() !== 'null';
+    const existingBirth = existingProfile?.birth_date;
+    const hasValidExistingBirth = this.isValidBirthDate(existingBirth);
+    const hasBirthInput = this.isValidBirthDate(birthDate);
 
     const finalBirthDate = hasBirthInput
-      ? String(birthDate).trim()
+      ? birthDate!.trim()
       : (hasValidExistingBirth ? String(existingBirth).trim() : null);
 
-    const isProfileCompleted = finalBirthDate !== null && finalBirthDate !== undefined && String(finalBirthDate).trim() !== '' && String(finalBirthDate).trim() !== 'null';
+    const isProfileCompleted = this.isValidBirthDate(finalBirthDate);
     const needsProfileCompletion = !isProfileCompleted;
 
     const finalName = (existingProfile?.name && existingProfile.name !== realEmail.split('@')[0])
       ? existingProfile.name
       : (realName || realEmail.split('@')[0]);
 
-    const finalAvatarUrl = realAvatarUrl || existingProfile?.avatar_url || userMeta.avatar_url || null;
+    const finalAvatarUrl = realAvatarUrl || existingProfile?.avatar_url || null;
 
     this.logger.log(`[GOOGLE AUTH DECISÃO] Email: ${realEmail}, UUID: ${userId}, ExistsInDB: ${!!existingProfile}, HasBirthDate: ${isProfileCompleted}, NeedsCompletion: ${needsProfileCompletion}`);
 
@@ -1016,7 +1019,7 @@ export class AuthService implements OnModuleInit {
       };
     }
 
-    const isDbBirthValid = dbResult.birth_date && String(dbResult.birth_date).trim() !== '' && String(dbResult.birth_date).trim() !== 'null';
+    const isDbBirthValid = this.isValidBirthDate(dbResult.birth_date);
     const finalProfileCompleted = isDbBirthValid;
     const finalNeedsProfileCompletion = !finalProfileCompleted;
 
@@ -1199,7 +1202,7 @@ export class AuthService implements OnModuleInit {
         const supRes = await this.supabaseService.from('users').selectEq('email', realEmail);
         if (supRes.data && Array.isArray(supRes.data) && supRes.data.length > 0) {
           const user = supRes.data[0];
-          const hasDob = user.birth_date && String(user.birth_date).trim() !== '' && String(user.birth_date).trim() !== 'null';
+          const hasDob = this.isValidBirthDate(user.birth_date);
           return {
             success: true,
             user: {

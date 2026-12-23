@@ -492,35 +492,18 @@ class MainActivity : ComponentActivity() {
                                                     currentAvatarUrl = res.user.avatar_url ?: ""
 
                                                     val dbDob = res.user.birth_date?.trim()
-                                                    val hasValidDob = !dbDob.isNullOrBlank() && !dbDob.equals("null", ignoreCase = true)
-                                                    val isProfileComplete = hasValidDob || res.needsProfileCompletion == false || res.user.profile_completed == true
+                                                    val hasValidDob = !dbDob.isNullOrBlank() &&
+                                                            !dbDob.equals("null", ignoreCase = true) &&
+                                                            !dbDob.equals("undefined", ignoreCase = true) &&
+                                                            dbDob.length >= 8
 
                                                     if (hasValidDob) {
                                                         currentBirthDate = dbDob
                                                         saveSession(this@MainActivity, email, currentUserName, currentBirthDate, currentAvatarUrl)
                                                         startNewChatSession()
                                                         currentScreen = AppScreen.HOME
-                                                    } else if (isProfileComplete) {
-                                                        coroutineScope.launch {
-                                                            try {
-                                                                val prof = AuthApiClient.getProfile(email)
-                                                                val profDob = prof.user?.birth_date?.trim()
-                                                                if (prof.success && !profDob.isNullOrBlank() && !profDob.equals("null", ignoreCase = true)) {
-                                                                    currentBirthDate = profDob
-                                                                    saveSession(this@MainActivity, email, currentUserName, currentBirthDate, currentAvatarUrl)
-                                                                    startNewChatSession()
-                                                                    currentScreen = AppScreen.HOME
-                                                                } else {
-                                                                    currentBirthDate = ""
-                                                                    currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
-                                                                }
-                                                            } catch (_: Exception) {
-                                                                currentBirthDate = ""
-                                                                currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
-                                                            }
-                                                        }
                                                     } else {
-                                                        // Novo usuário ou perfil realmente incompleto -> vai para AUTH_COMPLETE_PROFILE
+                                                        // Usuário novo ou sem data de nascimento salva: DEVE OBRIGATORIAMENTE ABRIR AUTH_COMPLETE_PROFILE
                                                         currentBirthDate = ""
                                                         currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
                                                     }
