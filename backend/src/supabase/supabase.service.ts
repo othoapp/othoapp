@@ -9,9 +9,9 @@ export class SupabaseService implements OnModuleInit {
 
   onModuleInit() {
     if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      this.logger.warn('[SUPABASE AVISO] SUPABASE_SERVICE_ROLE_KEY não está configurada no ambiente do Render. As operações administrativas na tabela public.users podem ser bloqueadas pelo RLS.');
+      this.logger.warn('[SUPABASE AVISO] SUPABASE_SERVICE_ROLE_KEY não está configurada no ambiente. As operações administrativas na tabela public.users podem ser afetadas pelo RLS. Configure SUPABASE_SERVICE_ROLE_KEY no Render.');
     } else {
-      this.logger.log('[SUPABASE OK] SUPABASE_SERVICE_ROLE_KEY configurada com privilégios administrativos no backend.');
+      this.logger.log('[SUPABASE OK] SUPABASE_SERVICE_ROLE_KEY configurada com privilegios administrativos no backend.');
     }
   }
 
@@ -159,6 +159,32 @@ export class SupabaseService implements OnModuleInit {
           return { data: Array.isArray(json) ? json[0] : json, error: null };
         } catch (err: any) {
           this.logger.error(`Supabase update error em ${table}: ${err.message}`);
+          return { data: null, error: err };
+        }
+      },
+      rpc: async (fnName: string, params: any) => {
+        try {
+          const endpoint = `${this.url}/rest/v1/rpc/${fnName}`;
+          this.logger.log(`Supabase REST RPC [${fnName}]`);
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              ...headers,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(params),
+          });
+          const status = res.status;
+          const text = await res.text();
+          this.logger.log(`Supabase REST RPC [${fnName}] HTTP Status: ${status}, Response: ${text.substring(0, 300)}`);
+          if (!res.ok) {
+            this.logger.error(`Supabase RPC erro HTTP ${status}: ${text}`);
+            return { data: null, error: { status, message: text } };
+          }
+          const json = text ? JSON.parse(text) : null;
+          return { data: json, error: null };
+        } catch (err: any) {
+          this.logger.error(`Supabase rpc error em ${fnName}: ${err.message}`);
           return { data: null, error: err };
         }
       }
