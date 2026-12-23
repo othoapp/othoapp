@@ -35,8 +35,7 @@ data class ChatRequest(
     val fileName: String? = null,
     val fileType: String? = null,
     val mimeType: String? = null,
-    val fileSize: String? = null,
-    val fileBase64: String? = null
+    val fileSize: String? = null
 )
 
 data class ChatResponse(
@@ -380,13 +379,11 @@ object ChatApiClient {
         fileName: String? = null,
         fileType: String? = null,
         mimeType: String? = null,
-        fileSize: String? = null,
-        fileBase64: String? = null
+        fileSize: String? = null
     ): ChatResponse {
         return withContext(Dispatchers.IO) {
             try {
                 val cleanB64 = sanitizeBase64(imageBase64)
-                val cleanDocB64 = sanitizeBase64(fileBase64)
                 val cleanList = imageBase64List?.mapNotNull { sanitizeBase64(it) }?.takeIf { it.isNotEmpty() }
                 val response = RetrofitClient.apiService.sendMessage(
                     ChatRequest(
@@ -401,8 +398,7 @@ object ChatApiClient {
                         fileName = fileName,
                         fileType = fileType,
                         mimeType = mimeType,
-                        fileSize = fileSize,
-                        fileBase64 = cleanDocB64
+                        fileSize = fileSize
                     )
                 )
                 response

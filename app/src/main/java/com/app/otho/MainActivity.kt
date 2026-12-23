@@ -491,19 +491,19 @@ class MainActivity : ComponentActivity() {
                                                     currentUserName = if (!res.user.name.isNullOrBlank()) res.user.name else name
                                                     currentAvatarUrl = res.user.avatar_url ?: ""
 
-                                                    val dbDob = res.user.birth_date?.trim()
-                                                    val hasValidDob = !dbDob.isNullOrBlank() &&
-                                                            !dbDob.equals("null", ignoreCase = true) &&
-                                                            !dbDob.equals("undefined", ignoreCase = true) &&
-                                                            dbDob.length >= 8
+                                                    val dbDob = res.user.birth_date
+                                                    val isProfileComplete = res.needsProfileCompletion == false &&
+                                                            res.user.profile_completed == true &&
+                                                            !dbDob.isNullOrBlank() &&
+                                                            !dbDob.equals("null", ignoreCase = true)
 
-                                                    if (hasValidDob) {
+                                                    if (isProfileComplete) {
                                                         currentBirthDate = dbDob
                                                         saveSession(this@MainActivity, email, currentUserName, currentBirthDate, currentAvatarUrl)
                                                         startNewChatSession()
                                                         currentScreen = AppScreen.HOME
                                                     } else {
-                                                        // Usuário novo ou sem data de nascimento salva: DEVE OBRIGATORIAMENTE ABRIR AUTH_COMPLETE_PROFILE
+                                                        // Novo usuário ou perfil incompleto -> vai para AUTH_COMPLETE_PROFILE
                                                         currentBirthDate = ""
                                                         currentScreen = AppScreen.AUTH_COMPLETE_PROFILE
                                                     }
@@ -761,14 +761,14 @@ class MainActivity : ComponentActivity() {
                             },
                             onChatDeleted = onChatDeleted,
                             onSendMessage = { message, payload, fileName, fileType, mimeType, fileSize ->
-                                val isImageMime = mimeType?.startsWith("image/") == true || fileType == "IMAGE" || (fileName == null && payload is String && (payload.length > 100 || payload.startsWith("data:image")))
-                                val imageBase64Str = if (isImageMime && payload is String) payload else null
-                                val docBase64Str = if (!isImageMime && payload is String) payload else null
+                                val isImageMime = mimeType?.startsWith("image/") == true
+                                val imageBase64Str = if (isImageMime || (payload is String && fileName == null)) payload as? String else null
+                                val docBase64Str = if (!isImageMime && payload is String && fileName != null) payload else null
                                 val imageBase64ListParam = if (payload is List<*>) payload.filterIsInstance<String>() else null
 
                                 ChatApiClient.sendChatMessage(
                                     userMessage = message,
-                                    imageBase64 = imageBase64Str,
+                                    imageBase64 = imageBase64Str ?: docBase64Str,
                                     imageBase64List = imageBase64ListParam,
                                     chatId = activeChatId,
                                     userEmail = currentEmail,
@@ -777,8 +777,7 @@ class MainActivity : ComponentActivity() {
                                     fileName = fileName,
                                     fileType = fileType,
                                     mimeType = mimeType,
-                                    fileSize = fileSize,
-                                    fileBase64 = docBase64Str
+                                    fileSize = fileSize
                                 )
                             }
                         )
